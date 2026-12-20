@@ -34,31 +34,16 @@ impl Dialogs {
     pub fn save(&mut self, chrome: bool, selection: bool) {
         let stamp = chrono_like_stamp();
         let (name, filter, ext) = if chrome {
-            (
-                format!("rustudio-profile-{stamp}.json"),
-                "Chrome trace",
-                "json",
-            )
+            (format!("rustudio-profile-{stamp}.json"), "Chrome trace", "json")
         } else {
-            (
-                format!("rustudio-profile-{stamp}.rsprof"),
-                "rustudio capture",
-                "rsprof",
-            )
+            (format!("rustudio-profile-{stamp}.rsprof"), "rustudio capture", "rsprof")
         };
-        let d = rfd::AsyncFileDialog::new()
-            .set_title("Export the capture")
-            .set_file_name(name)
-            .add_filter(filter, &[ext]);
+        let d = rfd::AsyncFileDialog::new().set_title("Export the capture").set_file_name(name).add_filter(filter, &[ext]);
         self.start(Want::Save { selection }, Box::pin(d.save_file()));
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn start(
-        &mut self,
-        want: Want,
-        fut: std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
-    ) {
+    fn start(&mut self, want: Want, fut: std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>) {
         if self.pending.is_some() {
             return;
         }
@@ -75,12 +60,7 @@ impl Dialogs {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn start(
-        &mut self,
-        _want: Want,
-        _fut: std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>>>>,
-    ) {
-    }
+    fn start(&mut self, _want: Want, _fut: std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>>>>) {}
 
     pub fn poll(&mut self) -> Option<Done> {
         let (_, rx) = self.pending.as_ref()?;
@@ -100,10 +80,7 @@ impl Dialogs {
 
 /// "20261119-2315" from the system clock (UTC; just to make names unique).
 fn chrono_like_stamp() -> String {
-    let secs = rustudio_core::time::SystemTime::now()
-        .duration_since(rustudio_core::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let secs = rustudio_core::time::SystemTime::now().duration_since(rustudio_core::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let days = secs / 86_400;
     let (y, m, d) = civil(days as i64);
     let hm = secs % 86_400;

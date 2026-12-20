@@ -217,7 +217,7 @@ end
 -- on the caller's thread it failed "The current thread cannot call
 -- 'GetEngineFeature'". SetCore doesn't yield (no Yields tag in the API
 -- dump), so the caller doesn't wait for a handler that does. A handler's
--- error reaches the caller as Roblox words it [verified: RobloxPlayer 0.747
+-- error reaches the caller as Roblox words it [verified: Roblox client
 -- string "SetCore: Unexpected error while invoking callback: %s"].
 function __rs_core_set_core(name, val)
 	local h = set_core_handlers[name]

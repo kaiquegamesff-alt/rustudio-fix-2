@@ -53,10 +53,7 @@ fn apply_studio_theme(ctx: &egui::Context) {
 impl eframe::App for WebShellApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let now = Instant::now();
-        let dt = now
-            .duration_since(self.last_frame)
-            .as_secs_f32()
-            .clamp(1e-4, 0.1);
+        let dt = now.duration_since(self.last_frame).as_secs_f32().clamp(1e-4, 0.1);
         self.last_frame = now;
         let inst_fps = (1.0 / dt).clamp(1.0, 1000.0);
         self.smoothed_fps = self.smoothed_fps * 0.9 + inst_fps * 0.1;
@@ -66,81 +63,73 @@ impl eframe::App for WebShellApp {
         self.viewer.poll_incoming_files(&ctx);
 
         // Top Studio bar
-        egui::Panel::top("top_bar").exact_size(36.0).show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(
-                    RichText::new("Rustudio Web")
-                        .strong()
-                        .size(14.5)
-                        .color(Color32::from_rgb(235, 238, 244)),
-                );
-                ui.separator();
-
-                if ui.button("Open Place…").clicked() {
-                    self.viewer.open_file_dialog(ctx.clone());
-                }
-                if ui.button("Demo").clicked() {
-                    self.viewer.load_demo();
-                }
-                if ui.button("Baseplate").clicked() {
-                    self.viewer.load_baseplate();
-                }
-
-                ui.separator();
-                let cam_label = if self.viewer.orbit_mode {
-                    "Camera: Orbit"
-                } else {
-                    "Camera: Fly"
-                };
-                if ui
-                    .selectable_label(self.viewer.orbit_mode, cam_label)
-                    .clicked()
-                {
-                    self.viewer.orbit_mode = !self.viewer.orbit_mode;
-                }
-                if ui.selectable_label(self.viewer.show_grid, "Grid").clicked() {
-                    self.viewer.show_grid = !self.viewer.show_grid;
-                }
-                if ui
-                    .selectable_label(self.viewer.show_shadows, "Shadows")
-                    .clicked()
-                {
-                    self.viewer.show_shadows = !self.viewer.show_shadows;
-                }
-                if ui.button("Frame (F)").clicked() {
-                    self.viewer.frame_all();
-                }
-
-                ui.separator();
-                let mut clock = self.viewer.clock_time();
-                ui.label("Time:");
-                let slider = egui::Slider::new(&mut clock, 0.0..=24.0)
-                    .step_by(0.25)
-                    .fixed_decimals(1)
-                    .suffix("h");
-                if ui.add_sized([110.0, 18.0], slider).changed() {
-                    self.viewer.set_clock_time(clock);
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let backend_label = self
-                        .viewer
-                        .caps
-                        .as_ref()
-                        .map(|c| format!("{:?}", c.backend))
-                        .unwrap_or_else(|| "No GPU".to_owned());
+        egui::Panel::top("top_bar")
+            .exact_size(36.0)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{backend_label}  |  {:.0} FPS  |  {} parts",
-                            self.smoothed_fps,
-                            self.viewer.scene.parts.len()
-                        ))
-                        .monospace()
-                        .color(Color32::from_rgb(165, 175, 190)),
+                        RichText::new("Rustudio Web")
+                            .strong()
+                            .size(14.5)
+                            .color(Color32::from_rgb(235, 238, 244)),
                     );
+                    ui.separator();
+
+                    if ui.button("Open Place…").clicked() {
+                        self.viewer.open_file_dialog(ctx.clone());
+                    }
+                    if ui.button("Demo").clicked() {
+                        self.viewer.load_demo();
+                    }
+                    if ui.button("Baseplate").clicked() {
+                        self.viewer.load_baseplate();
+                    }
+
+                    ui.separator();
+                    let cam_label = if self.viewer.orbit_mode { "Camera: Orbit" } else { "Camera: Fly" };
+                    if ui.selectable_label(self.viewer.orbit_mode, cam_label).clicked() {
+                        self.viewer.orbit_mode = !self.viewer.orbit_mode;
+                    }
+                    if ui.selectable_label(self.viewer.show_grid, "Grid").clicked() {
+                        self.viewer.show_grid = !self.viewer.show_grid;
+                    }
+                    if ui.selectable_label(self.viewer.show_shadows, "Shadows").clicked() {
+                        self.viewer.show_shadows = !self.viewer.show_shadows;
+                    }
+                    if ui.button("Frame (F)").clicked() {
+                        self.viewer.frame_all();
+                    }
+
+                    ui.separator();
+                    let mut clock = self.viewer.clock_time();
+                    ui.label("Time:");
+                    let slider = egui::Slider::new(&mut clock, 0.0..=24.0)
+                        .step_by(0.25)
+                        .fixed_decimals(1)
+                        .suffix("h");
+                    if ui.add_sized([110.0, 18.0], slider).changed() {
+                        self.viewer.set_clock_time(clock);
+                    }
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let backend_label = self
+                            .viewer
+                            .caps
+                            .as_ref()
+                            .map(|c| format!("{:?}", c.backend))
+                            .unwrap_or_else(|| "No GPU".to_owned());
+                        ui.label(
+                            RichText::new(format!(
+                                "{backend_label}  |  {:.0} FPS  |  {} parts",
+                                self.smoothed_fps,
+                                self.viewer.scene.parts.len()
+                            ))
+                            .monospace()
+                            .color(Color32::from_rgb(165, 175, 190)),
+                        );
+                    });
                 });
             });
-        });
 
         // Bottom status strip
         egui::Panel::bottom("status_bar")
@@ -180,11 +169,7 @@ impl eframe::App for WebShellApp {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.right_tab, RightTab::Explorer, "Explorer");
-                    ui.selectable_value(
-                        &mut self.right_tab,
-                        RightTab::Diagnostics,
-                        "GPU & Roadmap",
-                    );
+                    ui.selectable_value(&mut self.right_tab, RightTab::Diagnostics, "GPU & Roadmap");
                 });
                 ui.separator();
 
@@ -215,14 +200,7 @@ impl WebShellApp {
                 .spacing([12.0, 6.0])
                 .show(ui, |ui| {
                     ui.label("Adapter");
-                    ui.label(
-                        RichText::new(if c.name.is_empty() {
-                            "Browser GPU"
-                        } else {
-                            &c.name
-                        })
-                        .strong(),
-                    );
+                    ui.label(RichText::new(if c.name.is_empty() { "Browser GPU" } else { &c.name }).strong());
                     ui.end_row();
 
                     ui.label("Backend");
@@ -238,10 +216,7 @@ impl WebShellApp {
                     ui.end_row();
 
                     ui.label("Sampled Tex / Stage");
-                    ui.label(format!(
-                        "{}",
-                        c.limits.max_sampled_textures_per_shader_stage
-                    ));
+                    ui.label(format!("{}", c.limits.max_sampled_textures_per_shader_stage));
                     ui.end_row();
 
                     ui.label("Compute Shaders");
@@ -261,11 +236,7 @@ impl WebShellApp {
                     ui.end_row();
 
                     ui.label("Sampled MSAA");
-                    ui.label(if c.sampled_msaa() {
-                        "4x MSAA"
-                    } else {
-                        "1x (WebGL2)"
-                    });
+                    ui.label(if c.sampled_msaa() { "4x MSAA" } else { "1x (WebGL2)" });
                     ui.end_row();
                 });
         } else {

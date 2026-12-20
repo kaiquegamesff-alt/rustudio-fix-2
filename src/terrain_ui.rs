@@ -6,42 +6,16 @@
 //! box, checkboxes, X Y Z number triples, the material grid (six across,
 //! a lit ball per material) and the full-width blue button.
 
-use egui::{
-    pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
-    Vec2,
-};
+use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use rustudio_engine::theme;
 
 /// Dynamic theme-aware colours for Terrain Editor controls.
-#[inline]
-pub fn tab_bar() -> Color32 {
-    theme::panel_dark()
-}
-#[inline]
-pub fn field() -> Color32 {
-    theme::panel_alt()
-}
-#[inline]
-pub fn border() -> Color32 {
-    theme::divider()
-}
-#[inline]
-pub fn selected() -> Color32 {
-    if theme::is_dark() {
-        theme::active_tab()
-    } else {
-        theme::select_bg()
-    }
-}
-#[inline]
-pub fn tile_on() -> Color32 {
-    if theme::is_dark() {
-        theme::active_tab()
-    } else {
-        theme::select_bg()
-    }
-}
+#[inline] pub fn tab_bar() -> Color32 { theme::panel_dark() }
+#[inline] pub fn field() -> Color32 { theme::panel_alt() }
+#[inline] pub fn border() -> Color32 { theme::divider() }
+#[inline] pub fn selected() -> Color32 { if theme::is_dark() { theme::active_tab() } else { theme::select_bg() } }
+#[inline] pub fn tile_on() -> Color32 { if theme::is_dark() { theme::active_tab() } else { theme::select_bg() } }
 
 /// Left edge of a row's label, the label column's width and row heights.
 pub const INDENT: f32 = 29.0;
@@ -57,19 +31,11 @@ fn is_touch_ui(ui: &Ui) -> bool {
 }
 
 fn row_indent(ui: &Ui) -> f32 {
-    if ui.available_width() < 340.0 {
-        18.0
-    } else {
-        INDENT
-    }
+    if ui.available_width() < 340.0 { 18.0 } else { INDENT }
 }
 
 fn row_label_w(ui: &Ui) -> f32 {
-    if ui.available_width() < 340.0 {
-        92.0
-    } else {
-        LABEL_W
-    }
+    if ui.available_width() < 340.0 { 92.0 } else { LABEL_W }
 }
 
 pub(crate) fn tile_layout(avail_w: f32, touch: bool) -> (usize, f32) {
@@ -130,42 +96,22 @@ pub fn tabs(ui: &mut Ui, names: &[&str], current: &mut usize) -> bool {
         let p = ui.painter();
         if *current == i {
             p.rect_filled(tab, 0.0, theme::panel());
-            p.rect_filled(
-                Rect::from_min_size(tab.min, vec2(tab.width(), 2.0)),
-                0.0,
-                theme::accent(),
-            );
-            p.line_segment(
-                [tab.right_top(), tab.right_bottom()],
-                Stroke::new(1.0, border()),
-            );
+            p.rect_filled(Rect::from_min_size(tab.min, vec2(tab.width(), 2.0)), 0.0, theme::accent());
+            p.line_segment([tab.right_top(), tab.right_bottom()], Stroke::new(1.0, border()));
             if i > 0 {
-                p.line_segment(
-                    [tab.left_top(), tab.left_bottom()],
-                    Stroke::new(1.0, border()),
-                );
+                p.line_segment([tab.left_top(), tab.left_bottom()], Stroke::new(1.0, border()));
             }
         } else if !touch && resp.hovered() {
             p.rect_filled(tab, 0.0, theme::hover_bg());
         }
-        p.text(
-            tab.center() + vec2(0.0, 1.0),
-            Align2::CENTER_CENTER,
-            n,
-            font(),
-            theme::text(),
-        );
+        p.text(tab.center() + vec2(0.0, 1.0), Align2::CENTER_CENTER, n, font(), theme::text());
         x = tab.max.x;
     }
     changed
 }
 
 fn text_w(ui: &Ui, s: &str, f: &FontId) -> f32 {
-    ui.fonts_mut(|fs| {
-        fs.layout_no_wrap(s.to_string(), f.clone(), theme::text())
-            .size()
-            .x
-    })
+    ui.fonts_mut(|fs| fs.layout_no_wrap(s.to_string(), f.clone(), theme::text()).size().x)
 }
 
 /// A tool tile: icon above its name, 86 × 60, four to a row.
@@ -177,11 +123,7 @@ pub struct TileIcon {
     pub mark: Option<(&'static str, Color32)>,
 }
 
-pub fn tiles<T: Copy + PartialEq>(
-    ui: &mut Ui,
-    items: &[(T, &str, TileIcon)],
-    current: Option<T>,
-) -> Option<T> {
+pub fn tiles<T: Copy + PartialEq>(ui: &mut Ui, items: &[(T, &str, TileIcon)], current: Option<T>) -> Option<T> {
     let mut clicked = None;
     let touch = is_touch_ui(ui);
     let avail_w = ui.available_width();
@@ -200,21 +142,13 @@ pub fn tiles<T: Copy + PartialEq>(
             } else if !touch && resp.hovered() {
                 p.rect_filled(tr, 3.0, theme::hover_bg());
             }
-            let ic =
-                Rect::from_center_size(pos2(tr.center().x, tr.min.y + 21.0), Vec2::splat(26.0));
+            let ic = Rect::from_center_size(pos2(tr.center().x, tr.min.y + 21.0), Vec2::splat(26.0));
             rustudio_engine::ti::paint(p, ic, icon.icon, Color32::WHITE);
             if let Some((m, c)) = icon.mark {
-                let mr =
-                    Rect::from_center_size(ic.right_top() + vec2(-1.0, 3.0), Vec2::splat(13.0));
+                let mr = Rect::from_center_size(ic.right_top() + vec2(-1.0, 3.0), Vec2::splat(13.0));
                 rustudio_engine::ti::paint(p, mr, m, c);
             }
-            p.text(
-                pos2(tr.center().x, tr.max.y - 13.0),
-                Align2::CENTER_CENTER,
-                *name,
-                font(),
-                theme::text(),
-            );
+            p.text(pos2(tr.center().x, tr.max.y - 13.0), Align2::CENTER_CENTER, *name, font(), theme::text());
             if resp.clicked() {
                 clicked = Some(*t);
             }
@@ -238,23 +172,8 @@ pub fn section(ui: &mut Ui, title: &str) -> bool {
     let p = ui.painter();
     let chev_x = (indent - 11.0).max(8.0);
     let chev = Rect::from_center_size(pos2(r.min.x + chev_x, r.center().y), Vec2::splat(14.0));
-    rustudio_engine::ti::paint(
-        p,
-        chev,
-        if open {
-            "chevron-down"
-        } else {
-            "chevron-right"
-        },
-        theme::text(),
-    );
-    p.text(
-        pos2(r.min.x + indent, r.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        header_font(ui),
-        Color32::WHITE,
-    );
+    rustudio_engine::ti::paint(p, chev, if open { "chevron-down" } else { "chevron-right" }, theme::text());
+    p.text(pos2(r.min.x + indent, r.center().y), Align2::LEFT_CENTER, title, header_font(ui), Color32::WHITE);
     open
 }
 
@@ -272,15 +191,8 @@ pub fn row<R>(ui: &mut Ui, label: &str, h: f32, add: impl FnOnce(&mut Ui) -> R) 
         font(),
         theme::text(),
     );
-    let ctl = Rect::from_min_max(
-        pos2(r.min.x + indent + label_w, r.min.y),
-        pos2(r.max.x - 8.0, r.max.y),
-    );
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(ctl)
-            .layout(egui::Layout::left_to_right(egui::Align::Min)),
-    );
+    let ctl = Rect::from_min_max(pos2(r.min.x + indent + label_w, r.min.y), pos2(r.max.x - 8.0, r.max.y));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(ctl).layout(egui::Layout::left_to_right(egui::Align::Min)));
     let out = add(&mut child);
     ui.add_space(ROW_GAP);
     out
@@ -290,13 +202,7 @@ pub fn row<R>(ui: &mut Ui, label: &str, h: f32, add: impl FnOnce(&mut Ui) -> R) 
 pub fn caption(ui: &mut Ui, label: &str) {
     let indent = row_indent(ui);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-    ui.painter().text(
-        pos2(r.min.x + indent, r.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        font(),
-        theme::text(),
-    );
+    ui.painter().text(pos2(r.min.x + indent, r.center().y), Align2::LEFT_CENTER, label, font(), theme::text());
     ui.add_space(4.0);
 }
 
@@ -333,10 +239,7 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, value: &mut T, opts: &[(T, Se
             p.rect_filled(sr, 0.0, theme::hover_bg());
         }
         if i > 0 {
-            p.line_segment(
-                [sr.left_top(), sr.left_bottom()],
-                Stroke::new(1.0, border()),
-            );
+            p.line_segment([sr.left_top(), sr.left_bottom()], Stroke::new(1.0, border()));
         }
         match s {
             Seg::Text(t) => {
@@ -346,34 +249,20 @@ pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, value: &mut T, opts: &[(T, Se
                 if w > sw - 6.0 {
                     f.size = (f.size * (sw - 6.0) / w).max(9.0);
                 }
-                ui.painter()
-                    .text(sr.center(), Align2::CENTER_CENTER, *t, f, theme::text());
+                ui.painter().text(sr.center(), Align2::CENTER_CENTER, *t, f, theme::text());
             }
             Seg::Icon(ic) => {
-                rustudio_engine::ti::paint(
-                    p,
-                    Rect::from_center_size(sr.center(), Vec2::splat(30.0)),
-                    ic,
-                    theme::text(),
-                );
+                rustudio_engine::ti::paint(p, Rect::from_center_size(sr.center(), Vec2::splat(30.0)), ic, theme::text());
             }
         }
     }
-    ui.painter()
-        .rect_stroke(r, 2.0, Stroke::new(1.0, border()), StrokeKind::Inside);
+    ui.painter().rect_stroke(r, 2.0, Stroke::new(1.0, border()), StrokeKind::Inside);
     changed
 }
 
 /// A number box (Studio's dark field) for an f32, typed in; `decimals`
 /// places shown.
-pub fn number(
-    ui: &mut Ui,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    value: &mut f32,
-    w: f32,
-    range: (f32, f32),
-    decimals: usize,
-) -> bool {
+pub fn number(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, value: &mut f32, w: f32, range: (f32, f32), decimals: usize) -> bool {
     let id = ui.id().with(("te_num", id));
     let (r, resp) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::click());
     ui.painter().rect_filled(r, 3.0, field());
@@ -412,39 +301,20 @@ pub fn number(
             ui.data_mut(|d| d.insert_temp(id, text));
         }
     } else {
-        ui.painter().text(
-            pos2(r.min.x + 8.0, r.center().y),
-            Align2::LEFT_CENTER,
-            fmt(*value),
-            font(),
-            theme::text(),
-        );
+        ui.painter().text(pos2(r.min.x + 8.0, r.center().y), Align2::LEFT_CENTER, fmt(*value), font(), theme::text());
     }
     changed
 }
 
 /// Number box then a slider across the rest (Brush Size, Strength,
 /// Blending): white fill to the knob, a 16 px white knob.
-pub fn slider(
-    ui: &mut Ui,
-    id: &str,
-    value: &mut f32,
-    range: (f32, f32),
-    step: f32,
-    decimals: usize,
-) -> bool {
+pub fn slider(ui: &mut Ui, id: &str, value: &mut f32, range: (f32, f32), step: f32, decimals: usize) -> bool {
     let mut changed = number(ui, id, value, 50.0, range, decimals);
     ui.add_space(10.0);
     let w = ui.available_width();
     let (r, resp) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::click_and_drag());
-    let track = Rect::from_min_max(
-        pos2(r.min.x + 8.0, r.center().y - 2.0),
-        pos2(r.max.x - 8.0, r.center().y + 2.0),
-    );
-    if let (true, Some(pp)) = (
-        resp.dragged() || resp.clicked(),
-        resp.interact_pointer_pos(),
-    ) {
+    let track = Rect::from_min_max(pos2(r.min.x + 8.0, r.center().y - 2.0), pos2(r.max.x - 8.0, r.center().y + 2.0));
+    if let (true, Some(pp)) = (resp.dragged() || resp.clicked(), resp.interact_pointer_pos()) {
         let t = ((pp.x - track.min.x) / track.width()).clamp(0.0, 1.0);
         let mut v = range.0 + t * (range.1 - range.0);
         if step > 0.0 {
@@ -460,11 +330,7 @@ pub fn slider(
     let kx = track.min.x + t * track.width();
     let p = ui.painter();
     p.rect_filled(track, 2.0, border());
-    p.rect_filled(
-        Rect::from_min_max(track.min, pos2(kx, track.max.y)),
-        2.0,
-        Color32::WHITE,
-    );
+    p.rect_filled(Rect::from_min_max(track.min, pos2(kx, track.max.y)), 2.0, Color32::WHITE);
     p.circle_filled(pos2(kx, track.center().y), 8.0, Color32::WHITE);
     changed
 }
@@ -478,39 +344,12 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, text: Option<&str>) -> bool {
     let p = ui.painter();
     if *value {
         p.rect_filled(b, 3.0, Color32::WHITE);
-        rustudio_engine::ti::paint(
-            p,
-            b.shrink(2.0),
-            "check",
-            if theme::is_dark() {
-                theme::panel()
-            } else {
-                theme::selection_text()
-            },
-        );
+        rustudio_engine::ti::paint(p, b.shrink(2.0), "check", if theme::is_dark() { theme::panel() } else { theme::selection_text() });
     } else {
-        p.rect_stroke(
-            b,
-            3.0,
-            Stroke::new(
-                1.0,
-                if !touch && resp.hovered() {
-                    theme::text_dim()
-                } else {
-                    border()
-                },
-            ),
-            StrokeKind::Inside,
-        );
+        p.rect_stroke(b, 3.0, Stroke::new(1.0, if !touch && resp.hovered() { theme::text_dim() } else { border() }), StrokeKind::Inside);
     }
     if let Some(t) = text {
-        p.text(
-            pos2(b.max.x + 10.0, r.center().y),
-            Align2::LEFT_CENTER,
-            t,
-            font(),
-            theme::text(),
-        );
+        p.text(pos2(b.max.x + 10.0, r.center().y), Align2::LEFT_CENTER, t, font(), theme::text());
     }
     if resp.clicked() {
         *value = !*value;
@@ -525,13 +364,7 @@ pub fn vec3(ui: &mut Ui, id: &str, v: &mut [f32; 3], range: (f32, f32)) -> bool 
     let bw = ((ui.available_width() - 3.0 * 18.0) / 3.0).clamp(30.0, 54.0);
     for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
         let (lr, _) = ui.allocate_exact_size(vec2(16.0, ROW_H), Sense::hover());
-        ui.painter().text(
-            lr.center(),
-            Align2::CENTER_CENTER,
-            *axis,
-            font(),
-            theme::text(),
-        );
+        ui.painter().text(lr.center(), Align2::CENTER_CENTER, *axis, font(), theme::text());
         changed |= number(ui, (id, k), &mut v[k], bw, range, 2);
         ui.add_space(2.0);
     }
@@ -556,14 +389,7 @@ pub fn seed_field(ui: &mut Ui, id: &str, value: &mut i64) -> bool {
     }
     let mut changed = false;
     if let Some(mut text) = editing {
-        let out = ui.put(
-            r,
-            egui::TextEdit::singleline(&mut text)
-                .frame(egui::Frame::NONE)
-                .font(font())
-                .margin(vec2(8.0, 3.0))
-                .desired_width(w - 4.0),
-        );
+        let out = ui.put(r, egui::TextEdit::singleline(&mut text).frame(egui::Frame::NONE).font(font()).margin(vec2(8.0, 3.0)).desired_width(w - 4.0));
         if resp.clicked() {
             out.request_focus();
         }
@@ -577,13 +403,7 @@ pub fn seed_field(ui: &mut Ui, id: &str, value: &mut i64) -> bool {
             ui.data_mut(|d| d.insert_temp(id, text));
         }
     } else {
-        ui.painter().text(
-            pos2(r.min.x + 8.0, r.center().y),
-            Align2::LEFT_CENTER,
-            value.to_string(),
-            font(),
-            theme::text(),
-        );
+        ui.painter().text(pos2(r.min.x + 8.0, r.center().y), Align2::LEFT_CENTER, value.to_string(), font(), theme::text());
     }
     changed
 }
@@ -596,24 +416,10 @@ pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> bool {
     let w = (ui.available_width() - indent - 8.0).max(80.0);
     ui.horizontal(|ui| {
         ui.add_space(indent);
-        let (r, resp) = ui.allocate_exact_size(
-            vec2(w, 32.0),
-            if enabled {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
-        );
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 32.0), if enabled { Sense::click() } else { Sense::hover() });
         let p = ui.painter();
         let (bg, fg) = if enabled {
-            {
-                let bg = if !touch && resp.hovered() {
-                    Color32::from_rgb(78, 117, 255)
-                } else {
-                    theme::accent()
-                };
-                (bg, theme::text_on(bg))
-            }
+            { let bg = if !touch && resp.hovered() { Color32::from_rgb(78, 117, 255) } else { theme::accent() }; (bg, theme::text_on(bg)) }
         } else {
             (selected(), theme::text_dim())
         };
@@ -626,45 +432,17 @@ pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> bool {
 
 /// A grey bordered box for an image (Import's Heightmap / Colormap):
 /// shows the file name once one is picked; click to choose.
-pub fn image_box(
-    ui: &mut Ui,
-    name: Option<&str>,
-    preview: Option<&egui::TextureHandle>,
-) -> egui::Response {
+pub fn image_box(ui: &mut Ui, name: Option<&str>, preview: Option<&egui::TextureHandle>) -> egui::Response {
     let touch = is_touch_ui(ui);
     let (r, resp) = ui.allocate_exact_size(vec2(100.0, 100.0), Sense::click());
     let p = ui.painter();
-    p.rect_filled(
-        r,
-        0.0,
-        if !touch && resp.hovered() {
-            theme::hover_bg()
-        } else {
-            field()
-        },
-    );
+    p.rect_filled(r, 0.0, if !touch && resp.hovered() { theme::hover_bg() } else { field() });
     if let Some(t) = preview {
-        p.image(
-            t.id(),
-            r.shrink(2.0),
-            Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        p.image(t.id(), r.shrink(2.0), Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
     } else if let Some(n) = name {
-        p.text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            n,
-            FontId::proportional(11.0),
-            theme::text_dim(),
-        );
+        p.text(r.center(), Align2::CENTER_CENTER, n, FontId::proportional(11.0), theme::text_dim());
     } else {
-        rustudio_engine::ti::paint(
-            p,
-            Rect::from_center_size(r.center(), Vec2::splat(22.0)),
-            "photo-plus",
-            theme::text_dim(),
-        );
+        rustudio_engine::ti::paint(p, Rect::from_center_size(r.center(), Vec2::splat(22.0)), "photo-plus", theme::text_dim());
     }
     resp
 }
@@ -682,46 +460,24 @@ pub fn material_grid(ui: &mut Ui, id: &str, items: &[u8], current: u8) -> Option
     for (ri, row) in items.chunks(cols).enumerate() {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), cell), Sense::hover());
         for (ci, m) in row.iter().enumerate() {
-            let cr = Rect::from_min_size(
-                pos2(r.min.x + indent + ci as f32 * cell, r.min.y),
-                Vec2::splat(cell),
-            )
-            .shrink(1.0);
+            let cr = Rect::from_min_size(pos2(r.min.x + indent + ci as f32 * cell, r.min.y), Vec2::splat(cell)).shrink(1.0);
             let resp = ui.interact(cr, ui.id().with((id, ri, ci)), Sense::click());
             let p = ui.painter();
-            p.rect_filled(
-                cr,
-                4.0,
-                if !touch && resp.hovered() {
-                    theme::hover_bg()
-                } else {
-                    field()
-                },
-            );
+            p.rect_filled(cr, 4.0, if !touch && resp.hovered() { theme::hover_bg() } else { field() });
             let r = cell * 0.42;
             if let Some(tex) = textured_ball(ui.ctx(), *m) {
                 let br = Rect::from_center_size(cr.center(), Vec2::splat(r * 2.0));
-                p.image(
-                    tex.id(),
-                    br,
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
+                p.image(tex.id(), br, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             } else {
                 let col = rustudio_core::terrain::material_color(*m);
                 ball(p, cr.center(), r, Color32::from_rgb(col[0], col[1], col[2]));
             }
-            let stroke = if *m == current {
-                Stroke::new(1.0, theme::accent())
-            } else {
-                Stroke::new(1.0, border())
-            };
+            let stroke = if *m == current { Stroke::new(1.0, theme::accent()) } else { Stroke::new(1.0, border()) };
             p.rect_stroke(cr, 4.0, stroke, StrokeKind::Inside);
             let clicked = if touch {
                 resp.clicked()
             } else {
-                resp.on_hover_text(rustudio_core::terrain::material_name(*m))
-                    .clicked()
+                resp.on_hover_text(rustudio_core::terrain::material_name(*m)).clicked()
             };
             if clicked {
                 out = Some(*m);
@@ -756,11 +512,7 @@ fn textured_ball(ctx: &egui::Context, m: u8) -> Option<egui::TextureHandle> {
         rustudio_render::matpack::Lookup::Unavailable(_) => return None,
     };
     let image = ball_image(&maps.preview, BALL_PX);
-    let tex = ctx.load_texture(
-        format!("terrain-ball-{m}-{use2022}"),
-        image,
-        egui::TextureOptions::LINEAR,
-    );
+    let tex = ctx.load_texture(format!("terrain-ball-{m}-{use2022}"), image, egui::TextureOptions::LINEAR);
     cache.lock().ok()?.insert((m, use2022), tex.clone());
     Some(tex)
 }
@@ -775,22 +527,14 @@ fn ball_image(albedo: &[u8], px: usize) -> egui::ColorImage {
     // The mip about 2 texels per screen pixel across one wrap.
     let levels = rustudio_render::matpack::preview_levels();
     let want = (px as u32).max(1);
-    let (off, size) = levels
-        .iter()
-        .copied()
-        .find(|(_, s)| *s <= want)
-        .unwrap_or(levels[0]);
+    let (off, size) = levels.iter().copied().find(|(_, s)| *s <= want).unwrap_or(levels[0]);
     let size = size as usize;
     let texel = |u: f32, v: f32| -> [f32; 3] {
         let x = ((u.rem_euclid(1.0)) * size as f32) as usize % size;
         let y = ((v.rem_euclid(1.0)) * size as f32) as usize % size;
         let i = off + (y * size + x) * 4;
         match albedo.get(i..i + 3) {
-            Some(c) => [
-                c[0] as f32 / 255.0,
-                c[1] as f32 / 255.0,
-                c[2] as f32 / 255.0,
-            ],
+            Some(c) => [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0],
             None => [0.5; 3],
         }
     };
@@ -827,20 +571,12 @@ fn ball_image(albedo: &[u8], px: usize) -> egui::ColorImage {
                 let n = hits as f32;
                 let cov = n / (ss * ss) as f32;
                 let ch = |v: f32| (v / n * cov * 255.0).round() as u8;
-                pixels[py * px + qx] = Color32::from_rgba_premultiplied(
-                    ch(acc[0]),
-                    ch(acc[1]),
-                    ch(acc[2]),
-                    (cov * 255.0).round() as u8,
-                );
+                pixels[py * px + qx] =
+                    Color32::from_rgba_premultiplied(ch(acc[0]), ch(acc[1]), ch(acc[2]), (cov * 255.0).round() as u8);
             }
         }
     }
-    egui::ColorImage {
-        size: [px, px],
-        pixels,
-        source_size: Vec2::splat(px as f32),
-    }
+    egui::ColorImage { size: [px, px], pixels, source_size: Vec2::splat(px as f32) }
 }
 
 /// A material ball: a sphere lit from the upper left (Lambert + a soft
@@ -869,24 +605,13 @@ pub fn ball(p: &egui::Painter, c: Pos2, r: f32, base: Color32) {
             mesh.colored_vertex(c + vec2(x, y) * r, shade(x * 0.999, y * 0.999));
         }
     }
-    let idx = |ring: u32, j: u32| -> u32 {
-        if ring == 0 {
-            0
-        } else {
-            1 + (ring - 1) * segs + j % segs
-        }
-    };
+    let idx = |ring: u32, j: u32| -> u32 { if ring == 0 { 0 } else { 1 + (ring - 1) * segs + j % segs } };
     for j in 0..segs {
         mesh.add_triangle(0, idx(1, j), idx(1, j + 1));
     }
     for ring in 1..rings {
         for j in 0..segs {
-            let (a, b, c2, d) = (
-                idx(ring, j),
-                idx(ring, j + 1),
-                idx(ring + 1, j),
-                idx(ring + 1, j + 1),
-            );
+            let (a, b, c2, d) = (idx(ring, j), idx(ring, j + 1), idx(ring + 1, j), idx(ring + 1, j + 1));
             mesh.add_triangle(a, c2, d);
             mesh.add_triangle(a, d, b);
         }
@@ -905,11 +630,7 @@ mod seg_tests {
     fn segmented_bars_take_their_own_clicks() {
         let ctx = egui::Context::default();
         let (mut a, mut b) = (0u8, 0u8);
-        let opts = [
-            (0u8, Seg::Text("Off")),
-            (1, Seg::Text("Auto")),
-            (2, Seg::Text("Manual")),
-        ];
+        let opts = [(0u8, Seg::Text("Off")), (1, Seg::Text("Auto")), (2, Seg::Text("Manual"))];
         let mut second = Rect::NOTHING;
         let mut frame = |events: Vec<egui::Event>, a: &mut u8, b: &mut u8, second: &mut Rect| {
             let input = egui::RawInput {
@@ -921,10 +642,7 @@ mod seg_tests {
                 segmented(ui, a, &opts);
                 let top = ui.cursor().min.y;
                 segmented(ui, b, &opts);
-                *second = Rect::from_min_max(
-                    pos2(ui.min_rect().min.x, top),
-                    pos2(ui.min_rect().max.x, top + ROW_H),
-                );
+                *second = Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, top + ROW_H));
             });
             // No renderer here: the font atlas upload is dropped on purpose.
             out.textures_delta.clear();
@@ -938,12 +656,7 @@ mod seg_tests {
             pressed: down,
             modifiers: Default::default(),
         };
-        frame(
-            vec![egui::Event::PointerMoved(at), press(true)],
-            &mut a,
-            &mut b,
-            &mut second,
-        );
+        frame(vec![egui::Event::PointerMoved(at), press(true)], &mut a, &mut b, &mut second);
         frame(vec![press(false)], &mut a, &mut b, &mut second);
         frame(vec![], &mut a, &mut b, &mut second);
         assert_eq!((a, b), (0, 1), "only the clicked bar changes");

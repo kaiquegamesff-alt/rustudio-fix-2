@@ -25,55 +25,15 @@ use rustudio_core::mesh::{parse_mesh_facs, pose, Facs};
 use crate::runtime::*;
 
 pub const CONTROLS: &[&str] = &[
-    "ChinRaiser",
-    "ChinRaiserUpperLip",
-    "Corrugator",
-    "EyesLookDown",
-    "EyesLookLeft",
-    "EyesLookRight",
-    "EyesLookUp",
-    "FlatPucker",
-    "Funneler",
-    "JawDrop",
-    "JawLeft",
-    "JawRight",
-    "LeftBrowLowerer",
-    "LeftCheekPuff",
-    "LeftCheekRaiser",
-    "LeftDimpler",
-    "LeftEyeClosed",
-    "LeftEyeUpperLidRaiser",
-    "LeftInnerBrowRaiser",
-    "LeftLipCornerDown",
-    "LeftLipCornerPuller",
-    "LeftLipStretcher",
-    "LeftLowerLipDepressor",
-    "LeftNoseWrinkler",
-    "LeftOuterBrowRaiser",
-    "LeftUpperLipRaiser",
-    "LipPresser",
-    "LipsTogether",
-    "LowerLipSuck",
-    "MouthLeft",
-    "MouthRight",
-    "Pucker",
-    "RightBrowLowerer",
-    "RightCheekPuff",
-    "RightCheekRaiser",
-    "RightDimpler",
-    "RightEyeClosed",
-    "RightEyeUpperLidRaiser",
-    "RightInnerBrowRaiser",
-    "RightLipCornerDown",
-    "RightLipCornerPuller",
-    "RightLipStretcher",
-    "RightLowerLipDepressor",
-    "RightNoseWrinkler",
-    "RightOuterBrowRaiser",
-    "RightUpperLipRaiser",
-    "TongueDown",
-    "TongueOut",
-    "TongueUp",
+    "ChinRaiser", "ChinRaiserUpperLip", "Corrugator", "EyesLookDown", "EyesLookLeft", "EyesLookRight",
+    "EyesLookUp", "FlatPucker", "Funneler", "JawDrop", "JawLeft", "JawRight", "LeftBrowLowerer",
+    "LeftCheekPuff", "LeftCheekRaiser", "LeftDimpler", "LeftEyeClosed", "LeftEyeUpperLidRaiser",
+    "LeftInnerBrowRaiser", "LeftLipCornerDown", "LeftLipCornerPuller", "LeftLipStretcher",
+    "LeftLowerLipDepressor", "LeftNoseWrinkler", "LeftOuterBrowRaiser", "LeftUpperLipRaiser", "LipPresser",
+    "LipsTogether", "LowerLipSuck", "MouthLeft", "MouthRight", "Pucker", "RightBrowLowerer", "RightCheekPuff",
+    "RightCheekRaiser", "RightDimpler", "RightEyeClosed", "RightEyeUpperLidRaiser", "RightInnerBrowRaiser",
+    "RightLipCornerDown", "RightLipCornerPuller", "RightLipStretcher", "RightLowerLipDepressor",
+    "RightNoseWrinkler", "RightOuterBrowRaiser", "RightUpperLipRaiser", "TongueDown", "TongueOut", "TongueUp",
     "UpperLipSuck",
 ];
 
@@ -100,16 +60,16 @@ fn rig_for(id: u64) -> Option<Arc<Facs>> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        std::thread::spawn(move || {
-            let r = rustudio_core::assets::public_cached(id)
-                .ok()
-                .and_then(|b| parse_mesh_facs(&b))
-                .map(Arc::new);
-            if let Ok(mut g) = RIGS.lock() {
-                g.insert(id, Some(r));
-            }
-        });
-        None
+    std::thread::spawn(move || {
+        let r = rustudio_core::assets::public_cached(id)
+            .ok()
+            .and_then(|b| parse_mesh_facs(&b))
+            .map(Arc::new);
+        if let Ok(mut g) = RIGS.lock() {
+            g.insert(id, Some(r));
+        }
+    });
+    None
     }
 }
 
@@ -138,10 +98,7 @@ pub fn newindex(lua: &Lua, r: Ref, key: &str, value: &Value) -> mlua::Result<boo
         return Ok(false);
     }
     let n = num(value).ok_or_else(|| {
-        rt_err(format!(
-            "Unable to assign property {key}. float expected, got {}",
-            value.type_name()
-        ))
+        rt_err(format!("Unable to assign property {key}. float expected, got {}", value.type_name()))
     })?;
     store_prop(lua, r, key, Variant::Float32((n as f32).clamp(0.0, 1.0)))?;
     if let Some(mut d) = lua.app_data_mut::<Dirty>() {
@@ -153,14 +110,12 @@ pub fn newindex(lua: &Lua, r: Ref, key: &str, value: &Value) -> mlua::Result<boo
 fn mesh_uri(lua: &Lua, part: Ref) -> mlua::Result<Option<String>> {
     let w = world(lua)?;
     let d = w.d();
-    let s = ["MeshContent", "MeshId"]
-        .iter()
-        .find_map(|k| match d.prop(part, k) {
-            Some(Variant::Content(c)) => c.as_uri().map(str::to_string),
-            Some(Variant::ContentId(c)) => Some(c.as_str().to_string()),
-            Some(Variant::String(s)) => Some(s),
-            _ => None,
-        });
+    let s = ["MeshContent", "MeshId"].iter().find_map(|k| match d.prop(part, k) {
+        Some(Variant::Content(c)) => c.as_uri().map(str::to_string),
+        Some(Variant::ContentId(c)) => Some(c.as_str().to_string()),
+        Some(Variant::String(s)) => Some(s),
+        _ => None,
+    });
     Ok(s.filter(|s| !s.is_empty()))
 }
 
@@ -177,10 +132,7 @@ fn rig_for_uri(uri: &str) -> (Option<Arc<Facs>>, bool) {
     if let Some(r) = rig_for(id) {
         return (Some(r), false);
     }
-    let loading = RIGS
-        .lock()
-        .map(|g| matches!(g.get(&id), Some(None)))
-        .unwrap_or(false);
+    let loading = RIGS.lock().map(|g| matches!(g.get(&id), Some(None))).unwrap_or(false);
     (None, loading)
 }
 
@@ -202,17 +154,13 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
         let part = {
             let w = world(lua)?;
             let d = w.d();
-            let Some(p) = d.dom.get_by_ref(fc).map(|i| i.parent()) else {
-                continue;
-            };
+            let Some(p) = d.dom.get_by_ref(fc).map(|i| i.parent()) else { continue };
             if !d.class_of(p).is_some_and(|c| c == "MeshPart") {
                 continue;
             }
             p
         };
-        let Some(uri) = mesh_uri(lua, part)? else {
-            continue;
-        };
+        let Some(uri) = mesh_uri(lua, part)? else { continue };
         let (rig, loading) = rig_for_uri(&uri);
         let Some(rig) = rig else {
             // Still loading (or no FACS): look again next frame while loading.
@@ -226,20 +174,9 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
             let d = w.d();
             let values: HashMap<&str, f32> = CONTROLS
                 .iter()
-                .map(|c| {
-                    (
-                        *c,
-                        match d.prop(fc, c) {
-                            Some(Variant::Float32(f)) => f,
-                            _ => 0.0,
-                        },
-                    )
-                })
+                .map(|c| (*c, match d.prop(fc, c) { Some(Variant::Float32(f)) => f, _ => 0.0 }))
                 .collect();
-            let scale = match (
-                v3(d, part, "Size"),
-                v3(d, part, "MeshSize").or_else(|| v3(d, part, "InitialSize")),
-            ) {
+            let scale = match (v3(d, part, "Size"), v3(d, part, "MeshSize").or_else(|| v3(d, part, "InitialSize"))) {
                 (Some(s), Some(m)) if m.x > 0.0 && m.y > 0.0 && m.z > 0.0 => s / m,
                 _ => glam::Vec3::ONE,
             };
@@ -253,16 +190,8 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
         };
         for (name, p, r) in pose(&rig, &|c| values.get(c).copied().unwrap_or(0.0)) {
             let Some(&b) = bones.get(&name) else { continue };
-            let rot = glam::Mat3::from_euler(
-                glam::EulerRot::XYZ,
-                r[0].to_radians(),
-                r[1].to_radians(),
-                r[2].to_radians(),
-            );
-            let xf = rustudio_core::math::Xform {
-                pos: glam::Vec3::from(p) * scale,
-                rot,
-            };
+            let rot = glam::Mat3::from_euler(glam::EulerRot::XYZ, r[0].to_radians(), r[1].to_radians(), r[2].to_radians());
+            let xf = rustudio_core::math::Xform { pos: glam::Vec3::from(p) * scale, rot };
             store_prop(lua, b, "Transform", Variant::CFrame(xf.to_cframe()))?;
         }
     }

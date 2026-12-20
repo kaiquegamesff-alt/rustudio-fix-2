@@ -59,10 +59,7 @@ impl SavedCamera {
             pos: c.pos.to_array(),
             yaw: c.yaw,
             pitch: c.pitch,
-            basis: c
-                .basis
-                .filter(|b| b.is_finite() && -b.z_axis == c.forward())
-                .map(|b| b.to_cols_array()),
+            basis: c.basis.filter(|b| b.is_finite() && -b.z_axis == c.forward()).map(|b| b.to_cols_array()),
             focus: c.focus.to_array(),
             fov_deg: c.fov_deg.clamp(1.0, 120.0),
             updated_at: now_unix_secs(),
@@ -369,8 +366,10 @@ mod tests {
 
     #[test]
     fn save_entry_merges_concurrent_places_and_evicts_oldest() {
-        let dir =
-            std::env::temp_dir().join(format!("rustudio_cam_store_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "rustudio_cam_store_test_{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("camera_state.json");
 
@@ -444,9 +443,6 @@ mod tests {
         game.cam.set_rotation(glam::Mat3::IDENTITY);
         assert!(!rolled.same_pose(&SavedCamera::from_camera(&game.cam).unwrap()));
         assert!(rolled.apply(&mut game));
-        assert!(game
-            .cam
-            .right()
-            .abs_diff_eq(glam::Mat3::from_rotation_z(0.75).x_axis, 1e-5));
+        assert!(game.cam.right().abs_diff_eq(glam::Mat3::from_rotation_z(0.75).x_axis, 1e-5));
     }
 }

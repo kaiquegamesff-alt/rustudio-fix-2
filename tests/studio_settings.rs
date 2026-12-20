@@ -26,11 +26,7 @@ fn studio_settings_persist_across_restart_and_take_effect() {
     };
     run("write");
     let saved = std::fs::read_to_string(&file).unwrap_or_default();
-    for key in [
-        "Studio.Camera Speed",
-        "Studio.Camera Zoom to Mouse Position",
-        "Studio.Selection Line Thickness",
-    ] {
+    for key in ["Studio.Camera Speed", "Studio.Camera Zoom to Mouse Position", "Studio.Selection Line Thickness"] {
         assert!(saved.contains(key), "{key} not saved: {saved}");
     }
     let check = run("check");

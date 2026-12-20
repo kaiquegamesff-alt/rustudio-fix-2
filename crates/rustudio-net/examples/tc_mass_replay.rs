@@ -36,10 +36,7 @@ use serde_json::{json, Value as J};
 const ITEM_WINDOW: usize = 16 * 1024;
 
 fn hex(b: &[u8]) -> String {
-    b.iter()
-        .map(|x| format!("{x:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ")
+    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
 }
 
 fn op_name(op: &RepOp) -> &'static str {
@@ -66,9 +63,7 @@ fn op_name(op: &RepOp) -> &'static str {
 fn attr_string(v: &[u8]) -> Option<String> {
     if v.len() >= 5 && v[0] == 0x02 {
         let n = u32::from_le_bytes(v[1..5].try_into().ok()?) as usize;
-        return v
-            .get(5..5 + n)
-            .map(|s| String::from_utf8_lossy(s).into_owned());
+        return v.get(5..5 + n).map(|s| String::from_utf8_lossy(s).into_owned());
     }
     None
 }
@@ -164,12 +159,7 @@ impl Walk {
 }
 
 fn walk(dec: &mut Decoder, body: &[u8]) -> Walk {
-    let mut w = Walk {
-        items: Vec::new(),
-        end: 0,
-        stuck: false,
-        note: None,
-    };
+    let mut w = Walk { items: Vec::new(), end: 0, stuck: false, note: None };
     let mut p = 0;
     while p < body.len() && body[p] != 0 {
         let kind = body[p];
@@ -180,10 +170,7 @@ fn walk(dec: &mut Decoder, body: &[u8]) -> Walk {
             w.end = body.len();
             return w;
         }
-        let u32_at = |o: usize| {
-            body.get(o..o + 4)
-                .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
-        };
+        let u32_at = |o: usize| body.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
         let range = if kind == 0x0d {
             let lower = match u32_at(p + 1) {
                 Some(0) => p + 5,
@@ -194,10 +181,7 @@ fn walk(dec: &mut Decoder, body: &[u8]) -> Walk {
         } else {
             p + 1..=body.len().min(p + ITEM_WINDOW)
         };
-        match range
-            .into_iter()
-            .find(|&q| q > p && clean(dec, &body[p..q]))
-        {
+        match range.into_iter().find(|&q| q > p && clean(dec, &body[p..q])) {
             Some(q) => {
                 w.items.push((p, kind));
                 p = q;
@@ -220,23 +204,14 @@ fn write_fixture(dir: &Path, name: &str, schema: &[u8], msg: &[u8]) -> Option<St
     let mut f = std::fs::File::create(&path).ok()?;
     f.write_all(&[6, 1, 4, 0, 0, 0, 1]).ok()?;
     for m in [schema, msg] {
-        f.write_all(&(0x8000_0000u32 | m.len() as u32).to_be_bytes())
-            .ok()?;
+        f.write_all(&(0x8000_0000u32 | m.len() as u32).to_be_bytes()).ok()?;
         f.write_all(m).ok()?;
     }
     Some(path.display().to_string())
 }
 
 fn safe(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
 }
 
 /// Replays one session's messages. `start_step` is the step for messages
@@ -280,11 +255,7 @@ fn replay(
             if let RepOp::ChangeAttribute { name, value, .. } = op {
                 if *name == ctx.attr {
                     if let Some(s) = attr_string(value) {
-                        if ctx.terrain_region
-                            && step == "terrain"
-                            && s != "terrain"
-                            && ctx.terrain_after_step.is_none()
-                        {
+                        if ctx.terrain_region && step == "terrain" && s != "terrain" && ctx.terrain_after_step.is_none() {
                             ctx.terrain_after_step = Some(summarize_terrain(&ctx.terrain_grid));
                         }
                         step = s;
@@ -307,12 +278,7 @@ fn replay(
             }
             let items = if pid == packet_id::DATA {
                 let w = walk(dec, &m[1..]);
-                let mut t = w
-                    .items
-                    .iter()
-                    .map(|(o, k)| format!("{k:02x}@{}", o + 1))
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                let mut t = w.items.iter().map(|(o, k)| format!("{k:02x}@{}", o + 1)).collect::<Vec<_>>().join(" ");
                 if w.stuck {
                     t += &format!(" STUCK@{}", w.end + 1);
                 }
@@ -356,16 +322,12 @@ fn replay(
                     known.extend(list.iter().map(|(id, _)| *id));
                     ctx.classes.extend(list.iter().map(|(_, c)| c.clone()));
                 }
-                RepOp::DeleteInstance { id }
-                | RepOp::ChangeProperty { id, .. }
-                | RepOp::ChangeAttribute { id, .. }
+                RepOp::DeleteInstance { id } | RepOp::ChangeProperty { id, .. } | RepOp::ChangeAttribute { id, .. }
                     if !known.contains(id) =>
                 {
                     unknown_refs.push(format!("{} #{id:x}", op_name(op)));
                 }
-                RepOp::Reparent { id, parent }
-                    if !known.contains(id) || !known.contains(parent) =>
-                {
+                RepOp::Reparent { id, parent } if !known.contains(id) || !known.contains(parent) => {
                     unknown_refs.push(format!("reparent #{id:x} -> #{parent:x}"));
                 }
                 _ => {}
@@ -415,12 +377,7 @@ fn replay(
                 let name = format!(
                     "{}-{}-{}-m{i}-{what}{}.stream",
                     safe(&step),
-                    safe(
-                        Path::new(source)
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("stream")
-                    ),
+                    safe(Path::new(source).file_stem().and_then(|s| s.to_str()).unwrap_or("stream")),
                     safe(lane),
                     kind.as_deref().map(|k| format!("-{k}")).unwrap_or_default()
                 );
@@ -449,32 +406,17 @@ fn replay(
 fn trace_ops(ctx: &mut Ctx, step: &str, msg: usize, ops: &[RepOp]) {
     for op in ops {
         let line = match op {
-            RepOp::NewInstance {
-                id,
-                class,
-                parent,
-                props,
-            } => {
+            RepOp::NewInstance { id, class, parent, props } => {
                 let name = props.iter().find_map(|(n, v)| match (n.as_str(), v) {
                     ("Name", rustudio_net::replicator::PropValue::String(s)) => Some(s.clone()),
                     _ => None,
                 });
                 let parent_name = parent.and_then(|p| ctx.traced.get(&p).cloned());
                 match name {
-                    Some(n)
-                        if ctx.trace.iter().any(|t| n.starts_with(t.as_str()))
-                            || parent_name.is_some() =>
-                    {
+                    Some(n) if ctx.trace.iter().any(|t| n.starts_with(t.as_str())) || parent_name.is_some() => {
                         ctx.traced.insert(*id, n.clone());
-                        format!(
-                            "new {class} {n:?} #{id:x} parent {parent:x?} ({} props: {})",
-                            props.len(),
-                            props
-                                .iter()
-                                .map(|(k, _)| k.as_str())
-                                .collect::<Vec<_>>()
-                                .join(",")
-                        )
+                        format!("new {class} {n:?} #{id:x} parent {parent:x?} ({} props: {})", props.len(),
+                            props.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(","))
                     }
                     _ => continue,
                 }
@@ -484,15 +426,9 @@ fn trace_ops(ctx: &mut Ctx, step: &str, msg: usize, ops: &[RepOp]) {
                 v.truncate(100);
                 format!("prop {:?}.{name} = {v}", ctx.traced[id])
             }
-            RepOp::ChangeAttribute { id, name, value } if ctx.traced.contains_key(id) => {
-                format!("attr {:?}.{name} = {} bytes", ctx.traced[id], value.len())
-            }
-            RepOp::DeleteInstance { id } if ctx.traced.contains_key(id) => {
-                format!("delete {:?}", ctx.traced[id])
-            }
-            RepOp::Reparent { id, parent } if ctx.traced.contains_key(id) => {
-                format!("reparent {:?} -> #{parent:x}", ctx.traced[id])
-            }
+            RepOp::ChangeAttribute { id, name, value } if ctx.traced.contains_key(id) => format!("attr {:?}.{name} = {} bytes", ctx.traced[id], value.len()),
+            RepOp::DeleteInstance { id } if ctx.traced.contains_key(id) => format!("delete {:?}", ctx.traced[id]),
+            RepOp::Reparent { id, parent } if ctx.traced.contains_key(id) => format!("reparent {:?} -> #{parent:x}", ctx.traced[id]),
             _ => continue,
         };
         eprintln!("trace [{step}] m{msg}: {line}");
@@ -537,29 +473,9 @@ fn datagram_msgs(bytes: &[u8]) -> Vec<(usize, &[u8])> {
 }
 
 const TERRAIN_MATERIALS: [&str; 23] = [
-    "Air",
-    "Water",
-    "Grass",
-    "Slate",
-    "Concrete",
-    "Brick",
-    "Sand",
-    "WoodPlanks",
-    "Rock",
-    "Glacier",
-    "Snow",
-    "Sandstone",
-    "Mud",
-    "Basalt",
-    "Ground",
-    "CrackedLava",
-    "Asphalt",
-    "Cobblestone",
-    "Ice",
-    "LeafyGrass",
-    "Salt",
-    "Limestone",
-    "Pavement",
+    "Air", "Water", "Grass", "Slate", "Concrete", "Brick", "Sand", "WoodPlanks", "Rock",
+    "Glacier", "Snow", "Sandstone", "Mud", "Basalt", "Ground", "CrackedLava", "Asphalt",
+    "Cobblestone", "Ice", "LeafyGrass", "Salt", "Limestone", "Pavement",
 ];
 
 fn apply_terrain_chunks(
@@ -579,20 +495,13 @@ fn apply_terrain_chunks(
             occupancy: 0,
             water: 0,
         }];
-        let runs: &[rustudio_net::replicator::TerrainRun] = if chunk.runs.is_empty() {
-            &empty_run
-        } else {
-            &chunk.runs
-        };
+        let runs: &[rustudio_net::replicator::TerrainRun] =
+            if chunk.runs.is_empty() { &empty_run } else { &chunk.runs };
         let edge = 1i32 << chunk.size_log2;
         let scale = 1i32 << chunk.lod;
         let mut index = 0i32;
         for run in runs {
-            let water = if run.material > 1 && run.occupancy != 255 {
-                run.water
-            } else {
-                0
-            };
+            let water = if run.material > 1 && run.occupancy != 255 { run.water } else { 0 };
             for cell in index..index + i32::from(run.length) {
                 let bx = (cell % edge) * scale;
                 let by = (cell / (edge * edge)) * scale;
@@ -603,9 +512,7 @@ fn apply_terrain_chunks(
                             let local = [bx + dx, by + dy, bz + dz];
                             if chunk.boxes.is_empty()
                                 || chunk.boxes.iter().any(|(min, max)| {
-                                    (0..3).all(|a| {
-                                        (i32::from(min[a])..i32::from(max[a])).contains(&local[a])
-                                    })
+                                    (0..3).all(|a| (i32::from(min[a])..i32::from(max[a])).contains(&local[a]))
                                 })
                             {
                                 let pos = [
@@ -638,10 +545,7 @@ fn summarize_terrain(grid: &std::collections::HashMap<[i32; 3], (u8, u8, u16)>) 
                     Some(&(m, o, _)) if m != 0 => (m, o),
                     _ => (0, 0),
                 };
-                let name = TERRAIN_MATERIALS
-                    .get(mat as usize)
-                    .copied()
-                    .unwrap_or("Unknown");
+                let name = TERRAIN_MATERIALS.get(mat as usize).copied().unwrap_or("Unknown");
                 *counts.entry(name).or_default() += 1;
                 if mat != 0 {
                     let occ = (f64::from(occ_byte) + 1.0) / 256.0;
@@ -683,21 +587,7 @@ fn main() {
             _ => streams.push(a),
         }
     }
-    let mut ctx = Ctx {
-        attr,
-        trace,
-        traced: Default::default(),
-        show,
-        terrain_region,
-        terrain_grid: Default::default(),
-        terrain_lods: Default::default(),
-        terrain_after_step: None,
-        classes: Default::default(),
-        corpus,
-        problems: Vec::new(),
-        steps: BTreeMap::new(),
-        step_order: Vec::new(),
-    };
+    let mut ctx = Ctx { attr, trace, traced: Default::default(), show, terrain_region, terrain_grid: Default::default(), terrain_lods: Default::default(), terrain_after_step: None, classes: Default::default(), corpus, problems: Vec::new(), steps: BTreeMap::new(), step_order: Vec::new() };
     let mut sessions = Vec::new();
     let mut first_schema = None;
     let mut total_msgs = 0usize;
@@ -716,38 +606,20 @@ fn main() {
         total_msgs += msgs.len();
         let mut dec = Decoder::new();
         let (p0, e0) = (ctx.problems.len(), 0);
-        let schema = replay(
-            &mut ctx,
-            s,
-            &msgs,
-            &mut dec,
-            None,
-            "join",
-            &format!("ch{ch}-{}", hex(&tag).replace(' ', "")),
-        );
+        let schema = replay(&mut ctx, s, &msgs, &mut dec, None, "join", &format!("ch{ch}-{}", hex(&tag).replace(' ', "")));
         if first_schema.is_none() {
             first_schema = schema;
         }
         let _ = e0;
-        sessions.push(
-            json!({"source": s, "messages": msgs.len(), "problems": ctx.problems.len() - p0}),
-        );
+        sessions.push(json!({"source": s, "messages": msgs.len(), "problems": ctx.problems.len() - p0}));
     }
     let mut lane_reports = Vec::new();
     if let (Some(dir), Some(schema)) = (&lanes, &first_schema) {
-        let mut entries: Vec<_> = std::fs::read_dir(dir)
-            .map(|r| r.flatten().map(|e| e.path()).collect())
-            .unwrap_or_default();
+        let mut entries: Vec<_> = std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
         entries.sort();
         for path in entries {
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("")
-                .to_string();
-            let Ok(bytes) = std::fs::read(&path) else {
-                continue;
-            };
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let Ok(bytes) = std::fs::read(&path) else { continue };
             let msgs: Vec<(usize, &[u8])> = if name == "datagrams.bin" {
                 datagram_msgs(&bytes)
             } else {
@@ -762,56 +634,28 @@ fn main() {
             let mut dec = Decoder::new();
             let _ = dec.decode_frame(schema[0], &schema[1..]);
             let p0 = ctx.problems.len();
-            replay(
-                &mut ctx,
-                &path.display().to_string(),
-                &msgs,
-                &mut dec,
-                Some(schema.clone()),
-                "lane",
-                &name,
-            );
-            lane_reports.push(
-                json!({"lane": name, "messages": msgs.len(), "problems": ctx.problems.len() - p0}),
-            );
+            replay(&mut ctx, &path.display().to_string(), &msgs, &mut dec, Some(schema.clone()), "lane", &name);
+            lane_reports.push(json!({"lane": name, "messages": msgs.len(), "problems": ctx.problems.len() - p0}));
         }
     }
     let mut kinds: BTreeMap<String, u64> = BTreeMap::new();
     for p in &ctx.problems {
         for k in p["skipped_kinds"].as_array().into_iter().flatten() {
-            *kinds
-                .entry(format!("item {}", k.as_str().unwrap_or("?")))
-                .or_default() += 1;
+            *kinds.entry(format!("item {}", k.as_str().unwrap_or("?"))).or_default() += 1;
         }
         for e in p["errors"].as_array().into_iter().flatten() {
             let e = e.as_str().unwrap_or("?");
-            let key = e
-                .find("value type")
-                .map(|i| {
-                    e[i..]
-                        .split(|c: char| c == '"' || c == ')')
-                        .next()
-                        .unwrap_or(e)
-                        .to_string()
-                })
-                .unwrap_or_else(|| e.chars().take(80).collect());
+            let key = e.find("value type").map(|i| e[i..].split(|c: char| c == '"' || c == ')').next().unwrap_or(e).to_string()).unwrap_or_else(|| e.chars().take(80).collect());
             *kinds.entry(key).or_default() += 1;
         }
     }
-    let steps: Vec<J> = ctx
-        .step_order
-        .iter()
-        .map(|s| json!({"step": s, "stats": ctx.steps[s].json()}))
-        .collect();
+    let steps: Vec<J> = ctx.step_order.iter().map(|s| json!({"step": s, "stats": ctx.steps[s].json()})).collect();
     let decode_errors: u64 = ctx.steps.values().map(|s| s.errors).sum();
     let skipped: u64 = ctx.steps.values().map(|s| s.skipped).sum();
     let unread_tails: u64 = ctx.steps.values().map(|s| s.unread_tails).sum();
     let unknown_refs: u64 = ctx.steps.values().map(|s| s.unknown_refs).sum();
     if ctx.terrain_region {
-        let after_terrain = ctx
-            .terrain_after_step
-            .clone()
-            .unwrap_or_else(|| summarize_terrain(&ctx.terrain_grid));
+        let after_terrain = ctx.terrain_after_step.clone().unwrap_or_else(|| summarize_terrain(&ctx.terrain_grid));
         let after_end = summarize_terrain(&ctx.terrain_grid);
         eprintln!("terrain region after `terrain` step: {after_terrain}");
         eprintln!("terrain region at stream end:        {after_end}");
@@ -835,11 +679,7 @@ fn main() {
             p["file_offset"],
             p["item_offset"],
             p["item_kind"].as_str().unwrap_or("?"),
-            p["errors"]
-                .as_array()
-                .and_then(|e| e.first())
-                .and_then(|e| e.as_str())
-                .unwrap_or(""),
+            p["errors"].as_array().and_then(|e| e.first()).and_then(|e| e.as_str()).unwrap_or(""),
             p["note"].as_str().unwrap_or("")
         );
     }

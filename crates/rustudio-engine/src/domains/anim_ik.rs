@@ -41,16 +41,10 @@ use rustudio_core::math::Xform;
 pub const REACH: f32 = 0.9913;
 
 pub fn ident() -> Xform {
-    Xform {
-        pos: Vec3::ZERO,
-        rot: Mat3::IDENTITY,
-    }
+    Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }
 }
 pub fn mul(a: &Xform, b: &Xform) -> Xform {
-    Xform {
-        pos: a.pos + a.rot * b.pos,
-        rot: a.rot * b.rot,
-    }
+    Xform { pos: a.pos + a.rot * b.pos, rot: a.rot * b.rot }
 }
 fn cf(d: &Document, r: Ref, k: &str) -> Option<Xform> {
     match d.prop(r, k) {
@@ -74,17 +68,10 @@ fn is_a(d: &Document, r: Ref, base: &str) -> bool {
     d.class_of(r).is_some_and(|c| doc::is_a(&c, base))
 }
 fn rot_lerp(a: Mat3, b: Mat3, t: f32) -> Mat3 {
-    Mat3::from_quat(
-        Quat::from_mat3(&a)
-            .normalize()
-            .slerp(Quat::from_mat3(&b).normalize(), t),
-    )
+    Mat3::from_quat(Quat::from_mat3(&a).normalize().slerp(Quat::from_mat3(&b).normalize(), t))
 }
 fn xf_lerp(a: &Xform, b: &Xform, t: f32) -> Xform {
-    Xform {
-        pos: a.pos.lerp(b.pos, t),
-        rot: rot_lerp(a.rot, b.rot, t),
-    }
+    Xform { pos: a.pos.lerp(b.pos, t), rot: rot_lerp(a.rot, b.rot, t) }
 }
 fn ortho(m: Mat3) -> Mat3 {
     Mat3::from_quat(Quat::from_mat3(&m).normalize())
@@ -154,14 +141,7 @@ fn joint_above(d: &Document, scope: Ref, part: Ref) -> Option<Link> {
         if p1 != part {
             return None;
         }
-        Some(Link {
-            motor: r,
-            part0: p0,
-            part1: p1,
-            c0,
-            c1,
-            t: cf_or(d, r, "Transform"),
-        })
+        Some(Link { motor: r, part0: p0, part1: p1, c0, c1, t: cf_or(d, r, "Transform") })
     })
 }
 
@@ -195,11 +175,7 @@ fn rig_scope(d: &Document, node: Ref) -> Option<Ref> {
     // chains resolve the owning Model scope cleanly.
     let mut part = node;
     if !is_a(d, part, "BasePart") {
-        let mut cur = d
-            .dom
-            .get_by_ref(part)
-            .map(|i| i.parent())
-            .unwrap_or(Ref::none());
+        let mut cur = d.dom.get_by_ref(part).map(|i| i.parent()).unwrap_or(Ref::none());
         while let Some(i) = d.dom.get_by_ref(cur) {
             if doc::is_a(&i.class, "BasePart") {
                 part = cur;
@@ -218,10 +194,7 @@ fn rig_scope(d: &Document, node: Ref) -> Option<Ref> {
             best = cur;
         }
         let p = i.parent();
-        if p.is_none()
-            || d.class_of(p)
-                .is_some_and(|c| c == "Workspace" || c == "DataModel")
-        {
+        if p.is_none() || d.class_of(p).is_some_and(|c| c == "Workspace" || c == "DataModel") {
             break;
         }
         cur = p;
@@ -264,8 +237,7 @@ fn link_constraints(d: &Document, scope: Ref, links: &[Link]) -> Vec<Option<Join
         if matches!(d.prop(r, "Enabled"), Some(Variant::Bool(false))) {
             continue;
         }
-        let (Some(att0), Some(att1)) = (refp(d, r, "Attachment0"), refp(d, r, "Attachment1"))
-        else {
+        let (Some(att0), Some(att1)) = (refp(d, r, "Attachment0"), refp(d, r, "Attachment1")) else {
             continue;
         };
         let (Some(p0), Some(p1)) = (
@@ -288,33 +260,18 @@ fn link_constraints(d: &Document, scope: Ref, links: &[Link]) -> Vec<Option<Join
             };
             let limits = matches!(d.prop(r, "LimitsEnabled"), Some(Variant::Bool(true)));
             if cls == "BallSocketConstraint" {
-                let twist_limits =
-                    matches!(d.prop(r, "TwistLimitsEnabled"), Some(Variant::Bool(true)));
+                let twist_limits = matches!(d.prop(r, "TwistLimitsEnabled"), Some(Variant::Bool(true)));
                 if !limits && !twist_limits {
                     continue;
                 }
                 let upper = num(d, r, "UpperAngle", 45.0).clamp(0.0, 180.0).to_radians();
                 let twist_lo = num(d, r, "TwistLowerAngle", -45.0).to_radians();
                 let twist_hi = num(d, r, "TwistUpperAngle", 45.0).to_radians();
-                out[idx] = Some(JointLimit::BallSocket {
-                    a0,
-                    a1,
-                    limits,
-                    upper,
-                    twist_limits,
-                    twist_lo,
-                    twist_hi,
-                });
+                out[idx] = Some(JointLimit::BallSocket { a0, a1, limits, upper, twist_limits, twist_lo, twist_hi });
             } else {
                 let lo = num(d, r, "LowerAngle", -45.0).to_radians();
                 let hi = num(d, r, "UpperAngle", 45.0).to_radians();
-                out[idx] = Some(JointLimit::Hinge {
-                    a0,
-                    a1,
-                    limits,
-                    lo,
-                    hi,
-                });
+                out[idx] = Some(JointLimit::Hinge { a0, a1, limits, lo, hi });
             }
         }
     }
@@ -337,11 +294,7 @@ fn clamp_link(l: &mut Link, lim: Option<JointLimit>) {
     // Swing-twist decomposition about local X axis: q = q_swing * q_twist
     let mut q_twist = Quat::from_xyzw(q.x, 0.0, 0.0, q.w);
     let t_len = q_twist.length();
-    q_twist = if t_len > 1e-6 {
-        q_twist / t_len
-    } else {
-        Quat::IDENTITY
-    };
+    q_twist = if t_len > 1e-6 { q_twist / t_len } else { Quat::IDENTITY };
     let mut twist_ang = 2.0 * q_twist.x.atan2(q_twist.w);
     if twist_ang > std::f32::consts::PI {
         twist_ang -= std::f32::consts::TAU;
@@ -350,21 +303,10 @@ fn clamp_link(l: &mut Link, lim: Option<JointLimit>) {
     }
     let q_clamped = match lim {
         JointLimit::Hinge { limits, lo, hi, .. } => {
-            let a = if limits {
-                twist_ang.clamp(lo.min(hi), lo.max(hi))
-            } else {
-                twist_ang
-            };
+            let a = if limits { twist_ang.clamp(lo.min(hi), lo.max(hi)) } else { twist_ang };
             Quat::from_rotation_x(a)
         }
-        JointLimit::BallSocket {
-            limits,
-            upper,
-            twist_limits,
-            twist_lo,
-            twist_hi,
-            ..
-        } => {
+        JointLimit::BallSocket { limits, upper, twist_limits, twist_lo, twist_hi, .. } => {
             let mut q_swing = (q * q_twist.conjugate()).normalize();
             if q_swing.w < 0.0 {
                 q_swing = -q_swing;
@@ -482,10 +424,7 @@ pub fn chain(d: &Document, ik: Ref) -> Option<(Ref, Vec<Link>, Ref, Xform)> {
 
 /// Node world frames (joint frames Part0 · C0 · Transform) for a chain.
 pub fn nodes(d: &Document, scope: Ref, links: &[Link]) -> (Xform, Vec<Xform>) {
-    let base = links
-        .first()
-        .map(|l| world_of(d, scope, l.part0, 0))
-        .unwrap_or_else(ident);
+    let base = links.first().map(|l| world_of(d, scope, l.part0, 0)).unwrap_or_else(ident);
     let mut out = Vec::with_capacity(links.len());
     let mut p0 = base;
     for l in links {
@@ -634,20 +573,11 @@ pub fn solve(d: &Document, ik: Ref, st: &mut IkState, dt: f32) -> Option<Vec<(Re
     // - Transform: target position & rotation, carried back to last node.
     // For Position/Transform/Rotation, Weight blends raw from current last-node frame to target.
     let raw = if kind == 3 {
-        Xform {
-            pos: target.pos,
-            rot: Mat3::IDENTITY,
-        }
+        Xform { pos: target.pos, rot: Mat3::IDENTITY }
     } else {
         let want_pos = if kind == 2 { eff_world.pos } else { target.pos };
         let want_rot = if kind == 1 { eff_world.rot } else { target.rot };
-        let raw_full = mul(
-            &Xform {
-                pos: want_pos,
-                rot: want_rot,
-            },
-            &eff_rel.inverse(),
-        );
+        let raw_full = mul(&Xform { pos: want_pos, rot: want_rot }, &eff_rel.inverse());
         if weight < 1.0 {
             xf_lerp(&ns[last], &raw_full, weight)
         } else {
@@ -711,10 +641,7 @@ pub fn solve(d: &Document, ik: Ref, st: &mut IkState, dt: f32) -> Option<Vec<(Re
                     let (_, cur) = nodes_from(&base, &mut links.clone());
                     let goal_pos = if kind == 1 {
                         let ew = mul(&cur[last], &eff_rel);
-                        let at = Xform {
-                            pos: eff_goal_pos,
-                            rot: ew.rot,
-                        };
+                        let at = Xform { pos: eff_goal_pos, rot: ew.rot };
                         mul(&at, &eff_rel.inverse()).pos
                     } else {
                         goal.pos
@@ -739,10 +666,7 @@ pub fn solve(d: &Document, ik: Ref, st: &mut IkState, dt: f32) -> Option<Vec<(Re
                 let p0w = p0_world(&base, &links, last);
                 let l = &mut links[last];
                 let node = mul(&mul(&p0w, &l.c0), &l.t);
-                let want = Xform {
-                    pos: node.pos,
-                    rot: goal.rot,
-                };
+                let want = Xform { pos: node.pos, rot: goal.rot };
                 l.t = mul(&mul(&p0w, &l.c0).inverse(), &want);
                 l.t.rot = ortho(l.t.rot);
                 clamp_link(l, limits[last]);
@@ -765,14 +689,7 @@ fn nodes_from(base: &Xform, links: &mut [Link]) -> (Xform, Vec<Xform>) {
 }
 
 /// IKControl getters (Studio's numbers in edit mode too).
-pub fn getter(
-    lua: &Lua,
-    d: &Document,
-    ik: Ref,
-    st: Option<&IkState>,
-    name: &str,
-    index: i64,
-) -> mlua::Result<Value> {
+pub fn getter(lua: &Lua, d: &Document, ik: Ref, st: Option<&IkState>, name: &str, index: i64) -> mlua::Result<Value> {
     let cfv = |x: Xform| -> mlua::Result<Value> {
         mlua::IntoLua::into_lua(crate::ltypes::LCFrame(x), lua)
     };
@@ -793,9 +710,7 @@ pub fn getter(
     match name {
         "GetChainCount" => Ok(crate::lua_int(count as i64)),
         "GetChainLength" => Ok(Value::Number(
-            ns.windows(2)
-                .map(|w| (w[1].pos - w[0].pos).length() as f64)
-                .sum(),
+            ns.windows(2).map(|w| (w[1].pos - w[0].pos).length() as f64).sum(),
         )),
         "GetNodeWorldCFrame" | "GetNodeLocalCFrame" => {
             if index < 1 || index as usize > ns.len() {

@@ -107,12 +107,7 @@ pub enum LogLevel {
 }
 
 impl LogLevel {
-    pub const ALL: [LogLevel; 4] = [
-        LogLevel::Error,
-        LogLevel::Warn,
-        LogLevel::Info,
-        LogLevel::Verbose,
-    ];
+    pub const ALL: [LogLevel; 4] = [LogLevel::Error, LogLevel::Warn, LogLevel::Info, LogLevel::Verbose];
     pub fn label(self) -> &'static str {
         match self {
             LogLevel::Error => "Errors",
@@ -229,11 +224,7 @@ impl FileSyncSettings {
     pub fn remember(&mut self, place: &str, project: Option<(PathBuf, String)>) {
         self.remembered.retain(|r| r.place != place);
         if let Some((project, label)) = project {
-            self.remembered.push(Remembered {
-                place: place.to_string(),
-                project,
-                label,
-            });
+            self.remembered.push(Remembered { place: place.to_string(), project, label });
         }
     }
 
@@ -251,11 +242,7 @@ impl FileSyncSettings {
     }
 
     pub fn keep_unknowns_for(&self, live: bool) -> bool {
-        if live {
-            self.keep_unknowns_live
-        } else {
-            self.keep_unknowns
-        }
+        if live { self.keep_unknowns_live } else { self.keep_unknowns }
     }
 }
 
@@ -267,37 +254,19 @@ mod tests {
     fn defaults_and_the_file_round_trip() {
         let s = FileSyncSettings::load(None);
         assert_eq!(s.initial, Initial::Preview);
-        assert!(
-            s.auto_attach && s.hydrate && !s.two_way && !s.keep_unknowns && s.keep_unknowns_live
-        );
-        assert_eq!(
-            (s.prompts, s.threshold, s.ask_deletes, s.live_batch),
-            (Prompts::Threshold, 5, AskDeletes::Live, 40)
-        );
-        let dir =
-            std::env::temp_dir().join(format!("rustudio-filesync-settings-{}", std::process::id()));
+        assert!(s.auto_attach && s.hydrate && !s.two_way && !s.keep_unknowns && s.keep_unknowns_live);
+        assert_eq!((s.prompts, s.threshold, s.ask_deletes, s.live_batch), (Prompts::Threshold, 5, AskDeletes::Live, 40));
+        let dir = std::env::temp_dir().join(format!("rustudio-filesync-settings-{}", std::process::id()));
         let file = dir.join("file-sync.json");
         let mut s = s;
         s.two_way = true;
-        s.remember(
-            "place:1",
-            Some(("/p/default.project.json".into(), "P".into())),
-        );
-        s.remember(
-            "place:2",
-            Some(("/q/default.project.json".into(), "Q".into())),
-        );
-        s.remember(
-            "place:1",
-            Some(("/r/default.project.json".into(), "R".into())),
-        );
+        s.remember("place:1", Some(("/p/default.project.json".into(), "P".into())));
+        s.remember("place:2", Some(("/q/default.project.json".into(), "Q".into())));
+        s.remember("place:1", Some(("/r/default.project.json".into(), "R".into())));
         s.save(&file).unwrap();
         let back = FileSyncSettings::load(Some(&file));
         assert_eq!(back, s);
-        assert_eq!(
-            back.remembered_for("place:1").unwrap().project,
-            PathBuf::from("/r/default.project.json")
-        );
+        assert_eq!(back.remembered_for("place:1").unwrap().project, PathBuf::from("/r/default.project.json"));
         assert_eq!(back.remembered.len(), 2);
         std::fs::write(&file, r#"{"threshold": 9, "future": true}"#).unwrap();
         let partial = FileSyncSettings::load(Some(&file));

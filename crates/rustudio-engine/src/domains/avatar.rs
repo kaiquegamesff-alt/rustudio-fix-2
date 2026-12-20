@@ -6,16 +6,16 @@ use rbx_dom_weak::types::Ref;
 
 use crate::runtime::*;
 
-#[path = "avatar_desc.rs"]
-pub mod desc;
-#[path = "avatar_face.rs"]
-pub mod face;
 #[path = "avatar_props.rs"]
 mod props;
+#[path = "avatar_desc.rs"]
+pub mod desc;
 #[path = "avatar_rig.rs"]
 mod rig;
 #[path = "avatar_web.rs"]
 pub mod web;
+#[path = "avatar_face.rs"]
+pub mod face;
 
 pub const METHODS: &[(&str, &str)] = &[
     // HumanoidDescription (avatar_desc.rs)
@@ -44,10 +44,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ("GetAccessoryType", "AvatarEditorService"),
 ];
 pub const EVENTS: &[(&str, &str)] = &[
-    (
-        "PromptAllowInventoryReadAccessCompleted",
-        "AvatarEditorService",
-    ),
+    ("PromptAllowInventoryReadAccessCompleted", "AvatarEditorService"),
     ("PromptCreateOutfitCompleted", "AvatarEditorService"),
     ("PromptDeleteOutfitCompleted", "AvatarEditorService"),
     ("PromptRenameOutfitCompleted", "AvatarEditorService"),
@@ -123,32 +120,18 @@ pub const LUA_METHODS: &[(&str, &str)] = &[
     ("PromptCreateAvatarAssetAsync", "AvatarCreationService"),
     ("PromptCreateAvatarAsync", "AvatarCreationService"),
     ("PromptCreateMakeupAsync", "AvatarCreationService"),
-    (
-        "PromptSelectAvatarGenerationImageAsync",
-        "AvatarCreationService",
-    ),
-    (
-        "RequestAvatarGenerationSessionAsync",
-        "AvatarCreationService",
-    ),
+    ("PromptSelectAvatarGenerationImageAsync", "AvatarCreationService"),
+    ("RequestAvatarGenerationSessionAsync", "AvatarCreationService"),
     ("ValidateUGCAccessoryAsync", "AvatarCreationService"),
     ("ValidateUGCBodyPartAsync", "AvatarCreationService"),
     ("ValidateUGCFullBodyAsync", "AvatarCreationService"),
 ];
 
 fn class_of(lua: &Lua, r: Ref) -> Option<String> {
-    lua.app_data_ref::<World>()?
-        .d()
-        .class_of(r)
-        .map(|c| c.to_string())
+    lua.app_data_ref::<World>()?.d().class_of(r).map(|c| c.to_string())
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     let class = class_of(lua, this)?;
     if class == "HumanoidDescription" && desc::METHODS.iter().any(|(m, _)| *m == name) {
         return Some(desc::call(lua, name, this, args));
@@ -156,10 +139,7 @@ pub fn call(
     if class == "AvatarEditorService" && name == "GetAccessoryType" {
         return Some(accessory_type(lua, args));
     }
-    if matches!(
-        class.as_str(),
-        "HumanoidRigDescription" | "DigitsRigDescription"
-    ) {
+    if matches!(class.as_str(), "HumanoidRigDescription" | "DigitsRigDescription") {
         if let Some(r) = rig::call(lua, &class, name, this, args) {
             return Some(r);
         }
@@ -181,12 +161,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
     }
     // A body part's id: its BodyPartDescription's, where it has one
     // (desc::note_body_part_write).
-    if class == "HumanoidDescription"
-        && matches!(
-            key,
-            "Head" | "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg"
-        )
-    {
+    if class == "HumanoidDescription" && matches!(key, "Head" | "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg") {
         let id = desc::body_part_id(&world(lua)?.d().dom, r, key);
         return Ok(Some(Value::Number(id as f64)));
     }
@@ -203,12 +178,7 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
         return Ok(true);
     }
     // (the property itself is then written as usual)
-    if class == "HumanoidDescription"
-        && matches!(
-            key,
-            "Head" | "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg"
-        )
-    {
+    if class == "HumanoidDescription" && matches!(key, "Head" | "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg") {
         desc::note_body_part_write(lua, r, key, value)?;
     }
     if class == "FaceControls" && face::newindex(lua, r, key, value)? {
@@ -218,11 +188,7 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
 }
 
 pub fn write_acts(class: &str, key: &str) -> bool {
-    (class == "HumanoidDescription"
-        && matches!(
-            key,
-            "Head" | "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg"
-        ))
+    (class == "HumanoidDescription" && matches!(key, "Head" | "Torso" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg"))
         || props::write_acts(class, key)
         || (class == "FaceControls" && face::is_control(key))
 }
@@ -235,9 +201,7 @@ fn accessory_type(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
         None | Some(Value::Nil) => return Err(rt_err("Argument 1 missing or nil")),
         Some(v) => match opt_ud::<crate::ltypes::LEnumItem>(v) {
             Some(e) if e.enum_type == "AvatarAssetType" => e,
-            _ => match num(v)
-                .and_then(|n| crate::ltypes::LEnumItem::from_value("AvatarAssetType", n as u32))
-            {
+            _ => match num(v).and_then(|n| crate::ltypes::LEnumItem::from_value("AvatarAssetType", n as u32)) {
                 Some(e) => e,
                 None => return Err(rt_err("Unable to cast value to AvatarAssetType")),
             },
@@ -251,18 +215,15 @@ fn accessory_type(lua: &Lua, args: &MultiValue) -> mlua::Result<MultiValue> {
     let item = crate::ltypes::LEnumItem::from_name("AccessoryType", name)
         .or_else(|| crate::ltypes::LEnumItem::from_name("AccessoryType", "Unknown"))
         .ok_or_else(|| rt_err("Enum.AccessoryType missing"))?;
-    Ok(MultiValue::from_iter([crate::ltypes::enum_value(
-        lua, item,
-    )?]))
+    Ok(MultiValue::from_iter([crate::ltypes::enum_value(lua, item)?]))
 }
 
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_app_data(rig::Fingers::default());
     lua.set_app_data(face::Dirty::default());
-    let web_fn =
-        lua.create_function(|_, (method, url, body): (String, String, Option<String>)| {
-            Ok(web::start(&method, url, body) as f64)
-        })?;
+    let web_fn = lua.create_function(|_, (method, url, body): (String, String, Option<String>)| {
+        Ok(web::start(&method, url, body) as f64)
+    })?;
     let poll_fn = lua.create_function(|lua, id: f64| {
         Ok(match web::poll(id as u64) {
             None => MultiValue::from_iter([Value::Boolean(false)]),
@@ -271,9 +232,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
                 Value::Number(status as f64),
                 Value::String(lua.create_string(&text)?),
             ]),
-            Some(Err(e)) => {
-                MultiValue::from_iter([Value::Nil, Value::String(lua.create_string(&e)?)])
-            }
+            Some(Err(e)) => MultiValue::from_iter([Value::Nil, Value::String(lua.create_string(&e)?)]),
         })
     })?;
     let httperr = lua.create_function(|_, status: f64| Ok(web::http_error(status as u16)))?;
@@ -281,10 +240,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let is_client = lua.create_function(|lua, ()| Ok(world(lua)?.side == Side::Client))?;
     let fire = lua.create_function(|lua, args: MultiValue| {
         let mut it = args.into_iter();
-        let inst = it
-            .next()
-            .and_then(|v| opt_inst(&v))
-            .ok_or_else(|| rt_err("fire: Instance expected"))?;
+        let inst = it.next().and_then(|v| opt_inst(&v)).ok_or_else(|| rt_err("fire: Instance expected"))?;
         let name = match it.next() {
             Some(Value::String(s)) => s.to_str()?.to_string(),
             _ => return Err(rt_err("fire: event name expected")),
@@ -301,22 +257,15 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         .set_name("=rustudio.avatar.rules")
         .call(())?;
     let warnf = lua.create_function(|lua, msg: String| {
-        world(lua)?
-            .output
-            .push((rustudio_core::log::Level::Warn, msg));
+        world(lua)?.output.push((rustudio_core::log::Level::Warn, msg));
         Ok(())
     })?;
     lua.load(include_str!("avatar_aes.luau"))
         .set_name("=rustudio.avatar")
-        .call::<()>((
-            web_fn, poll_fn, httperr, uid, is_client, fire, create, rules_fn, warnf,
-        ))?;
+        .call::<()>((web_fn, poll_fn, httperr, uid, is_client, fire, create, rules_fn, warnf))?;
     let fire = lua.create_function(|lua, args: MultiValue| {
         let mut it = args.into_iter();
-        let inst = it
-            .next()
-            .and_then(|v| opt_inst(&v))
-            .ok_or_else(|| rt_err("fire: Instance expected"))?;
+        let inst = it.next().and_then(|v| opt_inst(&v)).ok_or_else(|| rt_err("fire: Instance expected"))?;
         let name = match it.next() {
             Some(Value::String(s)) => s.to_str()?.to_string(),
             _ => return Err(rt_err("fire: event name expected")),
@@ -331,21 +280,14 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
     let load_poll = lua.create_function(|lua, job: f64| {
         Ok(match web::poll_asset(job as u64) {
             None => MultiValue::from_iter([Value::Boolean(false)]),
-            Some(Err(e)) => {
-                MultiValue::from_iter([Value::Nil, Value::String(lua.create_string(&e)?)])
-            }
+            Some(Err(e)) => MultiValue::from_iter([Value::Nil, Value::String(lua.create_string(&e)?)]),
             Some(Ok(bytes)) => match rustudio_core::doc::Document::decode(&bytes) {
-                Err(e) => {
-                    MultiValue::from_iter([Value::Nil, Value::String(lua.create_string(&e)?)])
-                }
+                Err(e) => MultiValue::from_iter([Value::Nil, Value::String(lua.create_string(&e)?)]),
                 Ok(mut tmp) => {
                     let model = {
                         let mut w = world(lua)?;
                         let dom = &mut w.dm().dom;
-                        let model = dom.insert(
-                            Ref::none(),
-                            rbx_dom_weak::InstanceBuilder::new("Model").with_name("Model"),
-                        );
+                        let model = dom.insert(Ref::none(), rbx_dom_weak::InstanceBuilder::new("Model").with_name("Model"));
                         for c in tmp.root().children().to_vec() {
                             tmp.transfer(c, dom, model);
                         }
@@ -389,18 +331,12 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         }))
     })?;
     let spawn_effect_played = lua.create_function(|lua, plr: Value| {
-        let Some(r) = opt_inst(&plr) else {
-            return Ok(());
-        };
-        store_prop(
-            lua,
-            r,
-            "InternalSpawnEffectPlayed",
-            rbx_dom_weak::types::Variant::Bool(true),
-        )
+        let Some(r) = opt_inst(&plr) else { return Ok(()) };
+        store_prop(lua, r, "InternalSpawnEffectPlayed", rbx_dom_weak::types::Variant::Bool(true))
     })?;
-    let spawn_effects_enabled =
-        lua.create_function(|lua, ()| Ok(world(lua)?.d().spawn_effects_enabled()))?;
+    let spawn_effects_enabled = lua.create_function(|lua, ()| {
+        Ok(world(lua)?.d().spawn_effects_enabled())
+    })?;
     let refresh: mlua::Function = lua
         .load(include_str!("avatar_apply.luau"))
         .set_name("=rustudio.avatar.apply")
@@ -431,8 +367,7 @@ pub fn step(lua: &Lua, _dt: f64) -> mlua::Result<()> {
     };
     let dirty = crate::runtime::editable::take_dirty_wrap_deformers(doc_id);
     if !dirty.is_empty() {
-        if let Ok(refresh) = lua.named_registry_value::<mlua::Function>("rs_wrap_deformer_refresh")
-        {
+        if let Ok(refresh) = lua.named_registry_value::<mlua::Function>("rs_wrap_deformer_refresh") {
             for r in dirty {
                 let alive = world(lua).is_ok_and(|w| w.d().exists(r));
                 if alive {
@@ -459,9 +394,7 @@ mod tests {
     #[test]
     fn outfit_changed_fires_on_the_parts_the_clothing_covered() {
         let mut d = Document::new_place();
-        let sss = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_name("T").with_property(
@@ -521,9 +454,6 @@ print("outfit-pass")
             rt.step(1.0 / 60.0);
         }
         let out = rt.leave().output;
-        assert!(
-            out.iter().any(|(_, t)| t.contains("outfit-pass")),
-            "{out:?}"
-        );
+        assert!(out.iter().any(|(_, t)| t.contains("outfit-pass")), "{out:?}");
     }
 }

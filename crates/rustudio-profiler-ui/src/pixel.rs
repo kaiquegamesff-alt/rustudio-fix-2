@@ -16,10 +16,7 @@ use rustudio_core::profiler::pixel_inspect::{
     self, ColorSpace, PixelInspectResult, PixelPickRequest, ShaderFragmentSample,
 };
 
-use crate::theme::{
-    self, badge, checkbox, elide, fill, hline, lift, mono, mono_big, seg, small, strong,
-    text_width, tint, tiny,
-};
+use crate::theme::{self, badge, checkbox, elide, fill, hline, lift, mono, mono_big, seg, small, strong, text_width, tint, tiny};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SubView {
@@ -130,13 +127,7 @@ pub(crate) fn show_empty(ui: &mut Ui, pending: bool) {
             Stroke::new(1.0, theme::line2()),
             StrokeKind::Inside,
         );
-        p.text(
-            hr.center(),
-            Align2::CENTER_CENTER,
-            hint,
-            tiny(),
-            theme::faint(),
-        );
+        p.text(hr.center(), Align2::CENTER_CENTER, hint, tiny(), theme::faint());
     }
 }
 
@@ -155,13 +146,7 @@ pub(crate) fn show(
     let hero_h = 104.0;
     let hero_rect = Rect::from_min_size(full.left_top(), Vec2::new(full.width(), hero_h));
     fill(ui, hero_rect, theme::panel());
-    hline(
-        ui,
-        hero_rect.left(),
-        hero_rect.right(),
-        hero_rect.bottom() - 1.0,
-        theme::line(),
-    );
+    hline(ui, hero_rect.left(), hero_rect.right(), hero_rect.bottom() - 1.0, theme::line());
     {
         let mut hu = crate::region(ui, hero_rect.shrink2(Vec2::new(12.0, 10.0)), "px-hero");
         show_hero(&mut hu, res, on_toast);
@@ -174,13 +159,7 @@ pub(crate) fn show(
         Vec2::new(full.width(), nav_h),
     );
     fill(ui, nav_rect, theme::bg());
-    hline(
-        ui,
-        nav_rect.left(),
-        nav_rect.right(),
-        nav_rect.bottom() - 1.0,
-        theme::line2(),
-    );
+    hline(ui, nav_rect.left(), nav_rect.right(), nav_rect.bottom() - 1.0, theme::line2());
     {
         let mut nu = crate::region(ui, nav_rect.shrink2(Vec2::new(12.0, 0.0)), "px-nav");
         nu.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -206,7 +185,13 @@ pub(crate) fn show(
                     "GUI".into(),
                 ]
             };
-            let refs: [&str; 5] = [&labels[0], &labels[1], &labels[2], &labels[3], &labels[4]];
+            let refs: [&str; 5] = [
+                &labels[0],
+                &labels[1],
+                &labels[2],
+                &labels[3],
+                &labels[4],
+            ];
             let cur = match state.view {
                 SubView::All => 0,
                 SubView::Passes => 1,
@@ -245,10 +230,7 @@ pub(crate) fn show(
     }
 
     // 3. Scrollable Content Body
-    let content_rect = Rect::from_min_max(
-        Pos2::new(full.left(), nav_rect.bottom()),
-        full.right_bottom(),
-    );
+    let content_rect = Rect::from_min_max(Pos2::new(full.left(), nav_rect.bottom()), full.right_bottom());
     let mut body_ui = crate::region(ui, content_rect, "px-body");
     egui::ScrollArea::vertical()
         .id_salt("pixel-inspector-scroll-v2")
@@ -319,7 +301,9 @@ fn show_hero(ui: &mut Ui, res: &PixelInspectResult, on_toast: &mut Option<String
                     let hex = format!("#{r:02X}{g:02X}{b:02X}");
                     let hex_resp = ui.add(
                         egui::Label::new(
-                            RichText::new(&hex).font(mono_big()).color(theme::white()),
+                            RichText::new(&hex)
+                                .font(mono_big())
+                                .color(theme::white()),
                         )
                         .sense(Sense::click()),
                     );
@@ -431,11 +415,7 @@ fn draw_loupe(ui: &mut Ui, res: &PixelInspectResult, side: f32) {
         for y in 0..n {
             for x in 0..n {
                 let i = (y * n + x) * 4;
-                let (r, g, b) = (
-                    res.loupe_rgba[i],
-                    res.loupe_rgba[i + 1],
-                    res.loupe_rgba[i + 2],
-                );
+                let (r, g, b) = (res.loupe_rgba[i], res.loupe_rgba[i + 1], res.loupe_rgba[i + 2]);
                 let c = Color32::from_rgb(r, g, b);
                 let cr = Rect::from_min_size(
                     Pos2::new(rect.left() + x as f32 * cell, rect.top() + y as f32 * cell),
@@ -457,44 +437,18 @@ fn draw_loupe(ui: &mut Ui, res: &PixelInspectResult, side: f32) {
         let grid_col = Color32::from_rgba_unmultiplied(0, 0, 0, 38);
         for k in 1..n {
             let off = k as f32 * cell;
-            p.vline(
-                rect.left() + off,
-                rect.top()..=rect.bottom(),
-                Stroke::new(1.0, grid_col),
-            );
-            p.hline(
-                rect.left()..=rect.right(),
-                rect.top() + off,
-                Stroke::new(1.0, grid_col),
-            );
+            p.vline(rect.left() + off, rect.top()..=rect.bottom(), Stroke::new(1.0, grid_col));
+            p.hline(rect.left()..=rect.right(), rect.top() + off, Stroke::new(1.0, grid_col));
         }
         // Center target reticle
         let center_r = Rect::from_min_size(
-            Pos2::new(
-                rect.left() + mid as f32 * cell,
-                rect.top() + mid as f32 * cell,
-            ),
+            Pos2::new(rect.left() + mid as f32 * cell, rect.top() + mid as f32 * cell),
             Vec2::splat(cell),
         );
-        p.rect_stroke(
-            center_r,
-            0.0,
-            Stroke::new(1.5, Color32::WHITE),
-            StrokeKind::Inside,
-        );
-        p.rect_stroke(
-            center_r.expand(1.0),
-            0.0,
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(0, 0, 0, 200)),
-            StrokeKind::Outside,
-        );
+        p.rect_stroke(center_r, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Inside);
+        p.rect_stroke(center_r.expand(1.0), 0.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(0, 0, 0, 200)), StrokeKind::Outside);
     }
-    p.rect_stroke(
-        rect,
-        CornerRadius::same(4),
-        Stroke::new(1.0, theme::line()),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, theme::line()), StrokeKind::Inside);
     if let Some(tip) = hover_tip {
         resp.on_hover_text(tip);
     }
@@ -555,12 +509,7 @@ fn show_color_journey(ui: &mut Ui, state: &mut State, res: &PixelInspectResult) 
                         );
                         p.rect_filled(
                             swatch_r,
-                            CornerRadius {
-                                nw: 3,
-                                ne: 3,
-                                sw: 0,
-                                se: 0,
-                            },
+                            CornerRadius { nw: 3, ne: 3, sw: 0, se: 0 },
                             col,
                         );
                     }
@@ -569,11 +518,7 @@ fn show_color_journey(ui: &mut Ui, state: &mut State, res: &PixelInspectResult) 
                         Align2::CENTER_CENTER,
                         short,
                         tiny(),
-                        if selected {
-                            theme::white()
-                        } else {
-                            theme::text()
-                        },
+                        if selected { theme::white() } else { theme::text() },
                     );
                     let sub = if !tap.notes.is_empty() && tap.id == "ssao" {
                         tap.notes.clone()
@@ -674,34 +619,10 @@ fn show_pass_waterfall(
     hline(ui, hr.left(), hr.right(), hr.top(), theme::line());
     hline(ui, hr.left(), hr.right(), hr.bottom() - 1.0, theme::line());
     let hp = ui.painter();
-    hp.text(
-        Pos2::new(hr.left() + 10.0, hr.center().y),
-        Align2::LEFT_CENTER,
-        "PASS",
-        tiny(),
-        theme::faint(),
-    );
-    hp.text(
-        Pos2::new(hr.left() + name_w, hr.center().y),
-        Align2::LEFT_CENTER,
-        "COLOUR",
-        tiny(),
-        theme::faint(),
-    );
-    hp.text(
-        Pos2::new(hr.left() + name_w + swatch_w, hr.center().y),
-        Align2::LEFT_CENTER,
-        "DELTA",
-        tiny(),
-        theme::faint(),
-    );
-    hp.text(
-        Pos2::new(hr.right() - 8.0, hr.center().y),
-        Align2::RIGHT_CENTER,
-        "GPU",
-        tiny(),
-        theme::faint(),
-    );
+    hp.text(Pos2::new(hr.left() + 10.0, hr.center().y), Align2::LEFT_CENTER, "PASS", tiny(), theme::faint());
+    hp.text(Pos2::new(hr.left() + name_w, hr.center().y), Align2::LEFT_CENTER, "COLOUR", tiny(), theme::faint());
+    hp.text(Pos2::new(hr.left() + name_w + swatch_w, hr.center().y), Align2::LEFT_CENTER, "DELTA", tiny(), theme::faint());
+    hp.text(Pos2::new(hr.right() - 8.0, hr.center().y), Align2::RIGHT_CENTER, "GPU", tiny(), theme::faint());
 
     let mut visible = 0usize;
     for tap in &res.passes {
@@ -746,16 +667,8 @@ fn show_pass_waterfall(
         rustudio_engine::ti::paint(
             p,
             Rect::from_center_size(Pos2::new(rr.left() + 12.0, cy), Vec2::splat(11.0)),
-            if expanded {
-                "chevron-down"
-            } else {
-                "chevron-right"
-            },
-            if tap.ran {
-                theme::muted()
-            } else {
-                theme::faint()
-            },
+            if expanded { "chevron-down" } else { "chevron-right" },
+            if tap.ran { theme::muted() } else { theme::faint() },
         );
 
         let name_col = if tap.ran && tap.changed {
@@ -766,13 +679,7 @@ fn show_pass_waterfall(
             theme::faint()
         };
         let label = elide(ui, &tap.label, &small(), name_w - 26.0);
-        p.text(
-            Pos2::new(rr.left() + 22.0, cy),
-            Align2::LEFT_CENTER,
-            label,
-            small(),
-            name_col,
-        );
+        p.text(Pos2::new(rr.left() + 22.0, cy), Align2::LEFT_CENTER, label, small(), name_col);
 
         // Swatches (before -> after)
         let sx = rr.left() + name_w;
@@ -783,41 +690,14 @@ fn show_pass_waterfall(
                 } else {
                     tap.space
                 };
-                paint_swatch_rect(
-                    p,
-                    Rect::from_min_size(Pos2::new(sx, cy - 6.0), Vec2::splat(12.0)),
-                    tap_color32(before, bspace),
-                    2.0,
-                );
-                p.text(
-                    Pos2::new(sx + 18.0, cy),
-                    Align2::CENTER_CENTER,
-                    "›",
-                    small(),
-                    theme::faint(),
-                );
-                paint_swatch_rect(
-                    p,
-                    Rect::from_min_size(Pos2::new(sx + 24.0, cy - 6.0), Vec2::splat(12.0)),
-                    tap_color32(after, tap.space),
-                    2.0,
-                );
+                paint_swatch_rect(p, Rect::from_min_size(Pos2::new(sx, cy - 6.0), Vec2::splat(12.0)), tap_color32(before, bspace), 2.0);
+                p.text(Pos2::new(sx + 18.0, cy), Align2::CENTER_CENTER, "›", small(), theme::faint());
+                paint_swatch_rect(p, Rect::from_min_size(Pos2::new(sx + 24.0, cy - 6.0), Vec2::splat(12.0)), tap_color32(after, tap.space), 2.0);
             } else {
-                paint_swatch_rect(
-                    p,
-                    Rect::from_min_size(Pos2::new(sx + 24.0, cy - 6.0), Vec2::splat(12.0)),
-                    tap_color32(after, tap.space),
-                    2.0,
-                );
+                paint_swatch_rect(p, Rect::from_min_size(Pos2::new(sx + 24.0, cy - 6.0), Vec2::splat(12.0)), tap_color32(after, tap.space), 2.0);
             }
         } else {
-            p.text(
-                Pos2::new(sx + 24.0, cy),
-                Align2::LEFT_CENTER,
-                "—",
-                mono(),
-                theme::faint(),
-            );
+            p.text(Pos2::new(sx + 24.0, cy), Align2::LEFT_CENTER, "—", mono(), theme::faint());
         }
 
         // Delta bar + value
@@ -828,42 +708,23 @@ fn show_pass_waterfall(
                 let track = Rect::from_min_size(Pos2::new(dx, cy - 2.5), Vec2::new(36.0, 5.0));
                 p.rect_filled(track, 2.0, theme::deep());
                 if tap.changed {
-                    let bar = Rect::from_min_size(
-                        track.left_top(),
-                        Vec2::new((36.0 * frac).max(2.0), 5.0),
-                    );
+                    let bar = Rect::from_min_size(track.left_top(), Vec2::new((36.0 * frac).max(2.0), 5.0));
                     p.rect_filled(bar, 2.0, theme::accent());
                 }
                 p.text(
                     Pos2::new(dx + 42.0, cy),
                     Align2::LEFT_CENTER,
-                    if tap.changed {
-                        format!("{:.3}", tap.delta)
-                    } else {
-                        "0".into()
-                    },
+                    if tap.changed { format!("{:.3}", tap.delta) } else { "0".into() },
                     FontId::monospace(11.0),
-                    if tap.changed {
-                        theme::text()
-                    } else {
-                        theme::faint()
-                    },
+                    if tap.changed { theme::text() } else { theme::faint() },
                 );
             } else {
                 p.text(
                     Pos2::new(dx, cy),
                     Align2::LEFT_CENTER,
-                    if tap.changed {
-                        format!("{:.2}", tap.delta)
-                    } else {
-                        "0".into()
-                    },
+                    if tap.changed { format!("{:.2}", tap.delta) } else { "0".into() },
                     FontId::monospace(11.0),
-                    if tap.changed {
-                        theme::accent()
-                    } else {
-                        theme::faint()
-                    },
+                    if tap.changed { theme::accent() } else { theme::faint() },
                 );
             }
         }
@@ -904,25 +765,11 @@ fn show_pass_waterfall(
                         ColorSpace::Srgb8 => "sRGB 0..1",
                     };
                     if let Some(b) = tap.before_rgba {
-                        let btag = if tap.id == "postfx_image" {
-                            "Linear HDR"
-                        } else {
-                            space_tag
-                        };
-                        theme::kv(
-                            ui,
-                            &format!("Before ({btag})"),
-                            &format!("({:.4}, {:.4}, {:.4}, {:.2})", b[0], b[1], b[2], b[3]),
-                            theme::muted(),
-                        );
+                        let btag = if tap.id == "postfx_image" { "Linear HDR" } else { space_tag };
+                        theme::kv(ui, &format!("Before ({btag})"), &format!("({:.4}, {:.4}, {:.4}, {:.2})", b[0], b[1], b[2], b[3]), theme::muted());
                     }
                     if let Some(a) = tap.after_rgba {
-                        theme::kv(
-                            ui,
-                            &format!("After ({space_tag})"),
-                            &format!("({:.4}, {:.4}, {:.4}, {:.2})", a[0], a[1], a[2], a[3]),
-                            theme::white(),
-                        );
+                        theme::kv(ui, &format!("After ({space_tag})"), &format!("({:.4}, {:.4}, {:.4}, {:.2})", a[0], a[1], a[2], a[3]), theme::white());
                     }
                     if !tap.notes.is_empty() {
                         theme::kv(ui, "Notes", &tap.notes, theme::text());
@@ -934,11 +781,7 @@ fn show_pass_waterfall(
     }
     if visible == 0 {
         ui.add_space(6.0);
-        ui.label(
-            RichText::new("No changed passes match the current filter.")
-                .font(small())
-                .color(theme::faint()),
-        );
+        ui.label(RichText::new("No changed passes match the current filter.").font(small()).color(theme::faint()));
     }
 }
 
@@ -964,29 +807,15 @@ fn show_shader_probe(ui: &mut Ui, res: &PixelInspectResult) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let (ov_col, ov_txt) = if probe.overdraw_count <= 1 {
-            (
-                theme::good(),
-                format!("{} fragment · no overdraw", probe.overdraw_count),
-            )
+            (theme::good(), format!("{} fragment · no overdraw", probe.overdraw_count))
         } else if probe.overdraw_count == 2 {
-            (
-                theme::accent(),
-                format!("{} fragments", probe.overdraw_count),
-            )
+            (theme::accent(), format!("{} fragments", probe.overdraw_count))
         } else {
-            (
-                theme::warn(),
-                format!("{} fragments · overdraw", probe.overdraw_count),
-            )
+            (theme::warn(), format!("{} fragments · overdraw", probe.overdraw_count))
         };
         badge(ui, &ov_txt, tint(ov_col, 0.2), lift(ov_col));
         if probe.overdraw_count > 16 {
-            badge(
-                ui,
-                "capped at 16",
-                tint(theme::bad(), 0.2),
-                lift(theme::bad()),
-            );
+            badge(ui, "capped at 16", tint(theme::bad(), 0.2), lift(theme::bad()));
         }
     });
     ui.add_space(6.0);
@@ -1020,12 +849,7 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
             // Card header: index + stage + flags + depth/alpha
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(5.0, 3.0);
-                badge(
-                    ui,
-                    &format!("#{idx_1}", idx_1 = idx + 1),
-                    theme::deep(),
-                    theme::white(),
-                );
+                badge(ui, &format!("#{idx_1}", idx_1 = idx + 1), theme::deep(), theme::white());
                 ui.label(
                     RichText::new(stage_display_name(&f.stage))
                         .font(strong(12.5, ui))
@@ -1063,12 +887,9 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
                     draw_color_swatch(ui, lin_color32(f.albedo), Vec2::splat(14.0), 2.0);
                     ui.label(RichText::new("Albedo").font(tiny()).color(theme::faint()));
                     ui.label(
-                        RichText::new(format!(
-                            "({:.2}, {:.2}, {:.2})",
-                            f.albedo[0], f.albedo[1], f.albedo[2]
-                        ))
-                        .font(FontId::monospace(11.0))
-                        .color(theme::text()),
+                        RichText::new(format!("({:.2}, {:.2}, {:.2})", f.albedo[0], f.albedo[1], f.albedo[2]))
+                            .font(FontId::monospace(11.0))
+                            .color(theme::text()),
                     );
                 });
                 // Normal chip
@@ -1082,12 +903,9 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
                     draw_color_swatch(ui, nc, Vec2::splat(14.0), 7.0);
                     ui.label(RichText::new("Normal").font(tiny()).color(theme::faint()));
                     ui.label(
-                        RichText::new(format!(
-                            "({:.2}, {:.2}, {:.2})",
-                            f.normal[0], f.normal[1], f.normal[2]
-                        ))
-                        .font(FontId::monospace(11.0))
-                        .color(theme::text()),
+                        RichText::new(format!("({:.2}, {:.2}, {:.2})", f.normal[0], f.normal[1], f.normal[2]))
+                            .font(FontId::monospace(11.0))
+                            .color(theme::text()),
                     );
                 });
             });
@@ -1099,12 +917,7 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
                 mini_gauge(ui, "Rough", f.roughness, theme::muted());
                 mini_gauge(ui, "F0", f.metallic_f0, theme::accent());
                 mini_gauge(ui, "Shadow", f.shadow_factor, theme::good());
-                mini_gauge(
-                    ui,
-                    "Skylight",
-                    f.skylight,
-                    Color32::from_rgb(0x88, 0xc0, 0xd0),
-                );
+                mini_gauge(ui, "Skylight", f.skylight, Color32::from_rgb(0x88, 0xc0, 0xd0));
                 mini_gauge(ui, "GridSun", f.lightgrid_sun, theme::warn());
                 if f.fog_factor > 0.001 {
                     mini_gauge(ui, "Fog", f.fog_factor, theme::muted());
@@ -1125,10 +938,7 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
             let active_terms: Vec<(&str, [f32; 3], f32)> = terms
                 .iter()
                 .filter_map(|&(name, rgb)| {
-                    let lum = (0.2126 * rgb[0].max(0.0)
-                        + 0.7152 * rgb[1].max(0.0)
-                        + 0.0722 * rgb[2].max(0.0))
-                    .max(0.0);
+                    let lum = (0.2126 * rgb[0].max(0.0) + 0.7152 * rgb[1].max(0.0) + 0.0722 * rgb[2].max(0.0)).max(0.0);
                     let mag = rgb[0].abs() + rgb[1].abs() + rgb[2].abs();
                     (mag > 1e-4).then_some((name, rgb, lum))
                 })
@@ -1144,28 +954,11 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
                     let p = ui.painter();
                     let cy = rr.center().y;
                     let sw = lin_color32(*rgb);
-                    paint_swatch_rect(
-                        p,
-                        Rect::from_min_size(Pos2::new(rr.left(), cy - 5.0), Vec2::splat(10.0)),
-                        sw,
-                        2.0,
-                    );
-                    p.text(
-                        Pos2::new(rr.left() + 16.0, cy),
-                        Align2::LEFT_CENTER,
-                        *name,
-                        small(),
-                        theme::muted(),
-                    );
+                    paint_swatch_rect(p, Rect::from_min_size(Pos2::new(rr.left(), cy - 5.0), Vec2::splat(10.0)), sw, 2.0);
+                    p.text(Pos2::new(rr.left() + 16.0, cy), Align2::LEFT_CENTER, *name, small(), theme::muted());
 
                     let rgb_str = format!("({:.3}, {:.3}, {:.3})", rgb[0], rgb[1], rgb[2]);
-                    let val_r = p.text(
-                        Pos2::new(rr.right(), cy),
-                        Align2::RIGHT_CENTER,
-                        rgb_str,
-                        FontId::monospace(11.0),
-                        theme::text(),
-                    );
+                    let val_r = p.text(Pos2::new(rr.right(), cy), Align2::RIGHT_CENTER, rgb_str, FontId::monospace(11.0), theme::text());
                     let pct_r = p.text(
                         Pos2::new(val_r.left() - 8.0, cy),
                         Align2::RIGHT_CENTER,
@@ -1177,8 +970,7 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
                     let bar_right = (pct_r.left() - 8.0).max(bar_left);
                     if bar_right - bar_left >= 24.0 {
                         let bw = bar_right - bar_left;
-                        let tr =
-                            Rect::from_min_size(Pos2::new(bar_left, cy - 3.0), Vec2::new(bw, 6.0));
+                        let tr = Rect::from_min_size(Pos2::new(bar_left, cy - 3.0), Vec2::new(bw, 6.0));
                         p.rect_filled(tr, 2.0, theme::deep());
                         let fill_col = if sw.r() < 40 && sw.g() < 40 && sw.b() < 40 {
                             theme::accent()
@@ -1186,10 +978,7 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
                             sw
                         };
                         p.rect_filled(
-                            Rect::from_min_size(
-                                tr.left_top(),
-                                Vec2::new((bw * share).max(2.0), 6.0),
-                            ),
+                            Rect::from_min_size(tr.left_top(), Vec2::new((bw * share).max(2.0), 6.0)),
                             2.0,
                             fill_col,
                         );
@@ -1206,26 +995,12 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
             let (or, _) = ui.allocate_exact_size(Vec2::new(row_w, 20.0), Sense::hover());
             let p = ui.painter();
             let cy = or.center().y;
-            paint_swatch_rect(
-                p,
-                Rect::from_min_size(Pos2::new(or.left(), cy - 6.0), Vec2::splat(12.0)),
-                lin_color32(f.output_linear),
-                2.0,
-            );
-            p.text(
-                Pos2::new(or.left() + 18.0, cy),
-                Align2::LEFT_CENTER,
-                "Output Linear",
-                strong(12.0, ui),
-                theme::white(),
-            );
+            paint_swatch_rect(p, Rect::from_min_size(Pos2::new(or.left(), cy - 6.0), Vec2::splat(12.0)), lin_color32(f.output_linear), 2.0);
+            p.text(Pos2::new(or.left() + 18.0, cy), Align2::LEFT_CENTER, "Output Linear", strong(12.0, ui), theme::white());
             p.text(
                 Pos2::new(or.right(), cy),
                 Align2::RIGHT_CENTER,
-                format!(
-                    "({:.3}, {:.3}, {:.3})",
-                    f.output_linear[0], f.output_linear[1], f.output_linear[2]
-                ),
+                format!("({:.3}, {:.3}, {:.3})", f.output_linear[0], f.output_linear[1], f.output_linear[2]),
                 mono(),
                 theme::white(),
             );
@@ -1233,21 +1008,9 @@ fn show_shader_fragment(ui: &mut Ui, idx: usize, f: &ShaderFragmentSample) {
 }
 
 fn show_world_hits(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
-    theme::section(
-        ui,
-        &format!(
-            "3D World Ray Stack · {} hit{}",
-            res.world_hits.len(),
-            if res.world_hits.len() == 1 { "" } else { "s" }
-        ),
-        true,
-    );
+    theme::section(ui, &format!("3D World Ray Stack · {} hit{}", res.world_hits.len(), if res.world_hits.len() == 1 { "" } else { "s" }), true);
     if res.world_hits.is_empty() {
-        ui.label(
-            RichText::new("Camera ray missed all 3D geometry (hit sky).")
-                .font(small())
-                .color(theme::muted()),
-        );
+        ui.label(RichText::new("Camera ray missed all 3D geometry (hit sky).").font(small()).color(theme::muted()));
         return;
     }
 
@@ -1259,11 +1022,7 @@ fn show_world_hits(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
         } else {
             theme::deep()
         };
-        let border = if is_primary {
-            theme::line()
-        } else {
-            theme::line2()
-        };
+        let border = if is_primary { theme::line() } else { theme::line2() };
 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1271,31 +1030,15 @@ fn show_world_hits(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
             let (rail, _) = ui.allocate_exact_size(Vec2::new(14.0, 44.0), Sense::hover());
             let rp = ui.painter();
             if i > 0 {
-                rp.vline(
-                    rail.center().x,
-                    rail.top()..=rail.center().y - 5.0,
-                    Stroke::new(1.5, theme::line()),
-                );
+                rp.vline(rail.center().x, rail.top()..=rail.center().y - 5.0, Stroke::new(1.5, theme::line()));
             }
             if i + 1 < res.world_hits.len() {
-                rp.vline(
-                    rail.center().x,
-                    rail.center().y + 5.0..=rail.bottom() + 8.0,
-                    Stroke::new(1.5, theme::line()),
-                );
+                rp.vline(rail.center().x, rail.center().y + 5.0..=rail.bottom() + 8.0, Stroke::new(1.5, theme::line()));
             }
             if hit.occluded_by_opaque {
                 rp.circle_stroke(rail.center(), 4.0, Stroke::new(1.5, theme::faint()));
             } else {
-                rp.circle_filled(
-                    rail.center(),
-                    4.5,
-                    if is_primary {
-                        theme::accent()
-                    } else {
-                        theme::good()
-                    },
-                );
+                rp.circle_filled(rail.center(), 4.5, if is_primary { theme::accent() } else { theme::good() });
             }
 
             egui::Frame::NONE
@@ -1314,17 +1057,17 @@ fn show_world_hits(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
                             Vec2::splat(12.0),
                             2.0,
                         );
-                        ui.label(RichText::new(leaf).font(strong(12.5, ui)).color(
-                            if hit.occluded_by_opaque {
-                                theme::muted()
-                            } else {
-                                theme::white()
-                            },
-                        ));
+                        ui.label(
+                            RichText::new(leaf)
+                                .font(strong(12.5, ui))
+                                .color(if hit.occluded_by_opaque { theme::muted() } else { theme::white() }),
+                        );
                         if !parent.is_empty() {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(parent).font(tiny()).color(theme::faint()),
+                                    RichText::new(parent)
+                                        .font(tiny())
+                                        .color(theme::faint()),
                                 )
                                 .truncate(),
                             );
@@ -1332,9 +1075,7 @@ fn show_world_hits(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if can_select {
                                 if let Some(r) = hit.instance_ref {
-                                    if icon_btn(ui, "arrow-up-right", "Select in Explorer", false)
-                                        .clicked()
-                                    {
+                                    if icon_btn(ui, "arrow-up-right", "Select in Explorer", false).clicked() {
                                         pixel_inspect::request_select_instance(r);
                                     }
                                 }
@@ -1388,11 +1129,7 @@ fn show_world_hits(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
 fn show_lighting(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
     theme::section(ui, "Lighting, Shadows & PostFX", true);
     let Some(l) = &res.lighting else {
-        ui.label(
-            RichText::new("No 3D surface hit to sample lighting.")
-                .font(small())
-                .color(theme::muted()),
-        );
+        ui.label(RichText::new("No 3D surface hit to sample lighting.").font(small()).color(theme::muted()));
         return;
     };
 
@@ -1404,31 +1141,21 @@ fn show_lighting(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width((w - 20.0).max(160.0));
-            let casc = l.sun_cascade.map_or_else(
-                || "Outside cascades".to_string(),
-                |c| format!("Cascade {c}"),
-            );
+            let casc = l
+                .sun_cascade
+                .map_or_else(|| "Outside cascades".to_string(), |c| format!("Cascade {c}"));
             theme::kv(
                 ui,
                 "Sun & Shadows",
                 &format!(
                     "{casc} · irrad {:.2} · {}",
                     l.sun_irradiance,
-                    if l.sun_shadows_enabled {
-                        "shadows on"
-                    } else {
-                        "shadows off"
-                    }
+                    if l.sun_shadows_enabled { "shadows on" } else { "shadows off" }
                 ),
                 theme::text(),
             );
             if let (Some(sky), Some(sun)) = (l.lightgrid_skylight, l.lightgrid_sun) {
-                theme::kv(
-                    ui,
-                    "LightGrid Voxel",
-                    &format!("skylight {sky:.2} · sun_vis {sun:.2}"),
-                    theme::text(),
-                );
+                theme::kv(ui, "LightGrid Voxel", &format!("skylight {sky:.2} · sun_vis {sun:.2}"), theme::text());
             }
             theme::kv(
                 ui,
@@ -1467,13 +1194,10 @@ fn show_lighting(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
                 hline(ui, r.left(), r.right(), r.top(), theme::line2());
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(format!(
-                        "LOCAL LIGHTS COVERING HIT ({})",
-                        l.local_lights.len()
-                    ))
-                    .font(tiny())
-                    .color(theme::faint())
-                    .extra_letter_spacing(0.5),
+                    RichText::new(format!("LOCAL LIGHTS COVERING HIT ({})", l.local_lights.len()))
+                        .font(tiny())
+                        .color(theme::faint())
+                        .extra_letter_spacing(0.5),
                 );
                 ui.add_space(3.0);
                 for ll in &l.local_lights {
@@ -1494,14 +1218,7 @@ fn show_lighting(ui: &mut Ui, res: &PixelInspectResult, can_select: bool) {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if can_select {
                                 if let Some(r) = ll.instance_ref {
-                                    if icon_btn(
-                                        ui,
-                                        "arrow-up-right",
-                                        "Select light in Explorer",
-                                        false,
-                                    )
-                                    .clicked()
-                                    {
+                                    if icon_btn(ui, "arrow-up-right", "Select light in Explorer", false).clicked() {
                                         pixel_inspect::request_select_instance(r);
                                     }
                                 }
@@ -1522,10 +1239,7 @@ fn show_gui_layers(ui: &mut Ui, state: &mut State, res: &PixelInspectResult, can
     let painted_count = res.gui_layers.iter().filter(|g| g.painted).count();
     theme::section(
         ui,
-        &format!(
-            "2D GUI & Overlays · {painted_count} painted / {} total",
-            res.gui_layers.len()
-        ),
+        &format!("2D GUI & Overlays · {painted_count} painted / {} total", res.gui_layers.len()),
         true,
     );
     let w = ui.available_width().max(200.0);
@@ -1536,11 +1250,7 @@ fn show_gui_layers(ui: &mut Ui, state: &mut State, res: &PixelInspectResult, can
         }
         shown += 1;
         egui::Frame::NONE
-            .fill(if g.painted {
-                theme::panel()
-            } else {
-                theme::deep()
-            })
+            .fill(if g.painted { theme::panel() } else { theme::deep() })
             .stroke(Stroke::new(1.0, theme::line2()))
             .corner_radius(CornerRadius::same(4))
             .inner_margin(egui::Margin::symmetric(9, 5))
@@ -1552,26 +1262,18 @@ fn show_gui_layers(ui: &mut Ui, state: &mut State, res: &PixelInspectResult, can
                     ui.label(
                         RichText::new(leaf)
                             .font(strong(12.0, ui))
-                            .color(if g.painted {
-                                theme::white()
-                            } else {
-                                theme::muted()
-                            }),
+                            .color(if g.painted { theme::white() } else { theme::muted() }),
                     );
                     if !parent.is_empty() {
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(parent).font(tiny()).color(theme::faint()),
-                            )
-                            .truncate(),
+                            egui::Label::new(RichText::new(parent).font(tiny()).color(theme::faint()))
+                                .truncate(),
                         );
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if can_select {
                             if let Some(r) = g.instance_ref {
-                                if icon_btn(ui, "arrow-up-right", "Select GUI in Explorer", false)
-                                    .clicked()
-                                {
+                                if icon_btn(ui, "arrow-up-right", "Select GUI in Explorer", false).clicked() {
                                     pixel_inspect::request_select_instance(r);
                                 }
                             }
@@ -1596,12 +1298,7 @@ fn show_gui_layers(ui: &mut Ui, state: &mut State, res: &PixelInspectResult, can
                     };
                     badge(ui, &g.layer, tint(lc, 0.18), lift(lc));
                     if g.blocks_input {
-                        badge(
-                            ui,
-                            "blocks input",
-                            tint(theme::warn(), 0.2),
-                            lift(theme::warn()),
-                        );
+                        badge(ui, "blocks input", tint(theme::warn(), 0.2), lift(theme::warn()));
                     }
                     if !g.painted {
                         badge(ui, "transparent", theme::deep(), theme::faint());
@@ -1624,13 +1321,7 @@ fn mini_gauge(ui: &mut Ui, label: &str, value: f32, col: Color32) {
     let w = 92.0;
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::hover());
     let p = ui.painter();
-    p.text(
-        Pos2::new(r.left(), r.top() + 5.0),
-        Align2::LEFT_CENTER,
-        label,
-        tiny(),
-        theme::faint(),
-    );
+    p.text(Pos2::new(r.left(), r.top() + 5.0), Align2::LEFT_CENTER, label, tiny(), theme::faint());
     p.text(
         Pos2::new(r.right(), r.top() + 5.0),
         Align2::RIGHT_CENTER,
@@ -1641,10 +1332,7 @@ fn mini_gauge(ui: &mut Ui, label: &str, value: f32, col: Color32) {
     let tr = Rect::from_min_size(Pos2::new(r.left(), r.bottom() - 7.0), Vec2::new(w, 4.0));
     p.rect_filled(tr, 2.0, theme::deep());
     p.rect_filled(
-        Rect::from_min_size(
-            tr.left_top(),
-            Vec2::new((w * frac).max(if frac > 0.0 { 2.0 } else { 0.0 }), 4.0),
-        ),
+        Rect::from_min_size(tr.left_top(), Vec2::new((w * frac).max(if frac > 0.0 { 2.0 } else { 0.0 }), 4.0)),
         2.0,
         col,
     );
@@ -1666,25 +1354,10 @@ fn icon_btn(ui: &mut Ui, icon: &str, tooltip: &str, active: bool) -> egui::Respo
     } else {
         theme::line()
     };
-    let fg = if active || resp.hovered() {
-        theme::white()
-    } else {
-        theme::muted()
-    };
+    let fg = if active || resp.hovered() { theme::white() } else { theme::muted() };
     let p = ui.painter();
-    p.rect(
-        rect,
-        CornerRadius::same(3),
-        bg,
-        Stroke::new(1.0, stroke),
-        StrokeKind::Inside,
-    );
-    rustudio_engine::ti::paint(
-        p,
-        Rect::from_center_size(rect.center(), Vec2::splat(13.0)),
-        icon,
-        fg,
-    );
+    p.rect(rect, CornerRadius::same(3), bg, Stroke::new(1.0, stroke), StrokeKind::Inside);
+    rustudio_engine::ti::paint(p, Rect::from_center_size(rect.center(), Vec2::splat(13.0)), icon, fg);
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -1700,24 +1373,11 @@ fn paint_swatch_rect(p: &egui::Painter, r: Rect, col: Color32, radius: f32) {
     if col.a() < 255 {
         p.rect_filled(r, radius, Color32::from_gray(72));
         let half = r.size() * 0.5;
-        p.rect_filled(
-            Rect::from_min_size(r.min, half),
-            0.0,
-            Color32::from_gray(116),
-        );
-        p.rect_filled(
-            Rect::from_min_size(r.min + half, half),
-            0.0,
-            Color32::from_gray(116),
-        );
+        p.rect_filled(Rect::from_min_size(r.min, half), 0.0, Color32::from_gray(116));
+        p.rect_filled(Rect::from_min_size(r.min + half, half), 0.0, Color32::from_gray(116));
     }
     p.rect_filled(r, radius, col);
-    p.rect_stroke(
-        r,
-        radius,
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 35)),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(r, radius, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 35)), StrokeKind::Inside);
 }
 
 fn split_path(path: &str) -> (&str, &str) {

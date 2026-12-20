@@ -31,11 +31,10 @@ impl PadLayout {
 impl DeviceSim {
     /// The layout the panel shows: the one picked, else the device's own.
     pub fn pad_layout(&self) -> PadLayout {
-        self.pad_layout
-            .unwrap_or_else(|| match self.current().map(|d| d.form) {
-                Some(Form::Console) => PadLayout::Xbox,
-                _ => PadLayout::GenericGamepad,
-            })
+        self.pad_layout.unwrap_or_else(|| match self.current().map(|d| d.form) {
+            Some(Form::Console) => PadLayout::Xbox,
+            _ => PadLayout::GenericGamepad,
+        })
     }
 }
 
@@ -80,12 +79,12 @@ const LABELS: &[(&str, [f32; 2])] = &[
 /// Leader lines from a key group to the part it drives (the last point
 /// gets a dot).
 const LEADERS: &[&[[f32; 2]]] = &[
-    &[[105.0, 90.0], [150.0, 90.0], [167.0, 104.0]], // E: L2
+    &[[105.0, 90.0], [150.0, 90.0], [167.0, 104.0]],   // E: L2
     &[[105.0, 119.0], [157.0, 119.0], [166.0, 124.0]], // R: L1
     &[[108.0, 143.0], [193.0, 143.0], [222.0, 174.0]], // Q: Select
-    &[[90.0, 203.0], [163.0, 203.0], [171.0, 183.0]], // W A S D F: left stick
-    &[[97.0, 278.0], [165.0, 278.0], [204.0, 211.0]], // 1 2 3 4: d-pad
-    &[[378.0, 90.0], [332.0, 90.0], [312.0, 104.0]], // P: R2
+    &[[90.0, 203.0], [163.0, 203.0], [171.0, 183.0]],  // W A S D F: left stick
+    &[[97.0, 278.0], [165.0, 278.0], [204.0, 211.0]],  // 1 2 3 4: d-pad
+    &[[378.0, 90.0], [332.0, 90.0], [312.0, 104.0]],   // P: R2
     &[[375.0, 119.0], [325.0, 119.0], [316.0, 124.0]], // O: R1
     &[[373.0, 143.0], [290.0, 143.0], [260.0, 174.0]], // U: Start
     &[[392.0, 214.0], [350.0, 214.0], [312.0, 175.0]], // 7 8 9 0: face buttons
@@ -115,77 +114,40 @@ const BODY_LEFT: &[[f32; 2]] = &[
 ];
 
 /// The left bumper and trigger outlines.
-const BUMPER_LEFT: &[[f32; 2]] = &[
-    [143.0, 137.0],
-    [146.0, 126.0],
-    [158.0, 118.0],
-    [180.0, 116.0],
-    [200.0, 120.0],
-    [204.0, 133.0],
-];
-const TRIGGER_LEFT: &[[f32; 2]] = &[
-    [152.0, 120.0],
-    [156.0, 104.0],
-    [162.0, 97.0],
-    [170.0, 96.0],
-    [176.0, 104.0],
-    [182.0, 117.0],
-];
+const BUMPER_LEFT: &[[f32; 2]] = &[[143.0, 137.0], [146.0, 126.0], [158.0, 118.0], [180.0, 116.0], [200.0, 120.0], [204.0, 133.0]];
+const TRIGGER_LEFT: &[[f32; 2]] = &[[152.0, 120.0], [156.0, 104.0], [162.0, 97.0], [170.0, 96.0], [176.0, 104.0], [182.0, 117.0]];
 
 /// Draws the panel; returns the actions it asks for.
 pub fn panel(ui: &mut egui::Ui, sim: &DeviceSim) -> Vec<String> {
     let mut out = Vec::new();
     let full = ui.available_rect_before_wrap();
-    let headset = sim
-        .current()
-        .is_some_and(|d| d.button() == FormButton::Headset);
+    let headset = sim.current().is_some_and(|d| d.button() == FormButton::Headset);
     let layout = sim.pad_layout();
     // The top row: layout dropdown, Edit mappings.
-    let row = Rect::from_min_size(
-        full.min + vec2(9.0, 7.0),
-        vec2((full.width() - 18.0).max(80.0), 26.0),
-    );
-    let mut top = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(row)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
+    let row = Rect::from_min_size(full.min + vec2(9.0, 7.0), vec2((full.width() - 18.0).max(80.0), 26.0));
+    let mut top = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let combo_w = (full.width() - 135.0).clamp(110.0, 186.0);
-    egui::ComboBox::from_id_salt("devsim_pad_layout")
-        .selected_text(layout.label())
-        .width(combo_w)
-        .show_ui(&mut top, |ui| {
-            for l in [PadLayout::GenericGamepad, PadLayout::Xbox] {
-                if ui.selectable_label(l == layout, l.label()).clicked() {
-                    out.push(format!(
-                        "device_pad_layout:{}",
-                        if l == PadLayout::Xbox {
-                            "xbox"
-                        } else {
-                            "generic"
-                        }
-                    ));
-                }
+    egui::ComboBox::from_id_salt("devsim_pad_layout").selected_text(layout.label()).width(combo_w).show_ui(&mut top, |ui| {
+        for l in [PadLayout::GenericGamepad, PadLayout::Xbox] {
+            if ui.selectable_label(l == layout, l.label()).clicked() {
+                out.push(format!("device_pad_layout:{}", if l == PadLayout::Xbox { "xbox" } else { "generic" }));
             }
-            if headset {
-                ui.add_enabled(false, egui::Button::selectable(false, "Quest3"));
-            }
-        });
+        }
+        if headset {
+            ui.add_enabled(false, egui::Button::selectable(false, "Quest3"));
+        }
+    });
     top.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.add_enabled(false, egui::Button::new("Edit mappings"))
             .on_disabled_hover_text("The key map is fixed in Rustudio");
     });
     let sep = full.min.y + 39.0;
-    ui.painter()
-        .hline(full.x_range(), sep, Stroke::new(1.0, theme::divider()));
+    ui.painter().hline(full.x_range(), sep, Stroke::new(1.0, theme::divider()));
     // The gamepad, centred, scaled down when the panel is narrower or shorter.
     let k = (full.width() / DESIGN_WIDTH)
         .min(((full.height() - DIAGRAM_TOP - 8.0).max(80.0)) / 275.0)
         .min(1.0);
-    let origin = pos2(
-        full.center().x - DESIGN_WIDTH * k / 2.0,
-        full.min.y + DIAGRAM_TOP,
-    );
+    let origin = pos2(full.center().x - DESIGN_WIDTH * k / 2.0, full.min.y + DIAGRAM_TOP);
     let at = |p: [f32; 2]| origin + vec2(p[0], p[1] - DIAGRAM_TOP) * k;
     let p = ui.painter_at(full);
     draw_pad(&p, &at, k, layout);
@@ -196,13 +158,7 @@ pub fn panel(ui: &mut egui::Ui, sim: &DeviceSim) -> Vec<String> {
     }
     let font = FontId::new(15.0 * k.max(0.7), egui::FontFamily::Name("bold".into()));
     for (text, c) in LABELS {
-        p.text(
-            at(*c),
-            Align2::CENTER_CENTER,
-            *text,
-            font.clone(),
-            theme::text(),
-        );
+        p.text(at(*c), Align2::CENTER_CENTER, *text, font.clone(), theme::text());
     }
     if headset {
         vr_section(ui, full, at([0.0, 330.0]).y + 10.0);
@@ -221,12 +177,7 @@ fn smooth(pts: &[Pos2]) -> Vec<Pos2> {
         for s in 0..8 {
             let t = s as f32 / 8.0;
             let (t2, t3) = (t * t, t * t * t);
-            let f = |a: f32, b: f32, c: f32, d: f32| {
-                0.5 * (2.0 * b
-                    + (c - a) * t
-                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
-                    + (3.0 * b - a - 3.0 * c + d) * t3)
-            };
+            let f = |a: f32, b: f32, c: f32, d: f32| 0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (3.0 * b - a - 3.0 * c + d) * t3);
             v.push(pos2(f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y)));
         }
     }
@@ -254,10 +205,7 @@ fn draw_pad(p: &egui::Painter, at: &dyn Fn([f32; 2]) -> Pos2, k: f32, layout: Pa
         for i in 0..8 {
             let y = base - i as f32 * 3.6;
             let w = 20.0 - i as f32 * 1.6;
-            p.line_segment(
-                [at([cx - w / 2.0, y]), at([cx + w / 2.0, y])],
-                Stroke::new(1.2 * k.max(0.7), LADDER),
-            );
+            p.line_segment([at([cx - w / 2.0, y]), at([cx + w / 2.0, y])], Stroke::new(1.2 * k.max(0.7), LADDER));
         }
     }
     // The bar between the bumpers.
@@ -265,10 +213,7 @@ fn draw_pad(p: &egui::Painter, at: &dyn Fn([f32; 2]) -> Pos2, k: f32, layout: Pa
     p.line_segment([at([206.0, 133.0]), at([274.0, 133.0])], thin);
     let ring = |c: [f32; 2], r: f32, s: Stroke| p.circle_stroke(at(c), r * k, s);
     // Sticks: an outer ring, the cap a little lower.
-    for (outer, cap) in [
-        ([173.0, 174.0], [171.0, 183.0]),
-        ([276.0, 212.0], [277.0, 220.0]),
-    ] {
+    for (outer, cap) in [([173.0, 174.0], [171.0, 183.0]), ([276.0, 212.0], [277.0, 220.0])] {
         ring(outer, 16.0, body);
         ring(cap, 10.5, body);
         ring(cap, 8.0, thin);
@@ -290,21 +235,13 @@ fn draw_pad(p: &egui::Painter, at: &dyn Fn([f32; 2]) -> Pos2, k: f32, layout: Pa
         [c[0] - a, c[1] - w],
         [c[0] - w, c[1] - w],
     ];
-    p.add(Shape::closed_line(
-        cross.iter().map(|q| at(*q)).collect(),
-        body,
-    ));
+    p.add(Shape::closed_line(cross.iter().map(|q| at(*q)).collect(), body));
     // Select and Start.
     ring([222.0, 174.0], 5.0, thin);
     ring([260.0, 174.0], 5.0, thin);
     // Face buttons.
     let small = FontId::proportional(8.5 * k.max(0.8));
-    for (label, c) in [
-        ("Y", [309.0, 157.0]),
-        ("X", [291.0, 174.0]),
-        ("B", [327.0, 171.0]),
-        ("A", [309.0, 189.0]),
-    ] {
+    for (label, c) in [("Y", [309.0, 157.0]), ("X", [291.0, 174.0]), ("B", [327.0, 171.0]), ("A", [309.0, 189.0])] {
         ring(c, 8.5, thin);
         p.text(at(c), Align2::CENTER_CENTER, label, small.clone(), BODY);
     }
@@ -317,17 +254,9 @@ fn draw_pad(p: &egui::Painter, at: &dyn Fn([f32; 2]) -> Pos2, k: f32, layout: Pa
 
 /// Studio's VR controller options for a headset, greyed: Rustudio has no VR.
 fn vr_section(ui: &mut egui::Ui, full: Rect, y: f32) {
-    let r = Rect::from_min_max(
-        pos2(full.min.x + 9.0, y),
-        pos2(full.max.x - 9.0, full.max.y),
-    );
-    ui.painter()
-        .hline(full.x_range(), y - 4.0, Stroke::new(1.0, theme::divider()));
-    let mut c = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(r)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
+    let r = Rect::from_min_max(pos2(full.min.x + 9.0, y), pos2(full.max.x - 9.0, full.max.y));
+    ui.painter().hline(full.x_range(), y - 4.0, Stroke::new(1.0, theme::divider()));
+    let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
     c.disable();
     c.add_space(6.0);
     c.label("VR controllers aren't simulated in Rustudio.");

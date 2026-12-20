@@ -52,6 +52,8 @@ impl CameraKey {
 impl BeeAnimatePlugin {
     pub fn footer(&mut self, ui: &mut Ui, ctx: &mut NativeHostCtx<'_>, act: &mut BeeExtrasAction) {
         let mut focus = None;
+        let mut import_cmd: Option<crate::anim_editor::ui_menus::MenuCommand> = None;
+        let has_rig = self.inner.state.rig_cache.root_ref.is_some();
         let p = &mut self.project;
         let compact = ui.available_width() < 230.;
         ui.spacing_mut().button_padding = Vec2::new(5., 2.);
@@ -95,6 +97,26 @@ impl BeeAnimatePlugin {
                         }
                     }
                     ui.separator();
+                    ui.add_enabled_ui(has_rig, |ui| {
+                        ui.menu_button("Import animation", |ui| {
+                            use crate::anim_editor::ui_menus::MenuCommand;
+                            if ui.button("From FBX Animation…").clicked() {
+                                import_cmd = Some(MenuCommand::ImportFbx);
+                                ui.close();
+                            }
+                            if ui.button("From File (.rbxm/.rbxmx)…").clicked() {
+                                import_cmd = Some(MenuCommand::ImportRbxm);
+                                ui.close();
+                            }
+                            if ui.button("From Roblox…").clicked() {
+                                import_cmd = Some(MenuCommand::ImportFromRoblox);
+                                ui.close();
+                            }
+                        });
+                    })
+                    .response
+                    .on_disabled_hover_text("Select a rig first to import an animation.");
+                    ui.separator();
                     if ui.button("Open project…").clicked() {
                         Self::dialog(ctx, false);
                         ui.close();
@@ -103,18 +125,11 @@ impl BeeAnimatePlugin {
                         Self::dialog(ctx, true);
                         ui.close();
                     }
-                    let count = super::ops::clip_fragments(&self.inner.state).count();
-                    if ui
-                        .add_enabled(
-                            self.inner.state.animation_data.is_some(),
-                            egui::Button::new("Open event script"),
-                        )
-                        .on_hover_text(format!(
-                            "Edit all {count} fragments and shared helpers in Script Editor."
-                        ))
-                        .clicked()
-                    {
-                        act.open_module = true;
+                    let count=super::ops::clip_fragments(&self.inner.state).count();
+                    if ui.add_enabled(self.inner.state.animation_data.is_some(),egui::Button::new("Open event script"))
+                        .on_hover_text(format!("Edit all {count} fragments and shared helpers in Script Editor."))
+                        .clicked() {
+                        act.open_module=true;
                         ui.close();
                     }
                     if ui.button("Export scene…").clicked() {
@@ -140,11 +155,7 @@ impl BeeAnimatePlugin {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(color) = self.recovery.indicator() {
                 let response = project_button.response;
-                ui.painter().circle_filled(
-                    response.rect.right_top() + Vec2::new(-1., 1.),
-                    2.5,
-                    color,
-                );
+                ui.painter().circle_filled(response.rect.right_top() + Vec2::new(-1., 1.), 2.5, color);
                 response.on_hover_text(self.recovery.status());
             }
             if !compact && !p.actors.is_empty() {
@@ -176,6 +187,42 @@ impl BeeAnimatePlugin {
             self.project.overview = false;
             self.project.playing = false;
         }
+        if let Some(cmd) = import_cmd {
+            self.project.overview = false;
+            self.project.playing = false;
+            self.inner.state.playback.set_play_state(PlayState::Pause);
+            self.inner.handle_menu_cmd(cmd, ctx);
+        }
+    }
+    pub(crate) fn step_scene_playback(&mut self, from_tick: i32, dt: f32) -> Option<i32> {
+        if !self.project.playing {
+            return None;
+        }
+        let end = self.end_tick();
+        if end <= 0 {
+            self.project.playing = false;
+            return None;
+        }
+        let p = &mut self.project;
+        p.clock += dt.min(0.1) as f64 * RATE as f64;
+        let wraps = if p.looping {
+            (p.clock / end as f64).floor() as u32
+        } else {
+            0
+        };
+        if p.clock >= end as f64 {
+            if p.looping {
+                p.clock %= end as f64;
+            } else {
+                p.clock = end as f64;
+                p.playing = false;
+            }
+        }
+        let next = p.clock.round() as i32;
+        if let Some(preview) = &mut self.inner.state.event_preview {
+            preview.advance(from_tick, next, end, false, wraps);
+        }
+        Some(next)
     }
     pub fn scene_ui(&mut self, ui: &mut Ui, ctx: &mut NativeHostCtx<'_>) {
         let theme = AceTheme::from_egui(ui.visuals());
@@ -195,26 +242,7 @@ impl BeeAnimatePlugin {
         }
         let fps = self.inner.state.frame_rate.max(1);
         let step = super::ops::ticks_per_frame(fps).max(1);
-        if self.project.playing {
-            let p = &mut self.project;
-            p.clock += ui.input(|i| i.stable_dt).min(0.1) as f64 * RATE as f64;
-            let wraps = if p.looping {
-                (p.clock / end as f64).floor() as u32
-            } else {
-                0
-            };
-            if p.clock >= end as f64 {
-                if p.looping {
-                    p.clock %= end as f64
-                } else {
-                    p.clock = end as f64;
-                    p.playing = false
-                }
-            }
-            let next = p.clock.round() as i32;
-            if let Some(preview) = &mut self.inner.state.event_preview {
-                preview.advance(t, next, end, false, wraps);
-            }
+        if let Some(next) = self.step_scene_playback(t, ui.input(|i| i.stable_dt)) {
             t = next;
             ui.ctx().request_repaint();
         }

@@ -76,27 +76,12 @@ fn page_of(lua: &Lua, v: Value) -> mlua::Result<Table> {
     }
 }
 
-fn insert(
-    lua: &Lua,
-    r: Ref,
-    page: Value,
-    finished: bool,
-    next: Function,
-    yields: bool,
-) -> mlua::Result<()> {
+fn insert(lua: &Lua, r: Ref, page: Value, finished: bool, next: Function, yields: bool) -> mlua::Result<()> {
     let page = page_of(lua, page)?;
     lua.app_data_mut::<State>()
         .ok_or_else(|| err("pages not installed"))?
         .pages
-        .insert(
-            r,
-            Entry {
-                page,
-                finished,
-                next,
-                yields,
-            },
-        );
+        .insert(r, Entry { page, finished, next, yields });
     store_finished(lua, r, finished)
 }
 
@@ -108,10 +93,7 @@ fn store_finished(lua: &Lua, r: Ref, finished: bool) -> mlua::Result<()> {
         return Ok(());
     };
     if let Some(i) = w.doc.as_mut().and_then(|d| d.dom.get_by_ref_mut(r)) {
-        i.properties.insert(
-            rbx_dom_weak::ustr("IsFinished"),
-            rbx_dom_weak::types::Variant::Bool(finished),
-        );
+        i.properties.insert(rbx_dom_weak::ustr("IsFinished"), rbx_dom_weak::types::Variant::Bool(finished));
     }
     Ok(())
 }
@@ -119,12 +101,7 @@ fn store_finished(lua: &Lua, r: Ref, finished: bool) -> mlua::Result<()> {
 /// Already-fetched pages for the Pages instance `r` (any subclass). An empty
 /// list is one empty page. `on_advance(i)` runs before page `i` (1-based)
 /// becomes current.
-pub fn register_list(
-    lua: &Lua,
-    r: Ref,
-    mut pages: Vec<Table>,
-    on_advance: Option<Function>,
-) -> mlua::Result<()> {
+pub fn register_list(lua: &Lua, r: Ref, mut pages: Vec<Table>, on_advance: Option<Function>) -> mlua::Result<()> {
     if pages.is_empty() {
         pages.push(lua.create_table()?);
     }
@@ -137,10 +114,7 @@ pub fn register_list(
     let index = Cell::new(0usize);
     let next = lua.create_function(move |_, ()| {
         let i = index.get() + 1;
-        let page = pages
-            .get(i)
-            .cloned()
-            .ok_or_else(|| err("No pages to advance to"))?;
+        let page = pages.get(i).cloned().ok_or_else(|| err("No pages to advance to"))?;
         if let Some(f) = &on_advance {
             f.call::<()>(i + 1)?;
         }
@@ -209,9 +183,7 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
             }
             // (class, list, onAdvance)
             Some(Value::Table(list)) => {
-                let pages = list
-                    .sequence_values::<Table>()
-                    .collect::<mlua::Result<Vec<_>>>()?;
+                let pages = list.sequence_values::<Table>().collect::<mlua::Result<Vec<_>>>()?;
                 let on_advance = match it.next() {
                     Some(Value::Function(f)) => Some(f),
                     _ => None,
@@ -230,35 +202,23 @@ pub fn install(lua: &Lua) -> mlua::Result<()> {
         copy_table(lua, &page, 0)
     })?;
     let begin = lua.create_function(|lua, this: crate::runtime::LInst| {
-        let s = lua
-            .app_data_ref::<State>()
-            .ok_or_else(|| err("pages not installed"))?;
-        let e = s
-            .pages
-            .get(&this.0)
-            .ok_or_else(|| err("Pages has no result"))?;
+        let s = lua.app_data_ref::<State>().ok_or_else(|| err("pages not installed"))?;
+        let e = s.pages.get(&this.0).ok_or_else(|| err("Pages has no result"))?;
         if e.finished {
             return Ok((None, false));
         }
         Ok((Some(e.next.clone()), e.yields))
     })?;
-    let commit = lua.create_function(
-        |lua, (this, page, finished): (crate::runtime::LInst, Value, bool)| {
-            let page = page_of(lua, page)?;
-            {
-                let mut s = lua
-                    .app_data_mut::<State>()
-                    .ok_or_else(|| err("pages not installed"))?;
-                let e = s
-                    .pages
-                    .get_mut(&this.0)
-                    .ok_or_else(|| err("Pages has no result"))?;
-                e.page = page;
-                e.finished = finished;
-            }
-            store_finished(lua, this.0, finished)
-        },
-    )?;
+    let commit = lua.create_function(|lua, (this, page, finished): (crate::runtime::LInst, Value, bool)| {
+        let page = page_of(lua, page)?;
+        {
+            let mut s = lua.app_data_mut::<State>().ok_or_else(|| err("pages not installed"))?;
+            let e = s.pages.get_mut(&this.0).ok_or_else(|| err("Pages has no result"))?;
+            e.page = page;
+            e.finished = finished;
+        }
+        store_finished(lua, this.0, finished)
+    })?;
     lua.load(SOURCE)
         .set_name("=rustudio.pages")
         .call::<()>((register, current, begin, commit))
@@ -286,15 +246,13 @@ pub fn step(_: &Lua, _: f64) -> mlua::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustudio_core::doc::Document;
     use crate::runtime::{RunMode, Runtime, World};
     use rbx_dom_weak::InstanceBuilder;
-    use rustudio_core::doc::Document;
 
     fn run(src: &str) -> (bool, Vec<(rustudio_core::log::Level, String)>) {
         let mut d = Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let script = d.dom.insert(
             parent,
             InstanceBuilder::new("Script")
@@ -343,9 +301,7 @@ local q=__rs_pages_list('StandardPages',{});assert(q.IsFinished and #q:GetCurren
     fn is_finished_is_a_typed_instance_property() {
         use rbx_dom_weak::{types::Variant, ustr};
         let mut d = Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let script = d.dom.insert(
             parent,
             InstanceBuilder::new("Script").with_property(
@@ -376,14 +332,7 @@ shared.__pages_done=true
                 .unwrap()
                 .0;
             let w = rt.world_mut().unwrap();
-            let v = w
-                .d()
-                .dom
-                .get_by_ref(p)
-                .unwrap()
-                .properties
-                .get(&ustr("IsFinished"))
-                .cloned();
+            let v = w.d().dom.get_by_ref(p).unwrap().properties.get(&ustr("IsFinished")).cloned();
             v
         };
         assert_eq!(stored(&rt), Some(Variant::Bool(false)));
@@ -392,10 +341,7 @@ shared.__pages_done=true
         }
         let shared = rt.lua.globals().get::<Table>("shared").unwrap();
         let out = rt.world_mut().unwrap().output.clone();
-        assert!(
-            shared.get::<bool>("__pages_done").unwrap_or(false),
-            "{out:?}"
-        );
+        assert!(shared.get::<bool>("__pages_done").unwrap_or(false), "{out:?}");
         assert_eq!(stored(&rt), Some(Variant::Bool(true)));
     }
 

@@ -55,11 +55,7 @@ impl DraftStore {
             Ok(entries) => {
                 let mut set = HashSet::new();
                 for entry in entries.flatten() {
-                    if let Some(stem) = entry
-                        .file_name()
-                        .to_str()
-                        .and_then(|n| n.strip_suffix(".json"))
-                    {
+                    if let Some(stem) = entry.file_name().to_str().and_then(|n| n.strip_suffix(".json")) {
                         set.insert(stem.to_owned());
                     }
                 }
@@ -303,8 +299,7 @@ impl DraftStore {
             } else {
                 match std::fs::remove_file(path) {
                     Ok(()) => {
-                        if let (Some(set), Some(key)) = (self.existing.as_mut(), self.keys.get(&id))
-                        {
+                        if let (Some(set), Some(key)) = (self.existing.as_mut(), self.keys.get(&id)) {
                             set.remove(key);
                         }
                     }

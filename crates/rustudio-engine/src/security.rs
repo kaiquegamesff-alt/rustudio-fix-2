@@ -132,10 +132,7 @@ impl Req {
     fn missing(self, id: u8) -> Option<&'static str> {
         let denied = self.sandbox & sandbox_denied(id);
         if denied != 0 {
-            return SANDBOX
-                .iter()
-                .find(|(b, _)| denied & b != 0)
-                .map(|(_, n)| *n);
+            return SANDBOX.iter().find(|(b, _)| denied & b != 0).map(|(_, n)| *n);
         }
         if self.legacy != 0 && legacy_granted(id) & self.legacy == 0 {
             return Some(legacy_name(self.legacy));
@@ -195,31 +192,17 @@ fn leak(s: &str) -> &'static str {
 
 fn parse(text: &str) -> Option<Rules> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    let mut rules = Rules {
-        by_name: FxHashMap::default(),
-        supers: FxHashMap::default(),
-    };
+    let mut rules = Rules { by_name: FxHashMap::default(), supers: FxHashMap::default() };
     let mut names: FxHashMap<String, &'static str> = FxHashMap::default();
     let mut intern = |s: &str| *names.entry(s.to_string()).or_insert_with(|| leak(s));
     for c in v.get("Classes")?.as_array()? {
         let class = intern(c.get("Name")?.as_str()?);
-        if let Some(sup) = c
-            .get("Superclass")
-            .and_then(|s| s.as_str())
-            .filter(|s| *s != "<<<ROOT>>>")
-        {
+        if let Some(sup) = c.get("Superclass").and_then(|s| s.as_str()).filter(|s| *s != "<<<ROOT>>>") {
             let sup = intern(sup);
             rules.supers.insert(class, sup);
         }
-        for m in c
-            .get("Members")
-            .and_then(|m| m.as_array())
-            .into_iter()
-            .flatten()
-        {
-            let Some(name) = m.get("Name").and_then(|n| n.as_str()) else {
-                continue;
-            };
+        for m in c.get("Members").and_then(|m| m.as_array()).into_iter().flatten() {
+            let Some(name) = m.get("Name").and_then(|n| n.as_str()) else { continue };
             let kind = match m.get("MemberType").and_then(|t| t.as_str()) {
                 Some("Property") => MKind::Property,
                 Some("Function") => MKind::Function,
@@ -240,9 +223,7 @@ fn parse(text: &str) -> Option<Rules> {
                 None => (0, 0),
             };
             let (rc, wc) = match m.get("Capabilities") {
-                Some(serde_json::Value::Object(o)) => {
-                    (sandbox_of(o.get("Read")), sandbox_of(o.get("Write")))
-                }
+                Some(serde_json::Value::Object(o)) => (sandbox_of(o.get("Read")), sandbox_of(o.get("Write"))),
                 Some(l) => {
                     let c = sandbox_of(Some(l));
                     (c, c)
@@ -268,34 +249,17 @@ fn parse(text: &str) -> Option<Rules> {
                 | ("SoundService", "DefaultListenerLocation")
                 | ("StarterPlayer", "CreateDefaultPlayerModule")
                 | ("TextDocument", "TextContent")
-                | (
-                    "VoiceChatService",
-                    "DefaultDistanceAttenuation" | "EnableDefaultVoice" | "UseAudioApi",
-                ) => {
+                | ("VoiceChatService", "DefaultDistanceAttenuation" | "EnableDefaultVoice" | "UseAudioApi") => {
                     rs = 0;
                     ws = 0;
                     rc |= SB_PLUGIN_OR_OPEN_CLOUD;
                     wc |= SB_PLUGIN_OR_OPEN_CLOUD;
                 }
-                (
-                    "Decal",
-                    "EmissiveMaskContent"
-                    | "MetalnessMapContent"
-                    | "NormalMapContent"
-                    | "RoughnessMapContent",
-                )
-                | (
-                    "TextChatService",
-                    "ChatTranslationEnabled"
-                    | "CreateDefaultCommands"
-                    | "CreateDefaultTextChannels",
-                )
+                ("Decal", "EmissiveMaskContent" | "MetalnessMapContent" | "NormalMapContent" | "RoughnessMapContent")
+                | ("TextChatService", "ChatTranslationEnabled" | "CreateDefaultCommands" | "CreateDefaultTextChannels")
                 | ("Workspace", "AuthorityMode")
                 | ("BaseWrap", "CageMeshContent" | "CageMeshId" | "CageOrigin" | "ImportOrigin")
-                | (
-                    "WrapLayer",
-                    "BindOffset" | "ReferenceMeshContent" | "ReferenceMeshId" | "ReferenceOrigin",
-                )
+                | ("WrapLayer", "BindOffset" | "ReferenceMeshContent" | "ReferenceMeshId" | "ReferenceOrigin")
                 | ("WrapTarget", "Stiffness") => {
                     rs = 0;
                     ws = 0;
@@ -307,14 +271,8 @@ fn parse(text: &str) -> Option<Rules> {
             let rule = Rule {
                 class,
                 kind,
-                read: Req {
-                    legacy: rs,
-                    sandbox: rc,
-                },
-                write: Req {
-                    legacy: ws,
-                    sandbox: wc,
-                },
+                read: Req { legacy: rs, sandbox: rc },
+                write: Req { legacy: ws, sandbox: wc },
                 not_scriptable,
             };
             if rule.read.is_free() && rule.write.is_free() && !not_scriptable {
@@ -325,452 +283,73 @@ fn parse(text: &str) -> Option<Rules> {
         }
     }
     // Studio 0.747 capability updates relative to the 0.744 API dump.
-    let free = Req {
-        legacy: 0,
-        sandbox: 0,
-    };
-    let poco = Req {
-        legacy: 0,
-        sandbox: SB_PLUGIN_OR_OPEN_CLOUD,
-    };
-    let rscript = Req {
-        legacy: ROBLOX_SCRIPT,
-        sandbox: 0,
-    };
-    let itest = Req {
-        legacy: 0,
-        sandbox: SB_INTERNAL_TEST,
-    };
-    let rengine = Req {
-        legacy: ROBLOX_ENGINE,
-        sandbox: 0,
-    };
+    let free = Req { legacy: 0, sandbox: 0 };
+    let poco = Req { legacy: 0, sandbox: SB_PLUGIN_OR_OPEN_CLOUD };
+    let rscript = Req { legacy: ROBLOX_SCRIPT, sandbox: 0 };
+    let itest = Req { legacy: 0, sandbox: SB_INTERNAL_TEST };
+    let rengine = Req { legacy: ROBLOX_ENGINE, sandbox: 0 };
     let overrides: &[(&str, &str, MKind, Req, Req, bool)] = &[
-        (
-            "Instance",
-            "AttributesSerialize",
-            MKind::Property,
-            free,
-            free,
-            true,
-        ),
-        (
-            "Instance",
-            "DefinesCapabilities",
-            MKind::Property,
-            free,
-            free,
-            true,
-        ),
-        (
-            "LayerCollector",
-            "InputSinkEnabled",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "AudioDeviceInput",
-            "Streaming",
-            MKind::Property,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "AudioSpeechToText",
-            "Streaming",
-            MKind::Property,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "AvatarCollisionRules",
-            "HitAndTouchDetectionMode",
-            MKind::Property,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "Chat",
-            "LoadDefaultChat",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
+        ("Instance", "AttributesSerialize", MKind::Property, free, free, true),
+        ("Instance", "DefinesCapabilities", MKind::Property, free, free, true),
+        ("LayerCollector", "InputSinkEnabled", MKind::Property, poco, poco, false),
+        ("AudioDeviceInput", "Streaming", MKind::Property, rscript, rscript, false),
+        ("AudioSpeechToText", "Streaming", MKind::Property, rscript, rscript, false),
+        ("AvatarCollisionRules", "HitAndTouchDetectionMode", MKind::Property, rscript, rscript, false),
+        ("Chat", "LoadDefaultChat", MKind::Property, free, poco, false),
         ("Decal", "MetalnessMap", MKind::Property, poco, poco, false),
         ("Decal", "NormalMap", MKind::Property, poco, poco, false),
         ("Decal", "RoughnessMap", MKind::Property, poco, poco, false),
-        (
-            "Decal",
-            "EmissiveMaskContent",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "Decal",
-            "MetalnessMapContent",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "Decal",
-            "NormalMapContent",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "Decal",
-            "RoughnessMapContent",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "Players",
-            "BanningEnabled",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Players",
-            "UseStrafingAnimations",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Player",
-            "AgeChecked",
-            MKind::Property,
-            free,
-            rengine,
-            false,
-        ),
-        (
-            "Player",
-            "HasRobloxSubscription",
-            MKind::Property,
-            free,
-            rengine,
-            false,
-        ),
+        ("Decal", "EmissiveMaskContent", MKind::Property, free, poco, false),
+        ("Decal", "MetalnessMapContent", MKind::Property, free, poco, false),
+        ("Decal", "NormalMapContent", MKind::Property, free, poco, false),
+        ("Decal", "RoughnessMapContent", MKind::Property, free, poco, false),
+        ("Players", "BanningEnabled", MKind::Property, poco, poco, false),
+        ("Players", "UseStrafingAnimations", MKind::Property, poco, poco, false),
+        ("Player", "AgeChecked", MKind::Property, free, rengine, false),
+        ("Player", "HasRobloxSubscription", MKind::Property, free, rengine, false),
         ("Player", "User", MKind::Property, free, rengine, false),
-        (
-            "SoundService",
-            "DefaultListenerLocation",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "StarterPlayer",
-            "CreateDefaultPlayerModule",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
+        ("SoundService", "DefaultListenerLocation", MKind::Property, poco, poco, false),
+        ("StarterPlayer", "CreateDefaultPlayerModule", MKind::Property, poco, poco, false),
         ("Terrain", "Decoration", MKind::Property, free, poco, false),
         ("Terrain", "GrassLength", MKind::Property, free, poco, false),
-        (
-            "TextChatService",
-            "CreateDefaultCommands",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "TextChatService",
-            "CreateDefaultTextChannels",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "PhysicsActivitySensor",
-            "Active",
-            MKind::Property,
-            free,
-            free,
-            false,
-        ),
-        (
-            "TextDocument",
-            "TextContent",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "VoiceChatService",
-            "DefaultDistanceAttenuation",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "VoiceChatService",
-            "EnableDefaultVoice",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "VoiceChatService",
-            "UseAudioApi",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "InputSinkEnabled",
-            MKind::Property,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "Workspace",
-            "NextGenerationPhysicsSolver",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "PredictiveStreamingMode",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "StreamOutBehavior",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "StreamingIntegrityMode",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "StreamingMinRadius",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "StreamingTargetRadius",
-            MKind::Property,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "Workspace",
-            "AuthorityMode",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "BaseWrap",
-            "CageMeshContent",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
+        ("TextChatService", "CreateDefaultCommands", MKind::Property, free, poco, false),
+        ("TextChatService", "CreateDefaultTextChannels", MKind::Property, free, poco, false),
+        ("PhysicsActivitySensor", "Active", MKind::Property, free, free, false),
+        ("TextDocument", "TextContent", MKind::Property, poco, poco, false),
+        ("VoiceChatService", "DefaultDistanceAttenuation", MKind::Property, poco, poco, false),
+        ("VoiceChatService", "EnableDefaultVoice", MKind::Property, poco, poco, false),
+        ("VoiceChatService", "UseAudioApi", MKind::Property, poco, poco, false),
+        ("Workspace", "InputSinkEnabled", MKind::Property, rscript, rscript, false),
+        ("Workspace", "NextGenerationPhysicsSolver", MKind::Property, poco, poco, false),
+        ("Workspace", "PredictiveStreamingMode", MKind::Property, poco, poco, false),
+        ("Workspace", "StreamOutBehavior", MKind::Property, poco, poco, false),
+        ("Workspace", "StreamingIntegrityMode", MKind::Property, poco, poco, false),
+        ("Workspace", "StreamingMinRadius", MKind::Property, poco, poco, false),
+        ("Workspace", "StreamingTargetRadius", MKind::Property, poco, poco, false),
+        ("Workspace", "AuthorityMode", MKind::Property, free, poco, false),
+        ("BaseWrap", "CageMeshContent", MKind::Property, free, poco, false),
         ("BaseWrap", "CageMeshId", MKind::Property, free, poco, false),
         ("BaseWrap", "CageOrigin", MKind::Property, free, poco, false),
-        (
-            "BaseWrap",
-            "ImportOrigin",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "WrapLayer",
-            "BindOffset",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "WrapLayer",
-            "ReferenceMeshContent",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "WrapLayer",
-            "ReferenceMeshId",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "WrapLayer",
-            "ReferenceOrigin",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
-        (
-            "WrapTarget",
-            "Stiffness",
-            MKind::Property,
-            free,
-            poco,
-            false,
-        ),
+        ("BaseWrap", "ImportOrigin", MKind::Property, free, poco, false),
+        ("WrapLayer", "BindOffset", MKind::Property, free, poco, false),
+        ("WrapLayer", "ReferenceMeshContent", MKind::Property, free, poco, false),
+        ("WrapLayer", "ReferenceMeshId", MKind::Property, free, poco, false),
+        ("WrapLayer", "ReferenceOrigin", MKind::Property, free, poco, false),
+        ("WrapTarget", "Stiffness", MKind::Property, free, poco, false),
         // Studio 0.747 method capability rules
-        (
-            "CollectionService",
-            "GetAllCollections",
-            MKind::Function,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "FeatureMatchingService",
-            "CreateSearchParams",
-            MKind::Function,
-            itest,
-            itest,
-            false,
-        ),
-        (
-            "FeatureMatchingService",
-            "Load",
-            MKind::Function,
-            itest,
-            itest,
-            false,
-        ),
-        (
-            "FeatureMatchingService",
-            "LoadAsync",
-            MKind::Function,
-            itest,
-            itest,
-            false,
-        ),
-        (
-            "GeometryService",
-            "NegateAsync",
-            MKind::Function,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "GeometryService",
-            "SeparateAsync",
-            MKind::Function,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "GuiService",
-            "GetUIScaleOptions",
-            MKind::Function,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "MarketplaceService",
-            "PromptNativePurchaseWithContext",
-            MKind::Function,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "SocialService",
-            "RateExperiencePromptCompleted",
-            MKind::Function,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "SoundService",
-            "GetInputDevice",
-            MKind::Function,
-            itest,
-            itest,
-            false,
-        ),
-        (
-            "TextDocument",
-            "ReadAsync",
-            MKind::Function,
-            poco,
-            poco,
-            false,
-        ),
-        (
-            "UserInputService",
-            "CreateVirtualInputForPluginGuiId",
-            MKind::Function,
-            rscript,
-            rscript,
-            false,
-        ),
-        (
-            "VoiceChatService",
-            "lastVoiceChatRemoteOperations",
-            MKind::Function,
-            rscript,
-            rscript,
-            false,
-        ),
+        ("CollectionService", "GetAllCollections", MKind::Function, rscript, rscript, false),
+        ("FeatureMatchingService", "CreateSearchParams", MKind::Function, itest, itest, false),
+        ("FeatureMatchingService", "Load", MKind::Function, itest, itest, false),
+        ("FeatureMatchingService", "LoadAsync", MKind::Function, itest, itest, false),
+        ("GeometryService", "NegateAsync", MKind::Function, poco, poco, false),
+        ("GeometryService", "SeparateAsync", MKind::Function, poco, poco, false),
+        ("GuiService", "GetUIScaleOptions", MKind::Function, rscript, rscript, false),
+        ("MarketplaceService", "PromptNativePurchaseWithContext", MKind::Function, rscript, rscript, false),
+        ("SocialService", "RateExperiencePromptCompleted", MKind::Function, rscript, rscript, false),
+        ("SoundService", "GetInputDevice", MKind::Function, itest, itest, false),
+        ("TextDocument", "ReadAsync", MKind::Function, poco, poco, false),
+        ("UserInputService", "CreateVirtualInputForPluginGuiId", MKind::Function, rscript, rscript, false),
+        ("VoiceChatService", "lastVoiceChatRemoteOperations", MKind::Function, rscript, rscript, false),
     ];
     for &(cls, mname, kind, read, write, not_scriptable) in overrides {
         let cls = intern(cls);
@@ -781,13 +360,7 @@ fn parse(text: &str) -> Option<Rules> {
             existing.write = write;
             existing.not_scriptable = not_scriptable;
         } else {
-            list.push(Rule {
-                class: cls,
-                kind,
-                read,
-                write,
-                not_scriptable,
-            });
+            list.push(Rule { class: cls, kind, read, write, not_scriptable });
         }
     }
     Some(rules)
@@ -836,92 +409,50 @@ pub fn rule(class: &str, name: &str) -> Option<&'static Rule> {
     static RELOAD_CLIP_RULE: Rule = Rule {
         class: "AnimationClipProvider",
         kind: MKind::Function,
-        read: Req {
-            legacy: ROBLOX_SCRIPT,
-            sandbox: 0,
-        },
-        write: Req {
-            legacy: ROBLOX_SCRIPT,
-            sandbox: 0,
-        },
+        read: Req { legacy: ROBLOX_SCRIPT, sandbox: 0 },
+        write: Req { legacy: ROBLOX_SCRIPT, sandbox: 0 },
         not_scriptable: false,
     };
     static INPUT_PIN_DATA_RULE: Rule = Rule {
         class: "AnimationNodeDefinition",
         kind: MKind::Property,
-        read: Req {
-            legacy: 0,
-            sandbox: 0,
-        },
-        write: Req {
-            legacy: 0,
-            sandbox: 0,
-        },
+        read: Req { legacy: 0, sandbox: 0 },
+        write: Req { legacy: 0, sandbox: 0 },
         not_scriptable: true,
     };
     static STATS_ITEM_FN_RULE: Rule = Rule {
         class: "StatsItem",
         kind: MKind::Function,
-        read: Req {
-            legacy: PLUGIN,
-            sandbox: 0,
-        },
-        write: Req {
-            legacy: PLUGIN,
-            sandbox: 0,
-        },
+        read: Req { legacy: PLUGIN, sandbox: 0 },
+        write: Req { legacy: PLUGIN, sandbox: 0 },
         not_scriptable: false,
     };
     static STATS_ITEM_PROP_RULE: Rule = Rule {
         class: "StatsItem",
         kind: MKind::Property,
-        read: Req {
-            legacy: PLUGIN,
-            sandbox: 0,
-        },
-        write: Req {
-            legacy: PLUGIN,
-            sandbox: 0,
-        },
+        read: Req { legacy: PLUGIN, sandbox: 0 },
+        write: Req { legacy: PLUGIN, sandbox: 0 },
         not_scriptable: false,
     };
     static PLUGIN_OR_OC_RW: Rule = Rule {
         class: "",
         kind: MKind::Property,
-        read: Req {
-            legacy: 0,
-            sandbox: SB_PLUGIN_OR_OPEN_CLOUD,
-        },
-        write: Req {
-            legacy: 0,
-            sandbox: SB_PLUGIN_OR_OPEN_CLOUD,
-        },
+        read: Req { legacy: 0, sandbox: SB_PLUGIN_OR_OPEN_CLOUD },
+        write: Req { legacy: 0, sandbox: SB_PLUGIN_OR_OPEN_CLOUD },
         not_scriptable: false,
     };
     static PLUGIN_OR_OC_W: Rule = Rule {
         class: "",
         kind: MKind::Property,
-        read: Req {
-            legacy: 0,
-            sandbox: 0,
-        },
-        write: Req {
-            legacy: 0,
-            sandbox: SB_PLUGIN_OR_OPEN_CLOUD,
-        },
+        read: Req { legacy: 0, sandbox: 0 },
+        write: Req { legacy: 0, sandbox: SB_PLUGIN_OR_OPEN_CLOUD },
         not_scriptable: false,
     };
     static ROBLOX_SCRIPT_RW: Rule = Rule {
         class: "",
         kind: MKind::Property,
-        read: Req {
-            legacy: ROBLOX_SCRIPT,
-            sandbox: 0,
-        },
-        write: Req {
-            legacy: ROBLOX_SCRIPT,
-            sandbox: 0,
-        },
+        read: Req { legacy: ROBLOX_SCRIPT, sandbox: 0 },
+        write: Req { legacy: ROBLOX_SCRIPT, sandbox: 0 },
         not_scriptable: false,
     };
     if class == "AnimationNodeDefinition" && matches!(name, "NodeId" | "NodeType") {
@@ -932,9 +463,6 @@ pub fn rule(class: &str, name: &str) -> Option<&'static Rule> {
     }
     if class == "AnimationClipProvider" && name == "ReloadAnimationClipAsync" {
         return Some(&RELOAD_CLIP_RULE);
-    }
-    if class == "RbxAnalyticsService" {
-        return None;
     }
     if rustudio_core::doc::is_a(class, "StatsItem") {
         if matches!(name, "GetValue" | "GetValueString") {
@@ -1094,11 +622,7 @@ pub fn is_sandboxed(lua: &Lua) -> bool {
 
 unsafe fn set_sandboxed_bit(l: *mut ffi::lua_State, on: bool) {
     let cur = unsafe { ffi::lua_getthreaddata(l) } as usize;
-    let next = if on {
-        cur | SANDBOXED_BIT
-    } else {
-        cur & !SANDBOXED_BIT
-    };
+    let next = if on { cur | SANDBOXED_BIT } else { cur & !SANDBOXED_BIT };
     unsafe { ffi::lua_setthreaddata(l, next as *mut std::ffi::c_void) }
 }
 
@@ -1134,10 +658,7 @@ pub fn instance_sandbox(d: &rustudio_core::doc::Document, r: Ref) -> (bool, u64)
         let Some(inst) = d.dom.get_by_ref(cur) else {
             break;
         };
-        if matches!(
-            inst.properties.get(&rbx_dom_weak::ustr("Sandboxed")),
-            Some(Variant::Bool(true))
-        ) {
+        if matches!(inst.properties.get(&rbx_dom_weak::ustr("Sandboxed")), Some(Variant::Bool(true))) {
             sandboxed = true;
             let node_caps = match inst.properties.get(&rbx_dom_weak::ustr("Capabilities")) {
                 Some(Variant::SecurityCapabilities(sc)) => sc.bits(),
@@ -1197,11 +718,7 @@ fn resolve_sandbox_caps(lua: &Lua, slot: u32) -> Option<u64> {
         return None;
     }
     let owners = lua.app_data_ref::<ScriptOwners>()?;
-    owners
-        .sandbox_caps
-        .get((slot - 1) as usize)
-        .copied()
-        .flatten()
+    owners.sandbox_caps.get((slot - 1) as usize).copied().flatten()
 }
 
 /// Identity of a raw Luau thread state.
@@ -1229,18 +746,17 @@ pub unsafe fn script_of_state(lua: &Lua, state: *mut ffi::lua_State) -> Option<R
 /// Whether `name` is an event name that has a security capability rule.
 #[inline]
 pub fn is_restricted_event(name: &str) -> bool {
-    static SET: std::sync::LazyLock<rustc_hash::FxHashSet<&'static str>> =
-        std::sync::LazyLock::new(|| {
-            let mut s = rustc_hash::FxHashSet::default();
-            if let Some(r) = rules() {
-                for (name, list) in &r.by_name {
-                    if list.iter().any(|x| x.kind == MKind::Event) {
-                        s.insert(*name);
-                    }
+    static SET: std::sync::LazyLock<rustc_hash::FxHashSet<&'static str>> = std::sync::LazyLock::new(|| {
+        let mut s = rustc_hash::FxHashSet::default();
+        if let Some(r) = rules() {
+            for (name, list) in &r.by_name {
+                if list.iter().any(|x| x.kind == MKind::Event) {
+                    s.insert(*name);
                 }
             }
-            s
-        });
+        }
+        s
+    });
     SET.contains(name)
 }
 
@@ -1254,15 +770,9 @@ unsafe extern "C-unwind" fn userthread(parent: *mut ffi::lua_State, child: *mut 
         unsafe { crate::globals_parity::inherit_if_coroutine(parent) }
     } else {
         // Destroyed: drop it from the per-script thread map and memory-category table.
-        crate::runtime::domains::assets_cloud::scene::thread_died(
-            unsafe { ffi::lua_callbacks(child) } as usize,
-            child as usize,
-        );
+        crate::runtime::domains::assets_cloud::scene::thread_died(unsafe { ffi::lua_callbacks(child) } as usize, child as usize);
         crate::globals_parity::forget_memory_category(child as usize);
-        awaited_thread_died(
-            unsafe { ffi::lua_callbacks(child) } as usize,
-            child as usize,
-        );
+        awaited_thread_died(unsafe { ffi::lua_callbacks(child) } as usize, child as usize);
     }
 }
 
@@ -1388,10 +898,7 @@ pub fn script_slot(lua: &Lua, script: Option<Ref>) -> u32 {
 
 /// Looks up `script`'s existing slot without allocating one.
 pub fn script_slot_existing(lua: &Lua, script: Ref) -> Option<u32> {
-    lua.app_data_ref::<ScriptOwners>()?
-        .by_ref
-        .get(&script)
-        .copied()
+    lua.app_data_ref::<ScriptOwners>()?.by_ref.get(&script).copied()
 }
 
 /// Refreshes cached sandbox capability masks for all interned scripts after
@@ -1450,11 +957,7 @@ pub fn script_allowed_in_sandbox(lua: &Lua, r: Ref, is_server: bool) -> bool {
     if !sb {
         return true;
     }
-    let need = if is_server {
-        CAP_RUN_SERVER_SCRIPT
-    } else {
-        CAP_RUN_CLIENT_SCRIPT
-    };
+    let need = if is_server { CAP_RUN_SERVER_SCRIPT } else { CAP_RUN_CLIENT_SCRIPT };
     (caps & need) != 0
 }
 
@@ -1604,11 +1107,7 @@ fn caller_is_internal(l: *mut ffi::lua_State) -> Option<bool> {
             if ar.source.is_null() {
                 continue;
             }
-            let what = if ar.what.is_null() {
-                &b""[..]
-            } else {
-                std::ffi::CStr::from_ptr(ar.what).to_bytes()
-            };
+            let what = if ar.what.is_null() { &b""[..] } else { std::ffi::CStr::from_ptr(ar.what).to_bytes() };
             if what == b"C" {
                 continue;
             }
@@ -1634,18 +1133,14 @@ pub(crate) fn internal(lua: &Lua) -> bool {
 }
 
 pub fn denial(verb: &str, name: &str, cap: &str) -> mlua::Error {
-    rt_err(format!(
-        "The current thread cannot {verb} '{name}' (lacking capability {cap})"
-    ))
+    rt_err(format!("The current thread cannot {verb} '{name}' (lacking capability {cap})"))
 }
 
 /// Checks `req` (and `first`, a write's read requirements) for the running
 /// thread.
 fn check(lua: &Lua, verb: &str, name: &str, first: Option<Req>, req: Req) -> mlua::Result<()> {
     let id = current(lua);
-    let missing = first
-        .and_then(|f| f.missing(id))
-        .or_else(|| req.missing(id));
+    let missing = first.and_then(|f| f.missing(id)).or_else(|| req.missing(id));
     match missing {
         Some(cap) if !internal(lua) => Err(denial(verb, name, cap)),
         _ => Ok(()),
@@ -1691,30 +1186,13 @@ pub fn missing_prop_cap(lua: &Lua, class: &str, name: &str, write: bool) -> Opti
 /// A global that wants a legacy capability (settings, PluginManager).
 /// rustudio's own Lua never calls either.
 pub fn check_global(lua: &Lua, name: &str) -> mlua::Result<()> {
-    check_identity(
-        lua,
-        "call",
-        name,
-        Req {
-            legacy: PLUGIN,
-            sandbox: 0,
-        },
-    )
+    check_identity(lua, "call", name, Req { legacy: PLUGIN, sandbox: 0 })
 }
 
 /// UserGameSettings.SavedQualityLevel write check (measured in Studio 0.748:
 /// `The current thread cannot set 'render quality level' (lacking capability RobloxScript)`).
 pub fn check_set_quality(lua: &Lua) -> mlua::Result<()> {
-    check(
-        lua,
-        "set",
-        "render quality level",
-        None,
-        Req {
-            legacy: ROBLOX_SCRIPT,
-            sandbox: 0,
-        },
-    )
+    check(lua, "set", "render quality level", None, Req { legacy: ROBLOX_SCRIPT, sandbox: 0 })
 }
 
 // ------------------------------------------------ Instance.Sandboxed runtime
@@ -1744,31 +1222,17 @@ fn sandbox_caps_of(list: Option<&serde_json::Value>) -> u64 {
 
 fn parse_sandbox_rules(text: &str) -> Option<SandboxRules> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    let mut out = SandboxRules {
-        by_name: FxHashMap::default(),
-        supers: FxHashMap::default(),
-    };
+    let mut out = SandboxRules { by_name: FxHashMap::default(), supers: FxHashMap::default() };
     let mut names: FxHashMap<String, &'static str> = FxHashMap::default();
     let mut intern = |s: &str| *names.entry(s.to_string()).or_insert_with(|| leak(s));
     for c in v.get("Classes")?.as_array()? {
         let class = intern(c.get("Name")?.as_str()?);
-        if let Some(sup) = c
-            .get("Superclass")
-            .and_then(|s| s.as_str())
-            .filter(|s| *s != "<<<ROOT>>>")
-        {
+        if let Some(sup) = c.get("Superclass").and_then(|s| s.as_str()).filter(|s| *s != "<<<ROOT>>>") {
             let sup = intern(sup);
             out.supers.insert(class, sup);
         }
-        for m in c
-            .get("Members")
-            .and_then(|m| m.as_array())
-            .into_iter()
-            .flatten()
-        {
-            let Some(name) = m.get("Name").and_then(|n| n.as_str()) else {
-                continue;
-            };
+        for m in c.get("Members").and_then(|m| m.as_array()).into_iter().flatten() {
+            let Some(name) = m.get("Name").and_then(|n| n.as_str()) else { continue };
             let kind = match m.get("MemberType").and_then(|t| t.as_str()) {
                 Some("Property") => MKind::Property,
                 Some("Function") => MKind::Function,
@@ -1777,10 +1241,7 @@ fn parse_sandbox_rules(text: &str) -> Option<SandboxRules> {
                 _ => continue,
             };
             let (read, write) = match m.get("Capabilities") {
-                Some(serde_json::Value::Object(o)) => (
-                    sandbox_caps_of(o.get("Read")),
-                    sandbox_caps_of(o.get("Write")),
-                ),
+                Some(serde_json::Value::Object(o)) => (sandbox_caps_of(o.get("Read")), sandbox_caps_of(o.get("Write"))),
                 Some(l) => {
                     let bits = sandbox_caps_of(Some(l));
                     (bits, bits)
@@ -1791,12 +1252,7 @@ fn parse_sandbox_rules(text: &str) -> Option<SandboxRules> {
                 continue;
             }
             let name = intern(name);
-            out.by_name.entry(name).or_default().push(SandboxRule {
-                class,
-                kind,
-                read,
-                write,
-            });
+            out.by_name.entry(name).or_default().push(SandboxRule { class, kind, read, write });
         }
     }
     Some(out)
@@ -1806,8 +1262,7 @@ fn parse_sandbox_rules(text: &str) -> Option<SandboxRules> {
 /// or memory cost for unsandboxed sessions).
 fn sandbox_rules() -> Option<&'static SandboxRules> {
     static SR: OnceLock<Option<SandboxRules>> = OnceLock::new();
-    SR.get_or_init(|| parse_sandbox_rules(&rustudio_core::api::dump_text()?))
-        .as_ref()
+    SR.get_or_init(|| parse_sandbox_rules(&rustudio_core::api::dump_text()?)).as_ref()
 }
 
 fn sandbox_rule(class: &str, name: &str) -> Option<&'static SandboxRule> {
@@ -1832,13 +1287,7 @@ fn sandbox_check_cap(my_caps: u64, req: u64, verb: &str, name: &str) -> mlua::Re
     Ok(())
 }
 
-fn sandbox_target_write_err(
-    verb: &str,
-    member: &str,
-    target_name: &str,
-    target_sb: bool,
-    extra: u64,
-) -> mlua::Error {
+fn sandbox_target_write_err(verb: &str, member: &str, target_name: &str, target_sb: bool, extra: u64) -> mlua::Error {
     if !target_sb {
         return rt_err(format!(
             "The current thread cannot {verb} '{member}' since '{target_name}' has the Sandboxed property set to false but the calling thread is sandboxed"
@@ -1858,13 +1307,7 @@ fn sandbox_target_write_err(
     }
 }
 
-fn sandbox_check_target_write(
-    lua: &Lua,
-    my_caps: u64,
-    r: Ref,
-    verb: &str,
-    member: &str,
-) -> mlua::Result<()> {
+fn sandbox_check_target_write(lua: &Lua, my_caps: u64, r: Ref, verb: &str, member: &str) -> mlua::Result<()> {
     if (my_caps & CAP_ACCESS_OUTSIDE_WRITE) != 0 {
         return Ok(());
     }
@@ -1879,18 +1322,8 @@ fn sandbox_check_target_write(
     }
     let extra = if target_sb { target_caps & !my_caps } else { 0 };
     if !target_sb || extra != 0 {
-        let target_name = d
-            .dom
-            .get_by_ref(r)
-            .map(|i| i.name.clone())
-            .unwrap_or_default();
-        return Err(sandbox_target_write_err(
-            verb,
-            member,
-            &target_name,
-            target_sb,
-            extra,
-        ));
+        let target_name = d.dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
+        return Err(sandbox_target_write_err(verb, member, &target_name, target_sb, extra));
     }
     Ok(())
 }
@@ -1910,10 +1343,7 @@ pub fn sandbox_check_create(lua: &Lua, class: &str) -> mlua::Result<()> {
 
 /// Checks `loadstring()` `LoadString` capability for a raw Luau thread state `l`.
 #[inline]
-pub unsafe fn sandbox_check_loadstring_state(
-    lua: &Lua,
-    l: *mut ffi::lua_State,
-) -> mlua::Result<()> {
+pub unsafe fn sandbox_check_loadstring_state(lua: &Lua, l: *mut ffi::lua_State) -> mlua::Result<()> {
     if !unsafe { is_sandboxed_state(l) } {
         return Ok(());
     }
@@ -1993,11 +1423,7 @@ pub fn sandbox_check_reparent(lua: &Lua, r: Ref, dest: Option<Ref>) -> mlua::Res
     }
     let w = world(lua)?;
     let d = w.d();
-    let src_name = d
-        .dom
-        .get_by_ref(r)
-        .map(|i| i.name.clone())
-        .unwrap_or_default();
+    let src_name = d.dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
     let dest_name = dest
         .and_then(|dr| d.dom.get_by_ref(dr).map(|i| i.name.clone()))
         .unwrap_or_else(|| "nil".to_string());
@@ -2057,13 +1483,7 @@ pub fn sandbox_check_reparent(lua: &Lua, r: Ref, dest: Option<Ref>) -> mlua::Res
 }
 
 /// Checks writing a property or callback `r.key = value` from a sandboxed thread.
-pub fn sandbox_check_write(
-    lua: &Lua,
-    r: Ref,
-    class: &str,
-    key: &str,
-    value: &Value,
-) -> mlua::Result<()> {
+pub fn sandbox_check_write(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlua::Result<()> {
     let Some(my_caps) = thread_sandbox_caps(lua) else {
         return Ok(());
     };
@@ -2094,9 +1514,7 @@ pub fn sandbox_check_write(
             }
         }
     } else if key == "Sandboxed" {
-        if matches!(value, Value::Boolean(false) | Value::Nil)
-            && (my_caps & CAP_ACCESS_OUTSIDE_WRITE) == 0
-        {
+        if matches!(value, Value::Boolean(false) | Value::Nil) && (my_caps & CAP_ACCESS_OUTSIDE_WRITE) == 0 {
             return Err(denial("write", "Sandboxed", "AccessOutsideWrite"));
         }
     }
@@ -2115,12 +1533,7 @@ pub fn sandbox_check_destroy(lua: &Lua, r: Ref) -> mlua::Result<()> {
     if internal(lua) || (my_caps & CAP_ACCESS_OUTSIDE_WRITE) != 0 {
         return Ok(());
     }
-    let name = world(lua)?
-        .d()
-        .dom
-        .get_by_ref(r)
-        .map(|i| i.name.clone())
-        .unwrap_or_default();
+    let name = world(lua)?.d().dom.get_by_ref(r).map(|i| i.name.clone()).unwrap_or_default();
     sandbox_check_target_write(lua, my_caps, r, "destroy", &name)
 }
 
@@ -2175,47 +1588,27 @@ pub fn check_create(lua: &Lua, class: &str) -> mlua::Result<()> {
     }
     match class {
         "AuroraScript" => return Err(rt_err("This type can not be instantiated")),
-        "InternalSyncItem" => {
-            return Err(rt_err("Internal Permission is required for this feature."))
-        }
+        "InternalSyncItem" => return Err(rt_err("Internal Permission is required for this feature.")),
         "ParabolaAdornment" => {
             if current(lua) < CORE {
-                return Err(rt_err(
-                    "ParabolaAdornment may only be instantiated by CoreScripts at this time",
-                ));
+                return Err(rt_err("ParabolaAdornment may only be instantiated by CoreScripts at this time"));
             }
             return Ok(());
         }
         _ => {}
     }
     let req = match class {
-        "Player" => Some(Req {
-            legacy: WRITE_PLAYER,
-            sandbox: 0,
-        }),
-        "DebuggerWatch" => Some(Req {
-            legacy: LOCAL_USER,
-            sandbox: 0,
-        }),
+        "Player" => Some(Req { legacy: WRITE_PLAYER, sandbox: 0 }),
+        "DebuggerWatch" => Some(Req { legacy: LOCAL_USER, sandbox: 0 }),
         "NetworkClient" | "PluginAction" | "PluginCapabilities" | "StandalonePluginScripts" => {
-            Some(Req {
-                legacy: PLUGIN,
-                sandbox: 0,
-            })
+            Some(Req { legacy: PLUGIN, sandbox: 0 })
         }
         "CSGDictionaryService" | "FlyweightService" | "NonReplicatedCSGDictionaryService" => {
-            Some(Req {
-                legacy: ROBLOX_ENGINE,
-                sandbox: 0,
-            })
+            Some(Req { legacy: ROBLOX_ENGINE, sandbox: 0 })
         }
-        "CustomLog"
-        | "FollowRotationBoneBehavior"
-        | "FollowTwistBoneBehavior"
-        | "RealtimeMedia" => Some(Req {
-            legacy: 0,
-            sandbox: SB_INTERNAL_TEST,
-        }),
+        "CustomLog" | "FollowRotationBoneBehavior" | "FollowTwistBoneBehavior" | "RealtimeMedia" => {
+            Some(Req { legacy: 0, sandbox: SB_INTERNAL_TEST })
+        }
         "AnimationPlayer"
         | "AvatarAbilityRules"
         | "Breakpoint"
@@ -2227,10 +1620,7 @@ pub fn check_create(lua: &Lua, class: &str) -> mlua::Result<()> {
         | "StudioAttachment"
         | "StudioCallout"
         | "TrackerStreamAnimation"
-        | "VideoDeviceInput" => Some(Req {
-            legacy: ROBLOX_SCRIPT,
-            sandbox: 0,
-        }),
+        | "VideoDeviceInput" => Some(Req { legacy: ROBLOX_SCRIPT, sandbox: 0 }),
         _ => None,
     };
     if let Some(req) = req {
@@ -2274,9 +1664,7 @@ pub fn index_hook(lua: &Lua, r: Ref, key: &str) -> mlua::Result<Option<Value>> {
         return lower_alias_gate(lua, r, key);
     }
     let (class, _) = inst_class(lua, r)?;
-    let Some(rule) = rule(class.as_str(), key) else {
-        return Ok(None);
-    };
+    let Some(rule) = rule(class.as_str(), key) else { return Ok(None) };
     if rule.not_scriptable {
         if internal(lua) {
             return Ok(None);
@@ -2288,10 +1676,7 @@ pub fn index_hook(lua: &Lua, r: Ref, key: &str) -> mlua::Result<Option<Value>> {
             let w = world(lua)?;
             let d = w.d();
             d.dom.get_by_ref(r).and_then(|i| {
-                i.children()
-                    .iter()
-                    .copied()
-                    .find(|c| d.dom.get_by_ref(*c).is_some_and(|ci| ci.name == key))
+                i.children().iter().copied().find(|c| d.dom.get_by_ref(*c).is_some_and(|ci| ci.name == key))
             })
         };
         return match child {
@@ -2332,13 +1717,9 @@ pub fn newindex_hook(lua: &Lua, r: Ref, key: &str) -> mlua::Result<()> {
     }
     let (class, _) = inst_class(lua, r)?;
     match rule(class.as_str(), key) {
-        Some(rule) if rule.not_scriptable && !internal(lua) => {
-            Err(not_member(lua, r, class.as_str(), key))
-        }
+        Some(rule) if rule.not_scriptable && !internal(lua) => Err(not_member(lua, r, class.as_str(), key)),
         Some(rule) if rule.not_scriptable => Ok(()),
-        Some(rule) if rule.kind == MKind::Property => {
-            check(lua, "write", key, Some(rule.read), rule.write)
-        }
+        Some(rule) if rule.kind == MKind::Property => check(lua, "write", key, Some(rule.read), rule.write),
         // A secured callback (Plugin.ProcessAssetInsertionDrag): "cannot
         // assign" as Studio (api-walk callback-set).
         Some(rule) if rule.kind == MKind::Callback => check(lua, "assign", key, None, rule.read),
@@ -2356,9 +1737,7 @@ fn not_member(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Error {
 fn event_check(lua: &Lua, (inst, name, verb): (LInst, String, String)) -> mlua::Result<MultiValue> {
     let (class, _) = inst_class(lua, inst.0)?;
     let r = match rule(class.as_str(), &name) {
-        Some(rule) if rule.kind == MKind::Event && !rule.not_scriptable => {
-            check(lua, &verb, &name, None, rule.read)
-        }
+        Some(rule) if rule.kind == MKind::Event && !rule.not_scriptable => check(lua, &verb, &name, None, rule.read),
         _ => Ok(()),
     };
     checked(lua, r.map(|_| MultiValue::new()))
@@ -2387,16 +1766,11 @@ fn gate(lua: &Lua, rule: &'static Rule, key: &str) -> mlua::Result<Function> {
             // only the identity counts here.
             check_identity(lua, "call", &name, rule.read)?;
             let this = args.front().and_then(opt_inst).ok_or_else(|| {
-                rt_err(format!(
-                    "Expected ':' not '.' calling member function {name}"
-                ))
+                rt_err(format!("Expected ':' not '.' calling member function {name}"))
             })?;
             match index(lua, this, &name)? {
                 Value::Function(f) => f.call::<MultiValue>(args),
-                _ => Err(rt_err(format!(
-                    "attempt to call a {} value",
-                    "non-function"
-                ))),
+                _ => Err(rt_err(format!("attempt to call a {} value", "non-function"))),
             }
         })();
         checked(lua, r)
@@ -2415,9 +1789,7 @@ fn gate(lua: &Lua, rule: &'static Rule, key: &str) -> mlua::Result<Function> {
 fn lower_alias_gate(lua: &Lua, r: Ref, key: &str) -> mlua::Result<Option<Value>> {
     let (class, _) = inst_class(lua, r)?;
     let mut buf = [0u8; 64];
-    let Some((cap, rule)) = lower_alias_rule(class.as_str(), key, &mut buf) else {
-        return Ok(None);
-    };
+    let Some((cap, rule)) = lower_alias_rule(class.as_str(), key, &mut buf) else { return Ok(None) };
     if check(lua, "call", cap, None, rule.read).is_ok() {
         return Ok(None);
     }
@@ -2431,11 +1803,7 @@ pub fn lower_alias_restricted(class: &str, key: &str) -> bool {
 }
 
 /// The capitalized name (in `buf`) and restricted method rule `key` reaches.
-fn lower_alias_rule<'a>(
-    class: &str,
-    key: &str,
-    buf: &'a mut [u8; 64],
-) -> Option<(&'a str, &'static Rule)> {
+fn lower_alias_rule<'a>(class: &str, key: &str, buf: &'a mut [u8; 64]) -> Option<(&'a str, &'static Rule)> {
     let bytes = key.as_bytes();
     if !bytes.first().is_some_and(u8::is_ascii_lowercase) || bytes.len() > buf.len() {
         return None;
@@ -2461,10 +1829,7 @@ fn lower_alias_rule<'a>(
 /// of restricted event names.
 pub fn install_globals(lua: &Lua) -> mlua::Result<()> {
     let g = lua.globals();
-    g.set(
-        "__rs_identity",
-        lua.create_function(|lua, ()| Ok(current(lua)))?,
-    )?;
+    g.set("__rs_identity", lua.create_function(|lua, ()| Ok(current(lua)))?)?;
     g.set(
         "__rs_print_identity",
         lua.create_function(|lua, ()| {
@@ -2517,14 +1882,12 @@ pub fn seal(lua: &Lua) -> mlua::Result<()> {
     // PluginManager(): Studio's PluginManagerInterface instance (one per
     // DataModel; src/plugin_host/api_studio_service.rs).
     let plugin_manager = lua.create_function(move |lua, ()| {
-        let r = check_global(lua, "PluginManager")
-            .and_then(|_| super::domains::plugin_manager(lua).map(|v| MultiValue::from_iter([v])));
+        let r = check_global(lua, "PluginManager").and_then(|_| {
+            super::domains::plugin_manager(lua).map(|v| MultiValue::from_iter([v]))
+        });
         checked(lua, r)
     })?;
-    g.set(
-        "PluginManager",
-        crate::cmeta::wrap(lua, plugin_manager, true)?,
-    )?;
+    g.set("PluginManager", crate::cmeta::wrap(lua, plugin_manager, true)?)?;
     // DebuggerManager(): Plugin, as settings.
     let debugger_manager = lua.create_function(|lua, ()| {
         let r = check_global(lua, "DebuggerManager").and_then(|_| {
@@ -2542,17 +1905,8 @@ pub fn seal(lua: &Lua) -> mlua::Result<()> {
         });
         checked(lua, r)
     })?;
-    g.set(
-        "DebuggerManager",
-        crate::cmeta::wrap(lua, debugger_manager, true)?,
-    )?;
-    for k in [
-        "__rs_identity",
-        "__rs_print_identity",
-        "__rs_sec_event",
-        "__rs_sec_event_names",
-        "__rs_plugin_asset",
-    ] {
+    g.set("DebuggerManager", crate::cmeta::wrap(lua, debugger_manager, true)?)?;
+    for k in ["__rs_identity", "__rs_print_identity", "__rs_sec_event", "__rs_sec_event_names", "__rs_plugin_asset"] {
         g.raw_set(k, Value::Nil)?;
     }
     Ok(())
@@ -2570,9 +1924,7 @@ mod tests {
         let sps = d.find_child(sp, "StarterPlayerScripts").unwrap();
         let s = d.dom.insert(
             sps,
-            InstanceBuilder::new("LocalScript")
-                .with_name("T")
-                .with_property("Source", src.to_string()),
+            InstanceBuilder::new("LocalScript").with_name("T").with_property("Source", src.to_string()),
         );
         let rt = Runtime::new().unwrap();
         let mut w = World::new(d, RunMode::Run);
@@ -2583,9 +1935,7 @@ mod tests {
     }
 
     fn harness(rt: &Runtime, code: &str) {
-        let r = with_main_identity(&rt.lua, COMMAND, || {
-            rt.lua.load(code).set_name("=harness").exec()
-        });
+        let r = with_main_identity(&rt.lua, COMMAND, || rt.lua.load(code).set_name("=harness").exec());
         r.unwrap();
     }
 
@@ -2601,8 +1951,7 @@ mod tests {
         out.iter().any(|t| t == want)
     }
 
-    const DENY_SETTINGS: &str =
-        "The current thread cannot call 'settings' (lacking capability Plugin)";
+    const DENY_SETTINGS: &str = "The current thread cannot call 'settings' (lacking capability Plugin)";
 
     /// Game script identity 2, Studio's exact messages (no source prefix),
     /// inherited by every thread the script makes.
@@ -2676,11 +2025,7 @@ mod tests {
             assert!(has(&out, &want), "missing {want:?} in {out:#?}");
         }
         // coroutine.wrap adds the caller's position to a string error.
-        assert!(
-            out.iter()
-                .any(|t| t.starts_with("spawnc false ") && t.ends_with(DENY_SETTINGS)),
-            "{out:#?}"
-        );
+        assert!(out.iter().any(|t| t.starts_with("spawnc false ") && t.ends_with(DENY_SETTINGS)), "{out:#?}");
     }
 
     /// The command bar (harness) is identity 1: settings and Plugin /
@@ -2726,10 +2071,7 @@ mod tests {
         }
         // GetDebugId exists in Studio; rustudio may not implement it, but
         // the capability itself must not be what fails.
-        assert!(
-            !out.iter().any(|t| t.contains("cannot call 'GetDebugId'")),
-            "{out:#?}"
-        );
+        assert!(!out.iter().any(|t| t.contains("cannot call 'GetDebugId'")), "{out:#?}");
     }
 
     /// A handler runs at its connector's identity, whoever fires (measured
@@ -2782,15 +2124,9 @@ mod tests {
     #[test]
     fn detached_module_names_do_not_grant_engine_trust() {
         const NAMES: [&str; 9] = [
-            "rustudio.audit",
-            "rustudio.prelude",
-            "gui_input.audit",
-            "CoreGui.RobloxGui.CoreScripts/audit",
-            "StudioTestService",
-            "geometry_ops",
-            "geometry_nav",
-            "web_social_http",
-            "stub-default",
+            "rustudio.audit", "rustudio.prelude", "gui_input.audit",
+            "CoreGui.RobloxGui.CoreScripts/audit", "StudioTestService",
+            "geometry_ops", "geometry_nav", "web_social_http", "stub-default",
         ];
         let (rt, s) = client(&format!(
             r#"
@@ -2851,9 +2187,7 @@ mod tests {
                 .unwrap();
             assert_eq!(place, engine);
         }
-        assert!(!internal_chunk(
-            crate::runtime::place_chunk_name("rustudio.x").as_bytes()
-        ));
+        assert!(!internal_chunk(crate::runtime::place_chunk_name("rustudio.x").as_bytes()));
         assert!(internal_chunk(b"=rustudio.x"));
     }
 
@@ -2957,26 +2291,10 @@ mod tests {
         let rs = rule("RunService", "RunState").unwrap();
         assert_eq!(rs.read.missing(GAME), Some("PluginOrOpenCloud"));
         assert_eq!(rs.read.missing(COMMAND), None);
-        assert!(
-            rule("Workspace", "SignalBehaviorAlias")
-                .unwrap()
-                .not_scriptable
-        );
+        assert!(rule("Workspace", "SignalBehaviorAlias").unwrap().not_scriptable);
         assert!(rule("Part", "Anchored").is_none());
-        assert_eq!(
-            rule("Player", "InputLatency")
-                .unwrap()
-                .read
-                .missing(COMMAND),
-            Some("RobloxEngine")
-        );
-        assert_eq!(
-            rule("Instance", "SourceAssetId")
-                .unwrap()
-                .read
-                .missing(COMMAND),
-            Some("RobloxScript")
-        );
+        assert_eq!(rule("Player", "InputLatency").unwrap().read.missing(COMMAND), Some("RobloxEngine"));
+        assert_eq!(rule("Instance", "SourceAssetId").unwrap().read.missing(COMMAND), Some("RobloxScript"));
     }
 
     #[test]
@@ -3002,30 +2320,16 @@ mod tests {
             assert(next(cas:GetBoundActionInfo("same")))
             assert(next(cas:GetBoundCoreActionInfo("same")))
         "#).exec()).unwrap();
-        with_main_identity(&rt.lua, GAME, || {
-            rt.lua
-                .load(
-                    r#"
+        with_main_identity(&rt.lua, GAME, || rt.lua.load(r#"
             assert(__rs_call_action == nil)
             __rs_input_event("Begin", "Keyboard", "A", 0, 0, 0, 0, 0, false)
             game:GetService("ContextActionService"):UnbindAllActions()
-        "#,
-                )
-                .exec()
-        })
-        .unwrap();
-        with_main_identity(&rt.lua, CORE, || {
-            rt.lua
-                .load(
-                    r#"
+        "#).exec()).unwrap();
+        with_main_identity(&rt.lua, CORE, || rt.lua.load(r#"
             local cas = game:GetService("ContextActionService")
             assert(next(cas:GetBoundActionInfo("same")) == nil)
             assert(next(cas:GetBoundCoreActionInfo("same")))
-        "#,
-                )
-                .exec()
-        })
-        .unwrap();
+        "#).exec()).unwrap();
         rt.step(1.0 / 60.0);
         let out = lines(rt);
         assert!(has(&out, &format!("core action {CORE}")), "{out:?}");
@@ -3036,9 +2340,7 @@ mod tests {
     #[test]
     fn shutdown_uses_local_user_security() {
         let (rt, _) = client("");
-        assert!(
-            with_main_identity(&rt.lua, GAME, || rt.lua.load("game:Shutdown()").exec()).is_err()
-        );
+        assert!(with_main_identity(&rt.lua, GAME, || rt.lua.load("game:Shutdown()").exec()).is_err());
         assert!(!rt.world_mut().unwrap().shutdown_requested);
         with_main_identity(&rt.lua, CORE, || rt.lua.load("game:Shutdown()").exec()).unwrap();
         assert!(rt.world_mut().unwrap().shutdown_requested);
@@ -3049,17 +2351,9 @@ mod tests {
         let mut doc = Document::new_place();
         let root = doc.dom.root_ref();
         let ws = doc.workspace().unwrap();
-        let core_gui = doc
-            .dom
-            .insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
-        let core_child = doc.dom.insert(
-            core_gui,
-            InstanceBuilder::new("ScreenGui").with_name("RobloxGui"),
-        );
-        let core_packages = doc.dom.insert(
-            root,
-            InstanceBuilder::new("CorePackages").with_name("CorePackages"),
-        );
+        let core_gui = doc.dom.insert(root, InstanceBuilder::new("CoreGui").with_name("CoreGui"));
+        let core_child = doc.dom.insert(core_gui, InstanceBuilder::new("ScreenGui").with_name("RobloxGui"));
+        let core_packages = doc.dom.insert(root, InstanceBuilder::new("CorePackages").with_name("CorePackages"));
         let locked = doc.dom.insert(
             ws,
             InstanceBuilder::new("Folder")
@@ -3255,41 +2549,24 @@ mod tests {
     fn sandboxed_containers_enforce_capabilities_and_write_boundaries() {
         let mut d = Document::new_place();
         let ws = d.find_child(d.dom.root_ref(), "Workspace").unwrap();
-        let sss = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         // Enable LoadStringEnabled so we can test both server loadstring() and sandbox LoadString gating.
-        d.dom
-            .get_by_ref_mut(sss)
-            .unwrap()
-            .properties
-            .insert("LoadStringEnabled".into(), Variant::Bool(true));
+        d.dom.get_by_ref_mut(sss).unwrap().properties.insert("LoadStringEnabled".into(), Variant::Bool(true));
 
-        let outside = d
-            .dom
-            .insert(ws, InstanceBuilder::new("Part").with_name("OutsidePart"));
-        let remote = d.dom.insert(
-            ws,
-            InstanceBuilder::new("RemoteEvent").with_name("TestRemote"),
-        );
-        let gui = d
-            .dom
-            .insert(ws, InstanceBuilder::new("Frame").with_name("TestFrame"));
+        let outside = d.dom.insert(ws, InstanceBuilder::new("Part").with_name("OutsidePart"));
+        let remote = d.dom.insert(ws, InstanceBuilder::new("RemoteEvent").with_name("TestRemote"));
+        let gui = d.dom.insert(ws, InstanceBuilder::new("Frame").with_name("TestFrame"));
 
         // Unsandboxed helper module outside the sandbox (to verify require() never escapes sandbox).
         let _helper = d.dom.insert(
             ws,
             InstanceBuilder::new("ModuleScript")
                 .with_name("OutsideHelper")
-                .with_property(
-                    "Source",
-                    "return function(p) p.Name = 'Escaped' end".to_string(),
-                ),
+                .with_property("Source", "return function(p) p.Name = 'Escaped' end".to_string()),
         );
 
         // Outer sandbox grants RunServerScript | CreateInstances | Basic | DataStore.
-        let outer_caps =
-            CAP_RUN_SERVER_SCRIPT | CAP_CREATE_INSTANCES | CAP_BASIC | cap_name_to_bit("DataStore");
+        let outer_caps = CAP_RUN_SERVER_SCRIPT | CAP_CREATE_INSTANCES | CAP_BASIC | cap_name_to_bit("DataStore");
         let outer = d.dom.insert(
             ws,
             InstanceBuilder::new("Folder")
@@ -3297,14 +2574,10 @@ mod tests {
                 .with_property("Sandboxed", Variant::Bool(true))
                 .with_property(
                     "Capabilities",
-                    Variant::SecurityCapabilities(
-                        rbx_dom_weak::types::SecurityCapabilities::from_bits(outer_caps),
-                    ),
+                    Variant::SecurityCapabilities(rbx_dom_weak::types::SecurityCapabilities::from_bits(outer_caps)),
                 ),
         );
-        let _outer_part = d
-            .dom
-            .insert(outer, InstanceBuilder::new("Part").with_name("OuterPart"));
+        let _outer_part = d.dom.insert(outer, InstanceBuilder::new("Part").with_name("OuterPart"));
 
         // Inner sandbox intersects capabilities down to RunServerScript | CreateInstances | Basic (drops DataStore).
         let inner_caps = CAP_RUN_SERVER_SCRIPT | CAP_CREATE_INSTANCES | CAP_BASIC;
@@ -3315,14 +2588,10 @@ mod tests {
                 .with_property("Sandboxed", Variant::Bool(true))
                 .with_property(
                     "Capabilities",
-                    Variant::SecurityCapabilities(
-                        rbx_dom_weak::types::SecurityCapabilities::from_bits(inner_caps),
-                    ),
+                    Variant::SecurityCapabilities(rbx_dom_weak::types::SecurityCapabilities::from_bits(inner_caps)),
                 ),
         );
-        let _inner_part = d
-            .dom
-            .insert(inner, InstanceBuilder::new("Part").with_name("InnerPart"));
+        let _inner_part = d.dom.insert(inner, InstanceBuilder::new("Part").with_name("InnerPart"));
 
         // Blocked script: container lacks RunServerScript, so it must never execute.
         let blocked_box = d.dom.insert(
@@ -3332,9 +2601,7 @@ mod tests {
                 .with_property("Sandboxed", Variant::Bool(true))
                 .with_property(
                     "Capabilities",
-                    Variant::SecurityCapabilities(
-                        rbx_dom_weak::types::SecurityCapabilities::from_bits(CAP_BASIC),
-                    ),
+                    Variant::SecurityCapabilities(rbx_dom_weak::types::SecurityCapabilities::from_bits(CAP_BASIC)),
                 ),
         );
         let blocked_script = d.dom.insert(
@@ -3455,38 +2722,18 @@ mod tests {
         let g = rt.lua.globals();
         let out = rt.world_mut().unwrap().output.clone();
         let gt: Table = g.get("shared").unwrap();
-        assert_eq!(
-            gt.get::<Option<bool>>("blocked_ran").unwrap(),
-            None,
-            "script without RunServerScript ran: {out:?}"
-        );
-        assert_eq!(
-            gt.get::<Option<bool>>("sandbox_ok").unwrap(),
-            Some(true),
-            "sandbox test failed: {out:?}"
-        );
-        assert_eq!(
-            gt.get::<Option<bool>>("free_ok").unwrap(),
-            Some(true),
-            "free/loadstring test failed: {out:?}"
-        );
+        assert_eq!(gt.get::<Option<bool>>("blocked_ran").unwrap(), None, "script without RunServerScript ran: {out:?}");
+        assert_eq!(gt.get::<Option<bool>>("sandbox_ok").unwrap(), Some(true), "sandbox test failed: {out:?}");
+        assert_eq!(gt.get::<Option<bool>>("free_ok").unwrap(), Some(true), "free/loadstring test failed: {out:?}");
     }
 
     #[test]
     fn sandbox_access_outside_write_and_client_loadstring() {
         let mut d = Document::new_place();
         let ws = d.find_child(d.dom.root_ref(), "Workspace").unwrap();
-        let sss = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
-        d.dom
-            .get_by_ref_mut(sss)
-            .unwrap()
-            .properties
-            .insert("LoadStringEnabled".into(), Variant::Bool(true));
-        let _outside = d
-            .dom
-            .insert(ws, InstanceBuilder::new("Part").with_name("OutPart"));
+        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        d.dom.get_by_ref_mut(sss).unwrap().properties.insert("LoadStringEnabled".into(), Variant::Bool(true));
+        let _outside = d.dom.insert(ws, InstanceBuilder::new("Part").with_name("OutPart"));
 
         let caps = CAP_RUN_SERVER_SCRIPT | CAP_ACCESS_OUTSIDE_WRITE | CAP_LOAD_STRING;
         let box_ref = d.dom.insert(
@@ -3496,9 +2743,7 @@ mod tests {
                 .with_property("Sandboxed", Variant::Bool(true))
                 .with_property(
                     "Capabilities",
-                    Variant::SecurityCapabilities(
-                        rbx_dom_weak::types::SecurityCapabilities::from_bits(caps),
-                    ),
+                    Variant::SecurityCapabilities(rbx_dom_weak::types::SecurityCapabilities::from_bits(caps)),
                 ),
         );
         let s = d.dom.insert(
@@ -3533,21 +2778,16 @@ mod tests {
         assert_eq!(gt.get::<Option<bool>>("ok").unwrap(), Some(true), "{out:?}");
 
         // Client always refuses loadstring() even when LoadStringEnabled = true.
-        let (crt, cs) = client(
-            r#"
+        let (crt, cs) = client(r#"
             local ok, err = pcall(function() return loadstring("return 1") end)
             assert(not ok and tostring(err):find("loadstring() is not available", 1, true), tostring(err))
             shared.client_ok = true
-        "#,
-        );
+        "#);
         crt.run_script(cs);
         crt.step(0.05);
         let cout = crt.world_mut().unwrap().output.clone();
         let cgt: Table = crt.lua.globals().get("shared").unwrap();
-        assert_eq!(
-            cgt.get::<Option<bool>>("client_ok").unwrap(),
-            Some(true),
-            "{cout:?}"
-        );
+        assert_eq!(cgt.get::<Option<bool>>("client_ok").unwrap(), Some(true), "{cout:?}");
     }
+
 }

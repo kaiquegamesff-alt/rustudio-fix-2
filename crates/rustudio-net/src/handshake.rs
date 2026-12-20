@@ -313,17 +313,10 @@ mod tests {
     fn player_json_preserves_bool_age_checked() {
         let raw_true = serde_json::json!({ "AgeChecked": true });
         let parsed_true: serde_json::Value = serde_json::from_str(&player_json(&raw_true)).unwrap();
-        assert_eq!(
-            parsed_true["AgeChecked"],
-            serde_json::Value::String("1".into())
-        );
+        assert_eq!(parsed_true["AgeChecked"], serde_json::Value::String("1".into()));
 
         let raw_false = serde_json::json!({ "AgeChecked": false });
-        let parsed_false: serde_json::Value =
-            serde_json::from_str(&player_json(&raw_false)).unwrap();
-        assert_eq!(
-            parsed_false["AgeChecked"],
-            serde_json::Value::String("0".into())
-        );
+        let parsed_false: serde_json::Value = serde_json::from_str(&player_json(&raw_false)).unwrap();
+        assert_eq!(parsed_false["AgeChecked"], serde_json::Value::String("0".into()));
     }
 }

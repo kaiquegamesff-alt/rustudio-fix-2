@@ -166,12 +166,9 @@ impl Gamepads {
     }
 
     fn connected(&self) -> u8 {
-        self.slots
-            .iter()
-            .enumerate()
-            .fold(0, |mask, (slot, entry)| {
-                mask | (u8::from(entry.is_some() || self.reserved == Some(slot)) << slot)
-            })
+        self.slots.iter().enumerate().fold(0, |mask, (slot, entry)| {
+            mask | (u8::from(entry.is_some() || self.reserved == Some(slot)) << slot)
+        })
     }
 
     fn sample(
@@ -263,10 +260,7 @@ fn vacate_first<T>(slots: &mut [Option<T>; 8]) -> Option<usize> {
 /// The first slot a newly plugged-in host pad takes: never the simulated pad's.
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 fn free_slot<T>(slots: &[Option<T>; 8], reserved: Option<usize>) -> Option<usize> {
-    slots
-        .iter()
-        .enumerate()
-        .position(|(i, s)| s.is_none() && reserved != Some(i))
+    slots.iter().enumerate().position(|(i, s)| s.is_none() && reserved != Some(i))
 }
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]

@@ -19,10 +19,7 @@ use crate::math::Xform;
 
 /// Single-attachment mover constraints (`ConstraintData`: only `Attachment0`, never `Attachment1`).
 pub fn is_one_attachment_constraint(class: &str) -> bool {
-    matches!(
-        class,
-        "VectorForce" | "Torque" | "AngularVelocity" | "LinearVelocity"
-    )
+    matches!(class, "VectorForce" | "Torque" | "AngularVelocity" | "LinearVelocity")
 }
 
 /// Two-part constraints (`Part0`/`Part1`, parented directly under `Part0`).
@@ -90,8 +87,7 @@ fn is_attachment(doc: &Document, r: Ref) -> bool {
 }
 
 fn is_part(doc: &Document, r: Ref) -> bool {
-    doc.class_of(r)
-        .is_some_and(|c| doc::is_a(&c, "BasePart") && c != "Terrain")
+    doc.class_of(r).is_some_and(|c| doc::is_a(&c, "BasePart") && c != "Terrain")
 }
 
 fn parent_of(doc: &Document, r: Ref) -> Ref {
@@ -134,10 +130,7 @@ pub fn insert_one_attachment(doc: &mut Document, class: &str, target: Ref) -> Op
             .unwrap_or_else(|| parent_of(doc, target));
         (target, parent, Vec::new())
     } else if is_part(doc, target) {
-        let ident = Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-        };
+        let ident = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
         let a0 = doc.dom.insert(
             target,
             InstanceBuilder::new("Attachment")
@@ -217,10 +210,7 @@ pub fn insert_between(doc: &mut Document, class: &str, a: Ref, b: Ref) -> Option
                 )
             };
             if a == b {
-                let ident = Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                };
+                let ident = Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY };
                 let a0 = attach(doc, a, ident);
                 let a1 = attach(doc, a, ident);
                 (a0, a1, parent_of(doc, a), vec![(a0, a), (a1, a)])
@@ -259,34 +249,21 @@ pub fn insert_between(doc: &mut Document, class: &str, a: Ref, b: Ref) -> Option
 ///   pairs within `0.001` studs (skipping pairs already connected by an enabled rigid joint).
 /// - `NoCollisionConstraint`: exact 2-part fast path only.
 /// - 2-attachment classes: joins the first two selected items (or 1 part for `RopeConstraint` / `SpringConstraint`).
-pub fn insert_constraint_for_selection(
-    doc: &mut Document,
-    class: &str,
-    selection: &[Ref],
-) -> Vec<Ref> {
+pub fn insert_constraint_for_selection(doc: &mut Document, class: &str, selection: &[Ref]) -> Vec<Ref> {
     if is_one_attachment_constraint(class) {
-        let target = selection
-            .iter()
-            .copied()
-            .find(|&r| is_attachment(doc, r) || is_part(doc, r))
-            .or_else(|| {
-                selection.iter().copied().find_map(|r| {
-                    doc.dom
-                        .descendants_of(r)
-                        .find(|i| is_part(doc, i.referent()))
-                        .map(|i| i.referent())
-                })
-            });
-        return target
-            .and_then(|t| insert_one_attachment(doc, class, t))
-            .into_iter()
-            .collect();
+        let target = selection.iter().copied().find(|&r| is_attachment(doc, r) || is_part(doc, r)).or_else(|| {
+            selection.iter().copied().find_map(|r| {
+                doc.dom
+                    .descendants_of(r)
+                    .find(|i| is_part(doc, i.referent()))
+                    .map(|i| i.referent())
+            })
+        });
+        return target.and_then(|t| insert_one_attachment(doc, class, t)).into_iter().collect();
     }
     if is_two_part_constraint(class) {
         if selection.len() == 2 && is_part(doc, selection[0]) && is_part(doc, selection[1]) {
-            return insert_between(doc, class, selection[0], selection[1])
-                .into_iter()
-                .collect();
+            return insert_between(doc, class, selection[0], selection[1]).into_iter().collect();
         }
         if class != "WeldConstraint" {
             return Vec::new();
@@ -321,13 +298,7 @@ pub fn insert_constraint_for_selection(
         }
         let geom: Vec<(Ref, Xform, Vec3)> = parts
             .into_iter()
-            .filter_map(|p| {
-                Some((
-                    p,
-                    doc::xform_of(doc, p)?,
-                    doc::vec3_of(doc.prop(p, "Size"))?,
-                ))
-            })
+            .filter_map(|p| Some((p, doc::xform_of(doc, p)?, doc::vec3_of(doc.prop(p, "Size"))?)))
             .collect();
         let mut out = Vec::new();
         let mut created = Vec::new();
@@ -353,14 +324,10 @@ pub fn insert_constraint_for_selection(
         return out;
     }
     if selection.len() >= 2 {
-        return insert_between(doc, class, selection[0], selection[1])
-            .into_iter()
-            .collect();
+        return insert_between(doc, class, selection[0], selection[1]).into_iter().collect();
     }
     if selection.len() == 1 && allows_same_part(class) && is_part(doc, selection[0]) {
-        return insert_between(doc, class, selection[0], selection[0])
-            .into_iter()
-            .collect();
+        return insert_between(doc, class, selection[0], selection[0]).into_iter().collect();
     }
     Vec::new()
 }
@@ -401,17 +368,8 @@ mod tests {
         // The faces touch at x = 2 and x = 4; the attachments meet halfway.
         let w0 = crate::attachment::world(&doc, a0, true).unwrap();
         let w1 = crate::attachment::world(&doc, a1, true).unwrap();
-        assert!(
-            (w0.pos - w1.pos).length() < 1e-4,
-            "{:?} vs {:?}",
-            w0.pos,
-            w1.pos
-        );
-        assert!(
-            (w0.pos - Vec3::new(3.0, 0.0, 0.0)).length() < 1e-4,
-            "{:?}",
-            w0.pos
-        );
+        assert!((w0.pos - w1.pos).length() < 1e-4, "{:?} vs {:?}", w0.pos, w1.pos);
+        assert!((w0.pos - Vec3::new(3.0, 0.0, 0.0)).length() < 1e-4, "{:?}", w0.pos);
         // Undo removes the attachments too; redo brings the three back.
         doc.undo();
         assert!(doc.dom.get_by_ref(c).is_none());
@@ -439,13 +397,7 @@ mod tests {
                     .with_name("Attachment")
                     .with_property(
                         "CFrame",
-                        Variant::CFrame(
-                            Xform {
-                                pos: Vec3::new(x, 0.0, 0.0),
-                                rot: glam::Mat3::IDENTITY,
-                            }
-                            .to_cframe(),
-                        ),
+                        Variant::CFrame(Xform { pos: Vec3::new(x, 0.0, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe()),
                     ),
             )
         };
@@ -454,11 +406,7 @@ mod tests {
         let attachments = doc.count_class("Attachment");
         let undo = doc.undo_len();
         let c = insert_between(&mut doc, "RigidConstraint", a0, a1).expect("rigid");
-        assert_eq!(
-            doc.count_class("Attachment"),
-            attachments,
-            "no new attachments"
-        );
+        assert_eq!(doc.count_class("Attachment"), attachments, "no new attachments");
         assert_eq!(doc.undo_len(), undo + 1, "one undo step");
         assert!(matches!(doc.prop(c, "Attachment0"), Some(Variant::Ref(r)) if r == a0));
         assert!(matches!(doc.prop(c, "Attachment1"), Some(Variant::Ref(r)) if r == a1));
@@ -483,13 +431,7 @@ mod tests {
         // 1-attachment mover sets ONLY Attachment0 (never Attachment1).
         let vf = insert_constraint_for_selection(&mut doc, "VectorForce", &[a])[0];
         assert!(matches!(doc.prop(vf, "Attachment0"), Some(Variant::Ref(r)) if r.is_some()));
-        assert!(doc
-            .dom
-            .get_by_ref(vf)
-            .unwrap()
-            .properties
-            .get(&crate::ukey!("Attachment1"))
-            .is_none());
+        assert!(doc.dom.get_by_ref(vf).unwrap().properties.get(&crate::ukey!("Attachment1")).is_none());
         // 2-part WeldConstraint & NoCollisionConstraint parent directly under Part0.
         let wc = insert_between(&mut doc, "WeldConstraint", a, b).expect("weld");
         assert_eq!(doc.dom.get_by_ref(wc).unwrap().parent(), a);

@@ -121,33 +121,19 @@ fn ints(args: &MultiValue, n: usize) -> mlua::Result<Vec<i32>> {
     if let Some(i) = (1..=n).rev().find(|i| num_arg(args, *i).is_none()) {
         return Err(missing(i));
     }
-    Ok((1..=n)
-        .map(|i| num_arg(args, i).unwrap_or(0.0) as i32)
-        .collect())
+    Ok((1..=n).map(|i| num_arg(args, i).unwrap_or(0.0) as i32).collect())
 }
 
 fn cell_material(lua: &Lua, m: u8) -> mlua::Result<Value> {
     let smooth = terrain::material_name(m);
-    let cell = SMOOTH_TO_CELL
-        .iter()
-        .find(|(s, _)| *s == smooth)
-        .map(|(_, c)| *c)
-        .unwrap_or("Grass");
+    let cell = SMOOTH_TO_CELL.iter().find(|(s, _)| *s == smooth).map(|(_, c)| *c).unwrap_or("Grass");
     enum_item(lua, "CellMaterial", cell)
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    class: &str,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if class == "TerrainRegion" {
         return match name {
-            "ApplyTransform" | "ApplyTransformSubregion" => {
-                Some(region_transform_call(lua, name, this, args))
-            }
+            "ApplyTransform" | "ApplyTransformSubregion" => Some(region_transform_call(lua, name, this, args)),
             _ => None,
         };
     }
@@ -200,8 +186,7 @@ pub fn call(
                 }
             }
             let c = ints(args, 3)?;
-            let cm = enum_of(&arg(args, 4), "CellMaterial")
-                .ok_or_else(|| rt_err("Unable to cast value to CellMaterial"))?;
+            let cm = enum_of(&arg(args, 4), "CellMaterial").ok_or_else(|| rt_err("Unable to cast value to CellMaterial"))?;
             let block = enum_of(&arg(args, 5), "CellBlock").unwrap_or(0);
             let mut v = voxels(lua, this)?;
             v.set([c[0], c[1], c[2]], smooth_of(cm), block_share(block));
@@ -214,10 +199,8 @@ pub fn call(
                     return Err(missing(i));
                 }
             }
-            let reg = ud::<LRegion3int16>(&arg(args, 1))
-                .ok_or_else(|| rt_err("Unable to cast value to Region3int16"))?;
-            let cm = enum_of(&arg(args, 2), "CellMaterial")
-                .ok_or_else(|| rt_err("Unable to cast value to CellMaterial"))?;
+            let reg = ud::<LRegion3int16>(&arg(args, 1)).ok_or_else(|| rt_err("Unable to cast value to Region3int16"))?;
+            let cm = enum_of(&arg(args, 2), "CellMaterial").ok_or_else(|| rt_err("Unable to cast value to CellMaterial"))?;
             let block = enum_of(&arg(args, 3), "CellBlock").unwrap_or(0);
             let mat = smooth_of(cm);
             let (lo, hi) = (reg.min.0, reg.max.0);
@@ -245,23 +228,16 @@ pub fn call(
             one(Value::Boolean(false))
         })(),
         "AutowedgeCells" => {
-            if arg(args, 1).is_nil() {
-                Err(missing(1))
-            } else {
-                none()
-            }
+            if arg(args, 1).is_nil() { Err(missing(1)) } else { none() }
         }
-        "GetMaterialSlot" | "SetMaterialSlot" | "ResetMaterialSlot" => {
-            slot_call(lua, name, this, args)
-        }
+        "GetMaterialSlot" | "SetMaterialSlot" | "ResetMaterialSlot" => slot_call(lua, name, this, args),
         "IsMaterialSlotInvalid" => (|| {
             let i = num_arg(args, 1).ok_or_else(|| missing(1))? as i64;
             one(Value::Boolean(!(0..64).contains(&i)))
         })(),
         "CanSmoothVoxelsBeUpgraded" => one(Value::Boolean(false)),
         "GetTerrainWireframe" => (|| {
-            let _cf = ud::<LCFrame>(&arg(args, 1))
-                .ok_or_else(|| rt_err("Terrain:GetTerrainWireframe: CFrame expected"))?;
+            let _cf = ud::<LCFrame>(&arg(args, 1)).ok_or_else(|| rt_err("Terrain:GetTerrainWireframe: CFrame expected"))?;
             let _sz = vec3_arg(args, 2)?;
             one(Value::Table(lua.create_table()?))
         })(),
@@ -272,28 +248,23 @@ pub fn call(
         | "SetMaterialInTransform"
         | "SetMaterialInTransformSubregion"
         | "SetMaterialInTransformSubregionSlot" => transform_material_call(lua, name, this, args),
-        "FillBallSlot" | "FillBlockSlot" | "FillCylinderSlot" | "FillRegionSlot"
-        | "FillWedgeSlot" => fill_slot_call(lua, name, this, args),
+        "FillBallSlot" | "FillBlockSlot" | "FillCylinderSlot" | "FillRegionSlot" | "FillWedgeSlot" => {
+            fill_slot_call(lua, name, this, args)
+        }
         "SmoothRegion" | "SmoothRegionMaterialSlots" => smooth_region_call(lua, name, this, args),
         _ => return None,
     })
 }
 
-fn region_transform_call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> mlua::Result<MultiValue> {
+fn region_transform_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
     let rot = ud::<LCFrame>(&arg(args, 1))
         .ok_or_else(|| rt_err(format!("TerrainRegion:{name}: CFrame expected")))?
         .0
         .rot;
     let size = vec3_arg(args, 2)?;
     let sub = if name == "ApplyTransformSubregion" {
-        let rg = ud::<LRegion3int16>(&arg(args, 3)).ok_or_else(|| {
-            rt_err("TerrainRegion:ApplyTransformSubregion: Region3int16 expected")
-        })?;
+        let rg = ud::<LRegion3int16>(&arg(args, 3))
+            .ok_or_else(|| rt_err("TerrainRegion:ApplyTransformSubregion: Region3int16 expected"))?;
         Some((rg.min.0.map(i32::from), rg.max.0.map(i32::from)))
     } else {
         None
@@ -302,16 +273,12 @@ fn region_transform_call(
         let w = world(lua)?;
         let d = w.d();
         let ext = |k: &str| match d.prop(this, k) {
-            Some(rbx_dom_weak::types::Variant::Vector3int16(v)) => {
-                [v.x as i32, v.y as i32, v.z as i32]
-            }
+            Some(rbx_dom_weak::types::Variant::Vector3int16(v)) => [v.x as i32, v.y as i32, v.z as i32],
             _ => [0; 3],
         };
         let (min, max) = (ext("ExtentsMin"), ext("ExtentsMax"));
         let grid = match d.prop(this, "SmoothGrid") {
-            Some(rbx_dom_weak::types::Variant::BinaryString(b)) => {
-                AsRef::<[u8]>::as_ref(&b).to_vec()
-            }
+            Some(rbx_dom_weak::types::Variant::BinaryString(b)) => AsRef::<[u8]>::as_ref(&b).to_vec(),
             _ => Vec::new(),
         };
         rustudio_core::terrain_region::Region::from_smooth_grid(&grid, min, max)
@@ -336,14 +303,9 @@ fn region_transform_call(
             );
             w.orphans.insert(r);
             if let Some(i) = w.dm().dom.get_by_ref_mut(r) {
-                i.properties
-                    .insert(rbx_dom_weak::ustr("ExtentsMin"), v3([0; 3]));
-                i.properties
-                    .insert(rbx_dom_weak::ustr("ExtentsMax"), v3(max_ext));
-                i.properties.insert(
-                    rbx_dom_weak::ustr("SmoothGrid"),
-                    rbx_dom_weak::types::Variant::BinaryString(grid_bytes.into()),
-                );
+                i.properties.insert(rbx_dom_weak::ustr("ExtentsMin"), v3([0; 3]));
+                i.properties.insert(rbx_dom_weak::ustr("ExtentsMax"), v3(max_ext));
+                i.properties.insert(rbx_dom_weak::ustr("SmoothGrid"), rbx_dom_weak::types::Variant::BinaryString(grid_bytes.into()));
             }
             r
         };
@@ -351,14 +313,9 @@ fn region_transform_call(
     } else {
         let mut w = world(lua)?;
         if let Some(i) = w.dm().dom.get_by_ref_mut(this) {
-            i.properties
-                .insert(rbx_dom_weak::ustr("ExtentsMin"), v3([0; 3]));
-            i.properties
-                .insert(rbx_dom_weak::ustr("ExtentsMax"), v3(max_ext));
-            i.properties.insert(
-                rbx_dom_weak::ustr("SmoothGrid"),
-                rbx_dom_weak::types::Variant::BinaryString(grid_bytes.into()),
-            );
+            i.properties.insert(rbx_dom_weak::ustr("ExtentsMin"), v3([0; 3]));
+            i.properties.insert(rbx_dom_weak::ustr("ExtentsMax"), v3(max_ext));
+            i.properties.insert(rbx_dom_weak::ustr("SmoothGrid"), rbx_dom_weak::types::Variant::BinaryString(grid_bytes.into()));
         }
         none()
     }
@@ -366,19 +323,8 @@ fn region_transform_call(
 
 fn slot_to_mat(lua: &Lua, this: Ref, slot: i64) -> mlua::Result<u8> {
     let doc_id = world(lua)?.d().id;
-    let custom = SLOTS.with(|s| {
-        s.borrow()
-            .get(&(doc_id, this))
-            .and_then(|m| m.get(&slot))
-            .map(|x| x.0)
-    });
-    Ok(custom.unwrap_or_else(|| {
-        if (0..terrain::MATERIAL_SLOTS as i64).contains(&slot) {
-            slot as u8
-        } else {
-            terrain::material_index("Grass").unwrap_or(2)
-        }
-    }))
+    let custom = SLOTS.with(|s| s.borrow().get(&(doc_id, this)).and_then(|m| m.get(&slot)).map(|x| x.0));
+    Ok(custom.unwrap_or_else(|| if (0..terrain::MATERIAL_SLOTS as i64).contains(&slot) { slot as u8 } else { terrain::material_index("Grass").unwrap_or(2) }))
 }
 
 fn mat_from_arg(v: &Value) -> mlua::Result<u8> {
@@ -400,42 +346,23 @@ fn subregion_bounds(v: &Value) -> Option<([i32; 3], [i32; 3])> {
     None
 }
 
-fn transform_material_call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> mlua::Result<MultiValue> {
-    let xf = ud::<LCFrame>(&arg(args, 1))
-        .ok_or_else(|| rt_err(format!("Terrain:{name}: CFrame expected")))?
-        .0;
+fn transform_material_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
+    let xf = ud::<LCFrame>(&arg(args, 1)).ok_or_else(|| rt_err(format!("Terrain:{name}: CFrame expected")))?.0;
     let h = vec3_arg(args, 2)?.abs() * 0.5;
     let (src_mat, dst_mat, sub) = match name {
-        "ReplaceMaterialInTransform" => (
-            Some(mat_from_arg(&arg(args, 3))?),
-            mat_from_arg(&arg(args, 4))?,
-            None,
-        ),
+        "ReplaceMaterialInTransform" => (Some(mat_from_arg(&arg(args, 3))?), mat_from_arg(&arg(args, 4))?, None),
         "ReplaceMaterialInTransformSubregion" => (
             Some(mat_from_arg(&arg(args, 3))?),
             mat_from_arg(&arg(args, 4))?,
             subregion_bounds(&arg(args, 5)),
         ),
         "ReplaceMaterialInTransformSubregionSlot" => (
-            Some(slot_to_mat(
-                lua,
-                this,
-                num_arg(args, 3).unwrap_or(0.0) as i64,
-            )?),
+            Some(slot_to_mat(lua, this, num_arg(args, 3).unwrap_or(0.0) as i64)?),
             slot_to_mat(lua, this, num_arg(args, 4).unwrap_or(2.0) as i64)?,
             subregion_bounds(&arg(args, 5)),
         ),
         "SetMaterialInTransform" => (None, mat_from_arg(&arg(args, 3))?, None),
-        "SetMaterialInTransformSubregion" => (
-            None,
-            mat_from_arg(&arg(args, 3))?,
-            subregion_bounds(&arg(args, 4)),
-        ),
+        "SetMaterialInTransformSubregion" => (None, mat_from_arg(&arg(args, 3))?, subregion_bounds(&arg(args, 4))),
         _ => (
             None,
             slot_to_mat(lua, this, num_arg(args, 3).unwrap_or(2.0) as i64)?,
@@ -443,10 +370,7 @@ fn transform_material_call(
         ),
     };
     let e = xf.rot.x_axis.abs() * h.x + xf.rot.y_axis.abs() * h.y + xf.rot.z_axis.abs() * h.z;
-    let base_lo = ((xf.pos - e) / terrain::VOXEL)
-        .floor()
-        .as_ivec3()
-        .to_array();
+    let base_lo = ((xf.pos - e) / terrain::VOXEL).floor().as_ivec3().to_array();
     let base_hi = ((xf.pos + e) / terrain::VOXEL).ceil().as_ivec3().to_array();
     let (lo, hi) = if let Some((rlo, rhi)) = sub {
         // SetMaterialInTransformSubregion / ReplaceMaterialInTransformSubregion take
@@ -466,10 +390,7 @@ fn transform_material_call(
             for z in lo[2]..=hi[2] {
                 let c = glam::Vec3::from(terrain::voxel_center([x, y, z]));
                 let local = xf.rot.transpose() * (c - xf.pos);
-                if local.x.abs() > h.x + 1e-3
-                    || local.y.abs() > h.y + 1e-3
-                    || local.z.abs() > h.z + 1e-3
-                {
+                if local.x.abs() > h.x + 1e-3 || local.y.abs() > h.y + 1e-3 || local.z.abs() > h.z + 1e-3 {
                     continue;
                 }
                 let (m, occ) = v.get(x, y, z);
@@ -525,13 +446,10 @@ fn fill_slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::
             v.fill(lo, hi, mat, |c| glam::Vec3::from(c).distance(center) - r);
         }
         "FillBlockSlot" | "FillWedgeSlot" => {
-            let xf = ud::<LCFrame>(&arg(args, 1))
-                .ok_or_else(|| rt_err(format!("Terrain:{name}: CFrame expected")))?
-                .0;
+            let xf = ud::<LCFrame>(&arg(args, 1)).ok_or_else(|| rt_err(format!("Terrain:{name}: CFrame expected")))?.0;
             let h = vec3_arg(args, 2)?.abs() * 0.5;
             let mat = slot_to_mat(lua, this, num_arg(args, 3).unwrap_or(2.0) as i64)?;
-            let e =
-                xf.rot.x_axis.abs() * h.x + xf.rot.y_axis.abs() * h.y + xf.rot.z_axis.abs() * h.z;
+            let e = xf.rot.x_axis.abs() * h.x + xf.rot.y_axis.abs() * h.y + xf.rot.z_axis.abs() * h.z;
             let wedge = name == "FillWedgeSlot";
             v.fill((xf.pos - e).to_array(), (xf.pos + e).to_array(), mat, |c| {
                 let p = xf.rot.transpose() * (glam::Vec3::from(c) - xf.pos);
@@ -546,36 +464,25 @@ fn fill_slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::
             });
         }
         "FillCylinderSlot" => {
-            let xf = ud::<LCFrame>(&arg(args, 1))
-                .ok_or_else(|| rt_err("Terrain:FillCylinderSlot: CFrame expected"))?
-                .0;
+            let xf = ud::<LCFrame>(&arg(args, 1)).ok_or_else(|| rt_err("Terrain:FillCylinderSlot: CFrame expected"))?.0;
             let height = num_arg(args, 2).ok_or_else(|| missing(2))?.abs() as f32;
             let r = num_arg(args, 3).ok_or_else(|| missing(3))?.abs() as f32;
             let mat = slot_to_mat(lua, this, num_arg(args, 4).unwrap_or(2.0) as i64)?;
             let h = glam::Vec3::new(r, height * 0.5, r);
-            let e =
-                xf.rot.x_axis.abs() * h.x + xf.rot.y_axis.abs() * h.y + xf.rot.z_axis.abs() * h.z;
+            let e = xf.rot.x_axis.abs() * h.x + xf.rot.y_axis.abs() * h.y + xf.rot.z_axis.abs() * h.z;
             v.fill((xf.pos - e).to_array(), (xf.pos + e).to_array(), mat, |c| {
                 let p = xf.rot.transpose() * (glam::Vec3::from(c) - xf.pos);
-                let q = glam::Vec2::new(
-                    glam::Vec2::new(p.x, p.z).length() - r,
-                    p.y.abs() - height * 0.5,
-                );
+                let q = glam::Vec2::new(glam::Vec2::new(p.x, p.z).length() - r, p.y.abs() - height * 0.5);
                 q.max(glam::Vec2::ZERO).length() + q.max_element().min(0.0)
             });
         }
         "FillRegionSlot" => {
-            let rg = ud::<LRegion3>(&arg(args, 1))
-                .ok_or_else(|| rt_err("Terrain:FillRegionSlot: Region3 expected"))?;
+            let rg = ud::<LRegion3>(&arg(args, 1)).ok_or_else(|| rt_err("Terrain:FillRegionSlot: Region3 expected"))?;
             let mat = slot_to_mat(lua, this, num_arg(args, 3).unwrap_or(2.0) as i64)?;
             let (lo, hi) = (rg.min, rg.max);
             v.fill(lo.to_array(), hi.to_array(), mat, |c| {
                 let c = glam::Vec3::from(c);
-                if c.cmpge(lo).all() && c.cmple(hi).all() {
-                    -terrain::VOXEL
-                } else {
-                    terrain::VOXEL
-                }
+                if c.cmpge(lo).all() && c.cmple(hi).all() { -terrain::VOXEL } else { terrain::VOXEL }
             });
         }
         _ => {}
@@ -584,14 +491,8 @@ fn fill_slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::
     none()
 }
 
-fn smooth_region_call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> mlua::Result<MultiValue> {
-    let rg = ud::<LRegion3>(&arg(args, 1))
-        .ok_or_else(|| rt_err(format!("Terrain:{name}: Region3 expected")))?;
+fn smooth_region_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue> {
+    let rg = ud::<LRegion3>(&arg(args, 1)).ok_or_else(|| rt_err(format!("Terrain:{name}: Region3 expected")))?;
     let strength = (num_arg(args, 3).unwrap_or(0.5) as f32).clamp(0.0, 1.0);
     let a = (rg.min / terrain::VOXEL).round().as_ivec3().to_array();
     let b = (rg.max / terrain::VOXEL).round().as_ivec3().to_array();
@@ -599,12 +500,7 @@ fn smooth_region_call(
     let v = voxels(lua, this)?;
     let mats = lua.create_table()?;
     let occs = lua.create_table()?;
-    let size = LVector3(glam::Vec3::new(
-        dims[0] as f32,
-        dims[1] as f32,
-        dims[2] as f32,
-    ))
-    .into_value();
+    let size = LVector3(glam::Vec3::new(dims[0] as f32, dims[1] as f32, dims[2] as f32)).into_value();
     mats.set("Size", size.clone())?;
     occs.set("Size", size)?;
     let use_slots = name == "SmoothRegionMaterialSlots";
@@ -636,10 +532,7 @@ fn smooth_region_call(
                 if use_slots {
                     my.set(iz + 1, m_out as i64)?;
                 } else {
-                    my.set(
-                        iz + 1,
-                        enum_item(lua, "Material", terrain::material_name(m_out))?,
-                    )?;
+                    my.set(iz + 1, enum_item(lua, "Material", terrain::material_name(m_out))?)?;
                 }
                 oy.set(iz + 1, occ as f64)?;
             }
@@ -650,21 +543,13 @@ fn smooth_region_call(
         occs.set(ix + 1, ox)?;
     }
     put_back(lua, this, v)?;
-    Ok(MultiValue::from_iter([
-        Value::Table(mats),
-        Value::Table(occs),
-    ]))
+    Ok(MultiValue::from_iter([Value::Table(mats), Value::Table(occs)]))
 }
 
 /// The smooth material index a CellMaterial value writes.
 fn smooth_of(cm: u32) -> u8 {
     LEnumItem::from_value("CellMaterial", cm)
-        .and_then(|e| {
-            CELL_TO_SMOOTH
-                .iter()
-                .find(|(c, _)| *c == e.name)
-                .map(|(_, s)| *s)
-        })
+        .and_then(|e| CELL_TO_SMOOTH.iter().find(|(c, _)| *c == e.name).map(|(_, s)| *s))
         .and_then(terrain::material_index)
         .unwrap_or(0)
 }
@@ -673,9 +558,7 @@ fn slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
     let i = match arg(args, 1) {
         Value::Nil => return Err(missing(1)),
         v => crate::ltypes::num(&v).ok_or_else(|| {
-            let what = ud::<LEnumItem>(&v)
-                .map(|e| e.enum_type)
-                .unwrap_or_else(|| v.type_name().to_string());
+            let what = ud::<LEnumItem>(&v).map(|e| e.enum_type).unwrap_or_else(|| v.type_name().to_string());
             rt_err(format!("Unable to cast {what} to int"))
         })? as i64,
     };
@@ -685,12 +568,7 @@ fn slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
     let doc_id = world(lua)?.d().id;
     match name {
         "GetMaterialSlot" => {
-            let set = SLOTS.with(|s| {
-                s.borrow()
-                    .get(&(doc_id, this))
-                    .and_then(|m| m.get(&i))
-                    .cloned()
-            });
+            let set = SLOTS.with(|s| s.borrow().get(&(doc_id, this)).and_then(|m| m.get(&i)).cloned());
             let (m, variant, color) = match set {
                 Some(x) => x,
                 None if i < 23 => {
@@ -706,11 +584,7 @@ fn slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
                             .as_ref()
                             .and_then(rustudio_core::terrain_mat::material_colors_bytes)
                         {
-                            Some(b) => [
-                                b[m as usize * 3],
-                                b[m as usize * 3 + 1],
-                                b[m as usize * 3 + 2],
-                            ],
+                            Some(b) => [b[m as usize * 3], b[m as usize * 3 + 1], b[m as usize * 3 + 2]],
                             None => terrain::material_color(m),
                         };
                         rgb.map(|x| x as f32 / 255.0)
@@ -742,22 +616,10 @@ fn slot_call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> mlua::Resul
                 .ok_or_else(|| rt_err("baseMaterial is not a terrain material"))?;
             let variant = match arg(args, 3) {
                 Value::String(s) => s.to_str()?.to_string(),
-                v => {
-                    return Err(rt_err(format!(
-                        "Unable to cast {} to string",
-                        v.type_name()
-                    )))
-                }
+                v => return Err(rt_err(format!("Unable to cast {} to string", v.type_name()))),
             };
-            let color = ud::<LColor3>(&arg(args, 4))
-                .ok_or_else(|| rt_err("Unable to cast value to Color3"))?
-                .0;
-            SLOTS.with(|s| {
-                s.borrow_mut()
-                    .entry((doc_id, this))
-                    .or_default()
-                    .insert(i, (m, variant, color))
-            });
+            let color = ud::<LColor3>(&arg(args, 4)).ok_or_else(|| rt_err("Unable to cast value to Color3"))?.0;
+            SLOTS.with(|s| s.borrow_mut().entry((doc_id, this)).or_default().insert(i, (m, variant, color)));
             none()
         }
         _ => {

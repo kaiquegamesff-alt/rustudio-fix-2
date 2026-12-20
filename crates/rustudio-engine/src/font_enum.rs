@@ -78,30 +78,19 @@ const PREFIX: &str = "rbxasset://fonts/families/";
 /// The FontFace Studio writes for an Enum.Font value (None: Unknown or not
 /// an item).
 pub fn face_of_enum(value: u32) -> Option<Font> {
-    FACES
-        .iter()
-        .find(|f| f.0 == value)
-        .map(|&(_, fam, weight, italic)| {
-            Font::new(
-                &format!("{PREFIX}{fam}.json"),
-                weight,
-                if italic {
-                    FontStyle::Italic
-                } else {
-                    FontStyle::Normal
-                },
-            )
-        })
+    FACES.iter().find(|f| f.0 == value).map(|&(_, fam, weight, italic)| {
+        Font::new(
+            &format!("{PREFIX}{fam}.json"),
+            weight,
+            if italic { FontStyle::Italic } else { FontStyle::Normal },
+        )
+    })
 }
 
 /// The Enum.Font value Studio reads for a FontFace (UNKNOWN when no item's
 /// face is exactly this one).
 pub fn enum_of_face(face: &Font) -> u32 {
-    let Some(fam) = face
-        .family
-        .strip_prefix(PREFIX)
-        .and_then(|f| f.strip_suffix(".json"))
-    else {
+    let Some(fam) = face.family.strip_prefix(PREFIX).and_then(|f| f.strip_suffix(".json")) else {
         return UNKNOWN;
     };
     let italic = matches!(face.style, FontStyle::Italic);

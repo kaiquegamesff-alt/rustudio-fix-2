@@ -166,14 +166,8 @@ pub fn draw_source_diff(
     max_height: f32,
 ) {
     let rows = compute_unified_diff(left, right);
-    let added = rows
-        .iter()
-        .filter(|r| r.kind == DiffLineKind::Added)
-        .count();
-    let removed = rows
-        .iter()
-        .filter(|r| r.kind == DiffLineKind::Removed)
-        .count();
+    let added = rows.iter().filter(|r| r.kind == DiffLineKind::Added).count();
+    let removed = rows.iter().filter(|r| r.kind == DiffLineKind::Removed).count();
 
     egui::Frame::NONE
         .fill(theme::panel_dark())
@@ -264,11 +258,7 @@ fn small_icon_btn(ui: &mut egui::Ui, icon: &str, tip: &str) -> bool {
         ui.painter(),
         r.shrink(3.0),
         icon,
-        if resp.hovered() {
-            Color32::WHITE
-        } else {
-            theme::text_dim()
-        },
+        if resp.hovered() { Color32::WHITE } else { theme::text_dim() },
     );
     resp.on_hover_text(tip).clicked()
 }
@@ -284,10 +274,7 @@ pub fn drafts_panel_ui(
     let mut actions = Vec::new();
     let existing_ids: HashSet<u64> = entries.iter().map(|e| e.server_id).collect();
     state.selected.retain(|id| existing_ids.contains(id));
-    if state
-        .diff_target
-        .is_some_and(|id| !existing_ids.contains(&id))
-    {
+    if state.diff_target.is_some_and(|id| !existing_ids.contains(&id)) {
         state.diff_target = None;
     }
 
@@ -321,17 +308,9 @@ pub fn drafts_panel_ui(
                     let commit_btn = egui::Button::new(
                         RichText::new(format!("Commit All ({})", committable.len()))
                             .size(11.5)
-                            .color(if can_commit_all {
-                                theme::text_on(theme::accent())
-                            } else {
-                                theme::text_dim()
-                            }),
+                            .color(if can_commit_all { theme::text_on(theme::accent()) } else { theme::text_dim() }),
                     )
-                    .fill(if can_commit_all {
-                        theme::accent()
-                    } else {
-                        theme::panel()
-                    })
+                    .fill(if can_commit_all { theme::accent() } else { theme::panel() })
                     .corner_radius(4.0);
                     if ui.add_enabled(can_commit_all, commit_btn).clicked() {
                         actions.push(DraftsAction::Commit(committable));
@@ -341,8 +320,7 @@ pub fn drafts_panel_ui(
                     if ui
                         .add_enabled(
                             !sel_ids.is_empty(),
-                            egui::Button::new(RichText::new("Discard").size(11.5))
-                                .corner_radius(4.0),
+                            egui::Button::new(RichText::new("Discard").size(11.5)).corner_radius(4.0),
                         )
                         .on_hover_text("Discard selected drafts")
                         .clicked()
@@ -354,10 +332,8 @@ pub fn drafts_panel_ui(
         });
 
     let sep = ui.available_rect_before_wrap();
-    ui.painter().line_segment(
-        [sep.left_top(), sep.right_top()],
-        Stroke::new(1.0, theme::divider()),
-    );
+    ui.painter()
+        .line_segment([sep.left_top(), sep.right_top()], Stroke::new(1.0, theme::divider()));
 
     let q = state.filter.trim().to_lowercase();
     let visible: Vec<&DraftEntry> = entries
@@ -462,52 +438,36 @@ pub fn drafts_panel_ui(
                                 );
                             }
 
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if small_icon_btn(ui, "trash", "Discard draft") {
-                                        actions.push(DraftsAction::Discard(vec![entry.server_id]));
-                                    }
-                                    match entry.status {
-                                        DraftEntryStatus::Modified => {
-                                            if small_icon_btn(ui, "check", "Commit draft") {
-                                                actions.push(DraftsAction::Commit(vec![
-                                                    entry.server_id,
-                                                ]));
-                                            }
-                                        }
-                                        DraftEntryStatus::Conflict => {
-                                            if small_icon_btn(
-                                                ui,
-                                                "check",
-                                                "Replace server with my draft",
-                                            ) {
-                                                actions.push(DraftsAction::CommitReplacing(
-                                                    entry.server_id,
-                                                ));
-                                            }
-                                        }
-                                        DraftEntryStatus::DeletedOnServer => {
-                                            if small_icon_btn(
-                                                ui,
-                                                "rotate",
-                                                "Restore deleted script",
-                                            ) {
-                                                actions
-                                                    .push(DraftsAction::Restore(entry.server_id));
-                                            }
-                                        }
-                                        DraftEntryStatus::Submitted => {}
-                                    }
-                                    if small_icon_btn(ui, "git-compare", "Toggle line diff") {
-                                        if state.diff_target == Some(entry.server_id) {
-                                            state.diff_target = None;
-                                        } else {
-                                            state.diff_target = Some(entry.server_id);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if small_icon_btn(ui, "trash", "Discard draft") {
+                                    actions.push(DraftsAction::Discard(vec![entry.server_id]));
+                                }
+                                match entry.status {
+                                    DraftEntryStatus::Modified => {
+                                        if small_icon_btn(ui, "check", "Commit draft") {
+                                            actions.push(DraftsAction::Commit(vec![entry.server_id]));
                                         }
                                     }
-                                },
-                            );
+                                    DraftEntryStatus::Conflict => {
+                                        if small_icon_btn(ui, "check", "Replace server with my draft") {
+                                            actions.push(DraftsAction::CommitReplacing(entry.server_id));
+                                        }
+                                    }
+                                    DraftEntryStatus::DeletedOnServer => {
+                                        if small_icon_btn(ui, "rotate", "Restore deleted script") {
+                                            actions.push(DraftsAction::Restore(entry.server_id));
+                                        }
+                                    }
+                                    DraftEntryStatus::Submitted => {}
+                                }
+                                if small_icon_btn(ui, "git-compare", "Toggle line diff") {
+                                    if state.diff_target == Some(entry.server_id) {
+                                        state.diff_target = None;
+                                    } else {
+                                        state.diff_target = Some(entry.server_id);
+                                    }
+                                }
+                            });
                         });
                     })
                     .response;
@@ -540,17 +500,9 @@ mod tests {
     #[test]
     fn unified_diff_identifies_added_removed_and_context_lines() {
         let rows = compute_unified_diff("a\nb\nc\n", "a\nx\nc\nd\n");
-        assert!(rows
-            .iter()
-            .any(|r| r.kind == DiffLineKind::Context && r.text == "a"));
-        assert!(rows
-            .iter()
-            .any(|r| r.kind == DiffLineKind::Removed && r.text == "b"));
-        assert!(rows
-            .iter()
-            .any(|r| r.kind == DiffLineKind::Added && r.text == "x"));
-        assert!(rows
-            .iter()
-            .any(|r| r.kind == DiffLineKind::Added && r.text == "d"));
+        assert!(rows.iter().any(|r| r.kind == DiffLineKind::Context && r.text == "a"));
+        assert!(rows.iter().any(|r| r.kind == DiffLineKind::Removed && r.text == "b"));
+        assert!(rows.iter().any(|r| r.kind == DiffLineKind::Added && r.text == "x"));
+        assert!(rows.iter().any(|r| r.kind == DiffLineKind::Added && r.text == "d"));
     }
 }

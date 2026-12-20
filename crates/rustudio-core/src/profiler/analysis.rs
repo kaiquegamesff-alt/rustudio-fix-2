@@ -50,21 +50,12 @@ pub fn frame_stats<'a>(frames: impl IntoIterator<Item = &'a FrameRec>) -> FrameS
         p95_ms: ms(quantile_sorted(&d, 0.95)),
         p99_ms: ms(quantile_sorted(&d, 0.99)),
         max_ms: ms(*d.last().unwrap_or(&0)),
-        fps: if hi > lo {
-            d.len() as f64 / ((hi - lo) as f64 / 1e9)
-        } else {
-            0.0
-        },
+        fps: if hi > lo { d.len() as f64 / ((hi - lo) as f64 / 1e9) } else { 0.0 },
     }
 }
 
 /// The frames of `kind` overlapping [t0, t1].
-pub fn frames_in(
-    cap: &Capture,
-    kind: FrameKind,
-    t0: u64,
-    t1: u64,
-) -> impl Iterator<Item = &FrameRec> {
+pub fn frames_in(cap: &Capture, kind: FrameKind, t0: u64, t1: u64) -> impl Iterator<Item = &FrameRec> {
     let f = cap.frames_of(kind);
     let first = f.partition_point(|x| x.end <= t0);
     f.range(first..).take_while(move |x| x.start < t1)
@@ -193,24 +184,11 @@ struct Building {
 }
 
 fn building(node: Node) -> Building {
-    Building {
-        node,
-        durs: vec![],
-        child_ix: Default::default(),
-    }
+    Building { node, durs: vec![], child_ix: Default::default() }
 }
 
 fn node(name: Option<u32>, label: String, cat: Cat, track: usize, parent: Option<usize>) -> Node {
-    Node {
-        name,
-        label,
-        cat,
-        track,
-        parent,
-        children: vec![],
-        stats: Stats::default(),
-        per_frame: vec![],
-    }
+    Node { name, label, cat, track, parent, children: vec![], stats: Stats::default(), per_frame: vec![] }
 }
 
 /// The display frame (index into `frames`) a time falls in, if any.
@@ -223,13 +201,7 @@ fn frame_of(frames: &[FrameRec], t: u64) -> Option<u32> {
 /// count whole if they overlap the range (a frame's scopes, not cut ones).
 pub fn call_tree(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool) -> CallTree {
     let frames: Vec<FrameRec> = frames_in(cap, FrameKind::Render, t0, t1).copied().collect();
-    let mut b = vec![building(node(
-        None,
-        "All threads".into(),
-        Cat::Frame,
-        usize::MAX,
-        None,
-    ))];
+    let mut b = vec![building(node(None, "All threads".into(), Cat::Frame, usize::MAX, None))];
     for (ti, track) in cap.tracks.iter().enumerate() {
         if !keep(track) {
             continue;
@@ -238,20 +210,9 @@ pub fn call_tree(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool)
         if spans.is_empty() {
             continue;
         }
-        spans.sort_by(|a, b| {
-            a.0.start
-                .cmp(&b.0.start)
-                .then(a.0.depth.cmp(&b.0.depth))
-                .then(b.0.end.cmp(&a.0.end))
-        });
+        spans.sort_by(|a, b| a.0.start.cmp(&b.0.start).then(a.0.depth.cmp(&b.0.depth)).then(b.0.end.cmp(&a.0.end)));
         let tn = b.len();
-        b.push(building(node(
-            None,
-            track.name.clone(),
-            Cat::Frame,
-            ti,
-            Some(0),
-        )));
+        b.push(building(node(None, track.name.clone(), Cat::Frame, ti, Some(0))));
         b[0].node.children.push(tn);
         // stack of (span, node)
         let mut stack: Vec<(&SpanRec, usize)> = Vec::new();
@@ -268,13 +229,7 @@ pub fn call_tree(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool)
                 Some(&i) => i,
                 None => {
                     let i = b.len();
-                    b.push(building(node(
-                        Some(s.name),
-                        String::new(),
-                        s.cat,
-                        ti,
-                        Some(parent),
-                    )));
+                    b.push(building(node(Some(s.name), String::new(), s.cat, ti, Some(parent))));
                     b[parent].child_ix.insert(s.name, i);
                     b[parent].node.children.push(i);
                     i
@@ -304,12 +259,7 @@ pub fn call_tree(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool)
     // self instructions = incl − children's incl; thread totals up to the root
     let n = b.len();
     for i in (1..n).rev() {
-        let kids: u64 = b[i]
-            .node
-            .children
-            .iter()
-            .map(|&c| b[c].node.stats.incl_instr)
-            .sum();
+        let kids: u64 = b[i].node.children.iter().map(|&c| b[c].node.stats.incl_instr).sum();
         b[i].node.stats.self_instr = b[i].node.stats.incl_instr.saturating_sub(kids);
     }
     let threads: Vec<usize> = b[0].node.children.clone();
@@ -351,16 +301,8 @@ pub fn call_tree(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool)
             x.node
         })
         .collect();
-    let avg = if frames.is_empty() {
-        0
-    } else {
-        frames.iter().map(|f| f.dur()).sum::<u64>() / frames.len() as u64
-    };
-    CallTree {
-        nodes,
-        frames: frames.len(),
-        avg_frame_ns: avg,
-    }
+    let avg = if frames.is_empty() { 0 } else { frames.iter().map(|f| f.dur()).sum::<u64>() / frames.len() as u64 };
+    CallTree { nodes, frames: frames.len(), avg_frame_ns: avg }
 }
 
 /// One row of the flat hot list: every call of a name, wherever it was.
@@ -385,23 +327,12 @@ pub fn hot_list(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool) 
         spans.sort_by(|a, b| a.0.start.cmp(&b.0.start).then(a.0.depth.cmp(&b.0.depth)));
         let mut stack: Vec<&SpanRec> = Vec::new();
         for (s, own) in spans {
-            while stack
-                .last()
-                .is_some_and(|t| t.end < s.end || t.depth >= s.depth)
-            {
+            while stack.last().is_some_and(|t| t.end < s.end || t.depth >= s.depth) {
                 stack.pop();
             }
             let recursive = stack.iter().any(|t| t.name == s.name);
             let e = map.entry(s.name).or_insert_with(|| {
-                (
-                    HotEntry {
-                        name: s.name,
-                        cat: s.cat,
-                        tracks: vec![],
-                        stats: Stats::default(),
-                    },
-                    vec![],
-                )
+                (HotEntry { name: s.name, cat: s.cat, tracks: vec![], stats: Stats::default() }, vec![])
             });
             if !e.0.tracks.contains(&ti) {
                 e.0.tracks.push(ti);
@@ -449,17 +380,9 @@ pub fn cpu_gpu_balance(cap: &Capture, t0: u64, t1: u64) -> Option<(f64, f64)> {
         0.0
     } else {
         // a GPU frame's busy time = the sum of its spans on the GPU lane
-        let lane = cap
-            .tracks
-            .iter()
-            .find(|t| t.kind == super::capture::TrackKind::Gpu);
+        let lane = cap.tracks.iter().find(|t| t.kind == super::capture::TrackKind::Gpu);
         let busy: u64 = lane
-            .map(|l| {
-                l.spans_in(t0, t1)
-                    .filter(|s| s.depth == 0)
-                    .map(|s| s.dur())
-                    .sum()
-            })
+            .map(|l| l.spans_in(t0, t1).filter(|s| s.depth == 0).map(|s| s.dur()).sum())
             .unwrap_or(0);
         busy as f64 / 1e6 / gpu_frames.len() as f64
     };
@@ -468,12 +391,7 @@ pub fn cpu_gpu_balance(cap: &Capture, t0: u64, t1: u64) -> Option<(f64, f64)> {
 
 /// Self time per category over [t0, t1] on the tracks `keep` selects
 /// (the table's "By category" view), with call counts.
-pub fn category_totals(
-    cap: &Capture,
-    t0: u64,
-    t1: u64,
-    keep: impl Fn(&Track) -> bool,
-) -> Vec<(Cat, u64, u64)> {
+pub fn category_totals(cap: &Capture, t0: u64, t1: u64, keep: impl Fn(&Track) -> bool) -> Vec<(Cat, u64, u64)> {
     let mut by = [(0u64, 0u64); Cat::ALL.len()];
     for track in cap.tracks.iter().filter(|t| keep(t)) {
         for (s, own) in with_self_time(track.spans_in(t0, t1)) {
@@ -482,11 +400,8 @@ pub fn category_totals(
             e.1 += 1;
         }
     }
-    let mut out: Vec<(Cat, u64, u64)> = Cat::ALL
-        .iter()
-        .map(|&c| (c, by[c as usize].0, by[c as usize].1))
-        .filter(|e| e.2 > 0)
-        .collect();
+    let mut out: Vec<(Cat, u64, u64)> =
+        Cat::ALL.iter().map(|&c| (c, by[c as usize].0, by[c as usize].1)).filter(|e| e.2 > 0).collect();
     out.sort_by_key(|e| std::cmp::Reverse(e.1));
     out
 }
@@ -510,11 +425,7 @@ pub struct GpuPass {
 /// Per-pass GPU times over [t0, t1] (the GPU tab), in the order the passes
 /// first ran, and the mean timed GPU work per frame (ns).
 pub fn gpu_passes(cap: &Capture, t0: u64, t1: u64) -> (Vec<GpuPass>, u64) {
-    let Some(lane) = cap
-        .tracks
-        .iter()
-        .find(|t| t.kind == super::capture::TrackKind::Gpu)
-    else {
+    let Some(lane) = cap.tracks.iter().find(|t| t.kind == super::capture::TrackKind::Gpu) else {
         return (Vec::new(), 0);
     };
     let frames: Vec<FrameRec> = frames_in(cap, FrameKind::Gpu, t0, t1).copied().collect();
@@ -526,9 +437,7 @@ pub fn gpu_passes(cap: &Capture, t0: u64, t1: u64) -> (Vec<GpuPass>, u64) {
     let mut spans: Vec<&SpanRec> = lane.spans_in(t0, t1).collect();
     spans.sort_by_key(|s| s.start);
     for s in spans {
-        let Some(f) = frame_of(&frames, s.start) else {
-            continue;
-        };
+        let Some(f) = frame_of(&frames, s.start) else { continue };
         let v = per.entry(s.name).or_insert_with(|| {
             order.push(s.name);
             vec![0; frames.len()]
@@ -546,11 +455,7 @@ pub fn gpu_passes(cap: &Capture, t0: u64, t1: u64) -> (Vec<GpuPass>, u64) {
                 name,
                 avg_ns: sum / n,
                 max_ns: h.iter().copied().max().unwrap_or(0),
-                share: if total > 0 {
-                    sum as f64 / total as f64
-                } else {
-                    0.0
-                },
+                share: if total > 0 { sum as f64 / total as f64 } else { 0.0 },
                 frames_present: h.iter().filter(|&&v| v > 0).count(),
                 history: h,
             }
@@ -562,10 +467,7 @@ pub fn gpu_passes(cap: &Capture, t0: u64, t1: u64) -> (Vec<GpuPass>, u64) {
 /// How the window names and orders a lane: (title, subtitle, sort key).
 /// Numbered pools ("physics-par-1") keep their number.
 pub fn lane_info(name: &str) -> (String, &'static str, u32) {
-    let num = |prefix: &str| {
-        name.strip_prefix(prefix)
-            .map(|n| n.parse::<u32>().map_or(0, |n| n + 1))
-    };
+    let num = |prefix: &str| name.strip_prefix(prefix).map(|n| n.parse::<u32>().map_or(0, |n| n + 1));
     const POOLS: &[(&str, &str, &str, u32)] = &[
         ("physics-par-", "Physics", "solver workers", 30),
         ("rustudio-character-", "Characters", "humanoid workers", 40),

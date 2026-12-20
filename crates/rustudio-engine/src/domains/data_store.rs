@@ -48,25 +48,15 @@ fn metadata_member(class: &str, key: &str) -> Option<(rbx_dom_weak::Ustr, Ty)> {
     use rbx_dom_weak::ustr;
     let is = |base| rustudio_core::doc::is_a(class, base);
     Some(match key {
-        "CreatedTime"
-            if is("DataStoreInfo")
-                || is("DataStoreKeyInfo")
-                || is("DataStoreObjectVersionInfo") =>
-        {
+        "CreatedTime" if is("DataStoreInfo") || is("DataStoreKeyInfo") || is("DataStoreObjectVersionInfo") => {
             (ustr("CreatedTime"), Ty::Int64)
         }
-        "UpdatedTime" if is("DataStoreInfo") || is("DataStoreKeyInfo") => {
-            (ustr("UpdatedTime"), Ty::Int64)
-        }
+        "UpdatedTime" if is("DataStoreInfo") || is("DataStoreKeyInfo") => (ustr("UpdatedTime"), Ty::Int64),
         "DataStoreName" if is("DataStoreInfo") => (ustr("DataStoreName"), Ty::Str),
-        "Version" if is("DataStoreKeyInfo") || is("DataStoreObjectVersionInfo") => {
-            (ustr("Version"), Ty::Str)
-        }
+        "Version" if is("DataStoreKeyInfo") || is("DataStoreObjectVersionInfo") => (ustr("Version"), Ty::Str),
         "IsDeleted" if is("DataStoreObjectVersionInfo") => (ustr("IsDeleted"), Ty::Bool),
         "KeyName" if is("DataStoreKey") => (ustr("KeyName"), Ty::Str),
-        "Cursor" if is("DataStoreKeyPages") || is("DataStoreListingPages") => {
-            (ustr("Cursor"), Ty::Str)
-        }
+        "Cursor" if is("DataStoreKeyPages") || is("DataStoreListingPages") => (ustr("Cursor"), Ty::Str),
         "Error" if is("ConfigSnapshot") => (ustr("Error"), Ty::Enum("ConfigSnapshotErrorState")),
         "Outdated" if is("ConfigSnapshot") => (ustr("Outdated"), Ty::Bool),
         _ => return None,
@@ -75,11 +65,7 @@ fn metadata_member(class: &str, key: &str) -> Option<(rbx_dom_weak::Ustr, Ty)> {
 /// Writes the reflected members in `props` onto instance `r` as typed
 /// properties (so `Version` reads as the string Roblox declares even when a
 /// payload carried a number); returns the rest, for the domain's own table.
-pub(super) fn store_metadata(
-    lua: &Lua,
-    r: rbx_dom_weak::types::Ref,
-    props: &Table,
-) -> mlua::Result<Table> {
+pub(super) fn store_metadata(lua: &Lua, r: rbx_dom_weak::types::Ref, props: &Table) -> mlua::Result<Table> {
     use rbx_dom_weak::types::Variant;
     let class = {
         let w = lua
@@ -103,29 +89,18 @@ pub(super) fn store_metadata(
             (_, Value::Nil) => continue,
             (Ty::Int64, Value::Integer(n)) => Variant::Int64(i64::from(n)),
             (Ty::Int64, Value::Number(n)) => Variant::Int64(n as i64),
-            (Ty::Str, v @ (Value::String(_) | Value::Integer(_) | Value::Number(_))) => {
-                match lua.coerce_string(v)? {
-                    Some(s) => Variant::String(s.to_str()?.to_string()),
-                    None => continue,
-                }
-            }
+            (Ty::Str, v @ (Value::String(_) | Value::Integer(_) | Value::Number(_))) => match lua.coerce_string(v)? {
+                Some(s) => Variant::String(s.to_str()?.to_string()),
+                None => continue,
+            },
             (Ty::Bool, Value::Boolean(b)) => Variant::Bool(b),
             (Ty::Enum(ty), Value::UserData(u))
-                if u.borrow::<crate::ltypes::LEnumItem>()
-                    .is_ok_and(|e| e.enum_type == ty) =>
+                if u.borrow::<crate::ltypes::LEnumItem>().is_ok_and(|e| e.enum_type == ty) =>
             {
                 let value = u.borrow::<crate::ltypes::LEnumItem>()?.value;
-                Variant::EnumItem(rbx_dom_weak::types::EnumItem {
-                    ty: ty.to_string(),
-                    value,
-                })
+                Variant::EnumItem(rbx_dom_weak::types::EnumItem { ty: ty.to_string(), value })
             }
-            (_, v) => {
-                return Err(error(format!(
-                    "{class}.{name} cannot hold a {}",
-                    v.type_name()
-                )))
-            }
+            (_, v) => return Err(error(format!("{class}.{name} cannot hold a {}", v.type_name()))),
         };
         typed.push((name, value));
     }
@@ -133,10 +108,7 @@ pub(super) fn store_metadata(
         let mut w = lua
             .app_data_mut::<World>()
             .ok_or_else(|| error("the play session has ended"))?;
-        let d = w
-            .doc
-            .as_mut()
-            .ok_or_else(|| error("the play session has ended"))?;
+        let d = w.doc.as_mut().ok_or_else(|| error("the play session has ended"))?;
         if let Some(i) = d.dom.get_by_ref_mut(r) {
             for (name, value) in typed {
                 i.properties.insert(name, value);
@@ -216,69 +188,64 @@ pub fn install(lua: &Lua, local_mode: bool) -> mlua::Result<()> {
     )?;
     wire.set(
         "begin",
-        lua.create_function(
-            |lua, (json, players): (String, usize)| -> mlua::Result<u64> {
-                let request: Request =
-                    serde_json::from_str(&json).map_err(|e| error(e.to_string()))?;
-                let w = lua
-                    .app_data_ref::<World>()
-                    .ok_or_else(|| error("the play session has ended"))?;
-                let d = w.d();
-                let root = d.dom.root_ref();
-                let id = |name| match d.prop(root, name) {
-                    Some(rbx_dom_weak::types::Variant::Int64(n)) => n.max(0) as u64,
-                    Some(rbx_dom_weak::types::Variant::Int32(n)) => n.max(0) as u64,
-                    _ => 0,
-                };
-                let context = Context {
-                    place: id("PlaceId"),
-                    universe: id("GameId"),
-                    players,
-                };
-                drop(w);
-                let (tx, rx) = mpsc::channel();
-                let mut jobs = lua.app_data_mut::<Jobs>().unwrap();
-                jobs.next += 1;
-                let id = jobs.next;
-                jobs.pending.insert(id, rx);
-                drop(jobs);
-                #[cfg(target_arch = "wasm32")]
-                {
-                    let cookie = rustudio_core::assets::session_client()
-                        .and_then(|c| {
-                            c.lock().ok().and_then(|g| {
-                                g.as_ref().map(|cl| cl.session.downloader().cookie_value())
-                            })
-                        })
-                        .or_else(rustudio_account::session::load_active_cookie);
-                    wasm_bindgen_futures::spawn_local(async move {
-                        let response = match cookie {
-                            Some(ck) if !ck.is_empty() => {
-                                match request.execute_async(&ck, context).await {
-                                    Ok(r) => serde_json::to_string(&r).map_err(|e| e.to_string()),
-                                    Err(e) => Err(e.to_string()),
-                                }
-                            }
-                            _ => Err("signed out".to_string()),
-                        };
-                        let _ = tx.send(response);
-                    });
-                    Ok(id)
-                }
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    crate::runtime::domains::spawn_io(move || {
-                        let response = (|| {
-                            let s = session()?;
-                            let r = request.execute(&s, context).map_err(|e| e.to_string())?;
-                            serde_json::to_string(&r).map_err(|e| e.to_string())
-                        })();
-                        let _ = tx.send(response);
-                    });
-                    Ok(id)
-                }
-            },
-        )?,
+        lua.create_function(|lua, (json, players): (String, usize)| -> mlua::Result<u64> {
+            let request: Request = serde_json::from_str(&json).map_err(|e| error(e.to_string()))?;
+            let w = lua
+                .app_data_ref::<World>()
+                .ok_or_else(|| error("the play session has ended"))?;
+            let d = w.d();
+            let root = d.dom.root_ref();
+            let id = |name| match d.prop(root, name) {
+                Some(rbx_dom_weak::types::Variant::Int64(n)) => n.max(0) as u64,
+                Some(rbx_dom_weak::types::Variant::Int32(n)) => n.max(0) as u64,
+                _ => 0,
+            };
+            let context = Context {
+                place: id("PlaceId"),
+                universe: id("GameId"),
+                players,
+            };
+            drop(w);
+            let (tx, rx) = mpsc::channel();
+            let mut jobs = lua.app_data_mut::<Jobs>().unwrap();
+            jobs.next += 1;
+            let id = jobs.next;
+            jobs.pending.insert(id, rx);
+            drop(jobs);
+            #[cfg(target_arch = "wasm32")]
+            {
+                let cookie = rustudio_core::assets::session_client()
+                    .and_then(|c| {
+                        c.lock()
+                            .ok()
+                            .and_then(|g| g.as_ref().map(|cl| cl.session.downloader().cookie_value()))
+                    })
+                    .or_else(rustudio_account::session::load_active_cookie);
+                wasm_bindgen_futures::spawn_local(async move {
+                    let response = match cookie {
+                        Some(ck) if !ck.is_empty() => match request.execute_async(&ck, context).await {
+                            Ok(r) => serde_json::to_string(&r).map_err(|e| e.to_string()),
+                            Err(e) => Err(e.to_string()),
+                        },
+                        _ => Err("signed out".to_string()),
+                    };
+                    let _ = tx.send(response);
+                });
+                Ok(id)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                crate::runtime::domains::spawn_io(move || {
+                    let response = (|| {
+                        let s = session()?;
+                        let r = request.execute(&s, context).map_err(|e| e.to_string())?;
+                        serde_json::to_string(&r).map_err(|e| e.to_string())
+                    })();
+                    let _ = tx.send(response);
+                });
+                Ok(id)
+            }
+        })?,
     )?;
     wire.set(
         "poll",
@@ -589,27 +556,27 @@ pub fn bind_context(lua: &Lua) -> mlua::Result<()> {
             }
             #[cfg(not(target_arch = "wasm32"))]
             {
-                let s = session().map_err(error)?;
-                let (status, body) = s
-                    .get(&format!(
-                        "https://apis.roblox.com/universes/v1/places/{place}/universe"
-                    ))
-                    .map_err(|e| error(e.to_string()))?;
-                if status != 200 {
-                    return Err(error(format!(
-                        "published place context returned HTTP {status}"
-                    )));
-                }
-                let v: serde_json::Value = serde_json::from_str(&body)
-                    .map_err(|_| error("invalid published place context"))?;
-                let u = v["universeId"]
-                    .as_u64()
-                    .filter(|u| *u != 0)
-                    .ok_or_else(|| error("published place has no universe"))?;
-                if let Ok(mut held) = IDS.lock() {
-                    *held = Some((place, u))
-                };
-                u
+            let s = session().map_err(error)?;
+            let (status, body) = s
+                .get(&format!(
+                    "https://apis.roblox.com/universes/v1/places/{place}/universe"
+                ))
+                .map_err(|e| error(e.to_string()))?;
+            if status != 200 {
+                return Err(error(format!(
+                    "published place context returned HTTP {status}"
+                )));
+            }
+            let v: serde_json::Value = serde_json::from_str(&body)
+                .map_err(|_| error("invalid published place context"))?;
+            let u = v["universeId"]
+                .as_u64()
+                .filter(|u| *u != 0)
+                .ok_or_else(|| error("published place has no universe"))?;
+            if let Ok(mut held) = IDS.lock() {
+                *held = Some((place, u))
+            };
+            u
             }
         }
     };
@@ -714,9 +681,9 @@ local standard=__rs_lua_methods.GetDataStore({},'mock');local ok,e=pcall(standar
     #[test]
     #[ignore = "writes only the explicitly authorized scratch universe through the login session"]
     fn live_scratch_roundtrip() {
+        use rustudio_core::doc::Document;
         use crate::runtime::{RunMode, Runtime};
         use rbx_dom_weak::{types::Variant, ustr, InstanceBuilder};
-        use rustudio_core::doc::Document;
         let mut d = Document::new_place();
         let root = d.dom.root_ref();
         let i = d.dom.get_by_ref_mut(root).unwrap();
@@ -815,30 +782,13 @@ return k,v,s,key
             .call(wire)
             .unwrap();
         let w = rt.world_mut().unwrap();
-        let stored = |r: LInst, k: &str| {
-            w.d()
-                .dom
-                .get_by_ref(r.0)
-                .unwrap()
-                .properties
-                .get(&ustr(k))
-                .cloned()
-        };
-        assert_eq!(
-            stored(key_info, "Version"),
-            Some(Variant::String("42".into()))
-        );
+        let stored = |r: LInst, k: &str| w.d().dom.get_by_ref(r.0).unwrap().properties.get(&ustr(k)).cloned();
+        assert_eq!(stored(key_info, "Version"), Some(Variant::String("42".into())));
         assert_eq!(stored(key_info, "CreatedTime"), Some(Variant::Int64(111)));
         assert_eq!(stored(key_info, "UpdatedTime"), Some(Variant::Int64(222)));
-        assert_eq!(
-            stored(version, "Version"),
-            Some(Variant::String("v1".into()))
-        );
+        assert_eq!(stored(version, "Version"), Some(Variant::String("v1".into())));
         assert_eq!(stored(version, "CreatedTime"), Some(Variant::Int64(333)));
-        assert_eq!(
-            stored(store, "DataStoreName"),
-            Some(Variant::String("store".into()))
-        );
+        assert_eq!(stored(store, "DataStoreName"), Some(Variant::String("store".into())));
         assert_eq!(stored(store, "UpdatedTime"), Some(Variant::Int64(2)));
         assert_eq!(stored(key, "KeyName"), Some(Variant::String("k".into())));
     }

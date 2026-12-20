@@ -227,9 +227,7 @@ fn opcode_doc(op: &str) -> Option<&'static str> {
         // Globals, imports, upvalues
         "GETGLOBAL" => "Read global variable named by constant K(AUX) into R(A).",
         "SETGLOBAL" => "Write R(A) to global variable named by constant K(AUX).",
-        "GETIMPORT" => {
-            "Load pre-resolved global import chain (e.g. math.sin, Vector3.new) into R(A)."
-        }
+        "GETIMPORT" => "Load pre-resolved global import chain (e.g. math.sin, Vector3.new) into R(A).",
         "GETUPVAL" => "Read captured upvalue U(B) into R(A).",
         "SETUPVAL" => "Write R(A) to captured upvalue U(B).",
         "CLOSEUPVALS" => "Close open upvalues at or above stack register R(A).",
@@ -244,12 +242,8 @@ fn opcode_doc(op: &str) -> Option<&'static str> {
         "DUPTABLE" => "Clone template table shape K(D) into R(A) (pre-shaped hash keys).",
         "SETLIST" => "Bulk-populate array elements in table R(A) from R(B..B+C-2) starting at AUX.",
         // Closures & calls
-        "NEWCLOSURE" => {
-            "Create a new closure in R(A) from child prototype P(D) (captures upvalues)."
-        }
-        "DUPCLOSURE" => {
-            "Reuse or clone closure prototype K(D) into R(A) (avoids allocation when possible)."
-        }
+        "NEWCLOSURE" => "Create a new closure in R(A) from child prototype P(D) (captures upvalues).",
+        "DUPCLOSURE" => "Reuse or clone closure prototype K(D) into R(A) (avoids allocation when possible).",
         "CAPTURE" => "Attach a value/ref/upvalue capture to the preceding NEWCLOSURE/DUPCLOSURE.",
         "NAMECALL" => "Prepare method call on R(B) with method name K(AUX) into R(A) and R(A+1).",
         "CALL" => "Invoke function R(A) with B-1 arguments and store C-1 results.",
@@ -257,19 +251,11 @@ fn opcode_doc(op: &str) -> Option<&'static str> {
         "GETVARARGS" => "Copy B-1 variadic arguments (...) into R(A..).",
         "PREPVARARGS" => "Adjust stack frame for variadic function with A fixed parameters.",
         // Fastcalls
-        "FASTCALL" => {
-            "Inline builtin call (ID A); falls back to standard CALL at offset C if unsafe."
-        }
+        "FASTCALL" => "Inline builtin call (ID A); falls back to standard CALL at offset C if unsafe.",
         "FASTCALL1" => "1-argument builtin fastcall (ID A, arg R(B)); falls back at offset C.",
-        "FASTCALL2" => {
-            "2-argument builtin fastcall (ID A, args R(B), R(AUX)); falls back at offset C."
-        }
-        "FASTCALL2K" => {
-            "2-argument builtin fastcall (ID A, arg R(B), const K(AUX)); falls back at offset C."
-        }
-        "FASTCALL3" => {
-            "3-argument builtin fastcall (ID A, args R(B), AUX); falls back at offset C."
-        }
+        "FASTCALL2" => "2-argument builtin fastcall (ID A, args R(B), R(AUX)); falls back at offset C.",
+        "FASTCALL2K" => "2-argument builtin fastcall (ID A, arg R(B), const K(AUX)); falls back at offset C.",
+        "FASTCALL3" => "3-argument builtin fastcall (ID A, args R(B), AUX); falls back at offset C.",
         // Arithmetic & unary
         "ADD" => "Add registers: R(A) = R(B) + R(C).",
         "SUB" => "Subtract registers: R(A) = R(B) - R(C).",
@@ -551,7 +537,10 @@ fn parse_remarks_lines(text: &str) -> Vec<ParsedLine> {
 }
 
 fn extract_ir_opcode(trimmed: &str) -> Option<String> {
-    let rhs = trimmed.split_once(" = ").map(|(_, r)| r).unwrap_or(trimmed);
+    let rhs = trimmed
+        .split_once(" = ")
+        .map(|(_, r)| r)
+        .unwrap_or(trimmed);
     let tok = rhs.split_whitespace().next()?;
     if is_luau_opcode(tok) {
         Some(tok.to_string())
@@ -788,47 +777,12 @@ fn is_asm_register(tok: &str) -> bool {
     // x86_64 general purpose
     if matches!(
         tok,
-        "rax"
-            | "rbx"
-            | "rcx"
-            | "rdx"
-            | "rsi"
-            | "rdi"
-            | "rbp"
-            | "rsp"
-            | "rip"
-            | "eax"
-            | "ebx"
-            | "ecx"
-            | "edx"
-            | "esi"
-            | "edi"
-            | "ebp"
-            | "esp"
-            | "ax"
-            | "bx"
-            | "cx"
-            | "dx"
-            | "si"
-            | "di"
-            | "bp"
-            | "sp"
-            | "al"
-            | "bl"
-            | "cl"
-            | "dl"
-            | "sil"
-            | "dil"
-            | "bpl"
-            | "spl"
-            | "ah"
-            | "bh"
-            | "ch"
-            | "dh"
-            | "lr"
-            | "fp"
-            | "xzr"
-            | "wzr"
+        "rax" | "rbx" | "rcx" | "rdx" | "rsi" | "rdi" | "rbp" | "rsp" | "rip"
+            | "eax" | "ebx" | "ecx" | "edx" | "esi" | "edi" | "ebp" | "esp"
+            | "ax" | "bx" | "cx" | "dx" | "si" | "di" | "bp" | "sp"
+            | "al" | "bl" | "cl" | "dl" | "sil" | "dil" | "bpl" | "spl"
+            | "ah" | "bh" | "ch" | "dh"
+            | "lr" | "fp" | "xzr" | "wzr"
     ) {
         return true;
     }
@@ -884,10 +838,7 @@ fn is_asm_number(tok: &str) -> bool {
 }
 
 fn is_asm_size_keyword(tok: &str) -> bool {
-    matches!(
-        tok,
-        "byte" | "word" | "dword" | "qword" | "xmmword" | "ymmword" | "ptr"
-    )
+    matches!(tok, "byte" | "word" | "dword" | "qword" | "xmmword" | "ymmword" | "ptr")
 }
 
 fn push_seg(job: &mut LayoutJob, text: &str, font: &FontId, color: Color32) {
@@ -1067,16 +1018,8 @@ fn append_ir_args(job: &mut LayoutJob, args: &str, font: &FontId, pal: &Palette)
             } else if tok.starts_with('t')
                 && matches!(
                     tok,
-                    "tnil"
-                        | "tboolean"
-                        | "tnumber"
-                        | "tstring"
-                        | "ttable"
-                        | "tfunction"
-                        | "tuserdata"
-                        | "tvector"
-                        | "tbuffer"
-                        | "tthread"
+                    "tnil" | "tboolean" | "tnumber" | "tstring" | "ttable" | "tfunction"
+                        | "tuserdata" | "tvector" | "tbuffer" | "tthread"
                 )
             {
                 push_seg(job, tok, font, pal.bracket);
@@ -1430,8 +1373,8 @@ impl Editor {
                     }
                 })
             }
-            BytecodeViewMode::Hex => bytecode_dump::compile_dump(source, &self.bytecode_panel.opts)
-                .map(|out| {
+            BytecodeViewMode::Hex => {
+                bytecode_dump::compile_dump(source, &self.bytecode_panel.opts).map(|out| {
                     let hex = bytecode_dump::format_hex_dump(&out.bytecode);
                     let lines = parse_hex_lines(&hex);
                     CachedCompile {
@@ -1445,7 +1388,8 @@ impl Editor {
                         compile_us: out.compile_us,
                         note: None,
                     }
-                }),
+                })
+            }
             BytecodeViewMode::Ir | BytecodeViewMode::Asm => {
                 let include_ir = self.bytecode_panel.view_mode == BytecodeViewMode::Ir;
                 let include_asm = self.bytecode_panel.view_mode == BytecodeViewMode::Asm;
@@ -1947,7 +1891,8 @@ impl Editor {
                                     return false;
                                 }
                             }
-                            if !query.is_empty() && !line.text.to_ascii_lowercase().contains(&query)
+                            if !query.is_empty()
+                                && !line.text.to_ascii_lowercase().contains(&query)
                             {
                                 return false;
                             }
@@ -1971,8 +1916,7 @@ impl Editor {
                                         )
                                 }) {
                                     let lead = (body_h * 0.22).max(row_h * 2.0);
-                                    target_scroll_y =
-                                        Some((vis_pos as f32 * row_h - lead).max(0.0));
+                                    target_scroll_y = Some((vis_pos as f32 * row_h - lead).max(0.0));
                                 }
                             }
                         }
@@ -1993,7 +1937,9 @@ impl Editor {
                         };
                     footer_prefix = format!(
                         "{} B · {} fn · {} insns",
-                        compiled.bytecode_size, compiled.function_count, compiled.instruction_count,
+                        compiled.bytecode_size,
+                        compiled.function_count,
+                        compiled.instruction_count,
                     );
                     footer_delta =
                         format_o0_delta(compiled.instruction_count, compiled.baseline_o0);
@@ -2129,10 +2075,9 @@ impl Editor {
 
                                 // Hover tooltip: opcode docs + jump hint.
                                 if resp.hovered() {
-                                    let op_doc = line
-                                        .opcode
-                                        .as_deref()
-                                        .and_then(|op| opcode_doc(op).map(|doc| (op, doc)));
+                                    let op_doc = line.opcode.as_deref().and_then(|op| {
+                                        opcode_doc(op).map(|doc| (op, doc))
+                                    });
                                     if let Some((op, doc)) = op_doc {
                                         resp.clone().on_hover_ui(|ui| {
                                             ui.set_max_width(340.0);
@@ -2143,9 +2088,7 @@ impl Editor {
                                                         .color(opcode_color(op, &pal))
                                                         .strong(),
                                                 );
-                                                ui.label(
-                                                    RichText::new("—").color(theme::text_dim()),
-                                                );
+                                                ui.label(RichText::new("—").color(theme::text_dim()));
                                                 ui.label(RichText::new(doc).size(12.0));
                                             });
                                             if let Some(ln) = line.source_line {

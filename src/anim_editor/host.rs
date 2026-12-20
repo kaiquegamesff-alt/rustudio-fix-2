@@ -157,16 +157,8 @@ fn b64_encode(input: &[u8]) -> String {
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 {
-            T[(n >> 6) as usize & 63] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            T[n as usize & 63] as char
-        } else {
-            '='
-        });
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
     }
     out
 }
@@ -468,7 +460,10 @@ impl AnimationEditorPlugin {
             match msg {
                 PublishMsg::CreatorsLoaded(creators) => {
                     if let ActiveDialog::PublishToRoblox(ps) = &mut self.state.active_dialog {
-                        let prev_group = ps.creators.get(ps.creator_index).and_then(|c| c.group_id);
+                        let prev_group = ps
+                            .creators
+                            .get(ps.creator_index)
+                            .and_then(|c| c.group_id);
                         ps.creators = creators;
                         ps.creator_index = ps
                             .creators
@@ -503,11 +498,8 @@ impl AnimationEditorPlugin {
                         "Published animation to Roblox: rbxassetid://{}",
                         uploaded.asset_id
                     );
-                    self.state
-                        .toast
-                        .show_notice(msg.clone(), TOAST_STAMP_SENTINEL);
-                    ctx.requests
-                        .push(NativePluginRequest::Log(Level::Info, msg));
+                    self.state.toast.show_notice(msg.clone(), TOAST_STAMP_SENTINEL);
+                    ctx.requests.push(NativePluginRequest::Log(Level::Info, msg));
                 }
                 PublishMsg::UploadFinished(Err(err)) => {
                     if let ActiveDialog::PublishToRoblox(ps) = &mut self.state.active_dialog {
@@ -556,8 +548,9 @@ impl AnimationEditorPlugin {
                                         .push(NativePluginRequest::Log(Level::Info, msg));
                                 }
                                 Err(err) => {
-                                    let full =
-                                        format!("Asset {asset_id} is not a valid animation: {err}");
+                                    let full = format!(
+                                        "Asset {asset_id} is not a valid animation: {err}"
+                                    );
                                     if let ActiveDialog::ImportFromRoblox {
                                         error, loading, ..
                                     } = &mut self.state.active_dialog
@@ -574,8 +567,9 @@ impl AnimationEditorPlugin {
                             }
                         }
                         Err(err) => {
-                            if let ActiveDialog::ImportFromRoblox { error, loading, .. } =
-                                &mut self.state.active_dialog
+                            if let ActiveDialog::ImportFromRoblox {
+                                error, loading, ..
+                            } = &mut self.state.active_dialog
                             {
                                 *loading = false;
                                 *error = Some(err.clone());
@@ -594,12 +588,7 @@ impl AnimationEditorPlugin {
     /// Attaches a rig `Model` to the Animation Editor: validates with all 9
     /// `RigValidation` rules, populates `RigCache`, checks legacy `AnimSaves`,
     /// and loads the latest saved animation (or prepares `StartScreen`).
-    pub fn attach_rig(
-        &mut self,
-        doc: &mut Document,
-        model: Ref,
-        requests: &mut Vec<NativePluginRequest>,
-    ) {
+    pub fn attach_rig(&mut self, doc: &mut Document, model: Ref, requests: &mut Vec<NativePluginRequest>) {
         if self.state.rig_cache.root_ref == Some(model) && self.state.active {
             return;
         }
@@ -608,9 +597,7 @@ impl AnimationEditorPlugin {
         }
 
         let issues = rig::validate_rig(doc, model);
-        let has_errors = issues
-            .iter()
-            .any(|i| i.severity == ValidationSeverity::Error);
+        let has_errors = issues.iter().any(|i| i.severity == ValidationSeverity::Error);
         if has_errors {
             self.state.active_dialog = ActiveDialog::RigErrors {
                 title: "Rig Errors".to_string(),
@@ -667,10 +654,9 @@ impl AnimationEditorPlugin {
                     ts,
                 );
             }
-            self.state.toast.show_notice(
-                "Recovered unsaved animation from autosave",
-                TOAST_STAMP_SENTINEL,
-            );
+            self.state
+                .toast
+                .show_notice("Recovered unsaved animation from autosave", TOAST_STAMP_SENTINEL);
         } else if let Some(entry) = latest {
             self.load_ref(doc, entry.anim_ref, requests);
         } else {
@@ -728,12 +714,7 @@ impl AnimationEditorPlugin {
     /// Periodically autosaves dirty animation edits after a short debounce
     /// (3 s idle after last edit, or at least every 12 s during continuous edits),
     /// skipping while actively dragging or playing back so interaction stays smooth.
-    pub(crate) fn maybe_periodic_autosave(
-        &mut self,
-        doc: &mut Document,
-        is_playing: bool,
-        now: f64,
-    ) -> bool {
+    pub(crate) fn maybe_periodic_autosave(&mut self, doc: &mut Document, is_playing: bool, now: f64) -> bool {
         if !self.state.active
             || !self.state.is_dirty
             || is_playing
@@ -840,12 +821,7 @@ impl AnimationEditorPlugin {
     }
 
     /// Loads a `KeyframeSequence` or `CurveAnimation` instance by `Ref`.
-    pub fn load_ref(
-        &mut self,
-        doc: &mut Document,
-        anim_ref: Ref,
-        requests: &mut Vec<NativePluginRequest>,
-    ) {
+    pub fn load_ref(&mut self, doc: &mut Document, anim_ref: Ref, requests: &mut Vec<NativePluginRequest>) {
         let frame_rate = self.state.frame_rate;
         let cls = doc.class_of(anim_ref).unwrap_or_default();
         let loaded = if cls == "CurveAnimation" {
@@ -862,10 +838,9 @@ impl AnimationEditorPlugin {
                 self.step_rig(doc);
             }
             Err(e) => {
-                self.state.toast.show_notice(
-                    format!("Failed to load animation: {e}"),
-                    TOAST_STAMP_SENTINEL,
-                );
+                self.state
+                    .toast
+                    .show_notice(format!("Failed to load animation: {e}"), TOAST_STAMP_SENTINEL);
                 requests.push(NativePluginRequest::Log(
                     Level::Error,
                     format!("Animation Editor: {e}"),
@@ -889,7 +864,25 @@ impl AnimationEditorPlugin {
         }
     }
 
-    fn handle_menu_cmd(&mut self, cmd: MenuCommand, ctx: &mut NativeHostCtx<'_>) {
+    /// Advances playback without rendering the editor panel (e.g. while Mobile
+    /// Studio's eye toggle hides the HUD for clean animation showcase viewing).
+    /// Returns `true` when playback advanced or remains active and needs another frame.
+    pub(crate) fn advance_headless_playback(&mut self, doc: &mut Document, dt: f32) -> bool {
+        if self.state.rig_cache.root_ref.is_none() || self.state.animation_data.is_none() {
+            return false;
+        }
+        let advanced = ui_main::advance_playback(&mut self.state, dt);
+        if advanced {
+            self.step_rig(doc);
+        }
+        advanced
+            || matches!(
+                self.state.playback.play_state,
+                PlayState::Play | PlayState::Reverse
+            )
+    }
+
+    pub(crate) fn handle_menu_cmd(&mut self, cmd: MenuCommand, ctx: &mut NativeHostCtx<'_>) {
         match cmd {
             MenuCommand::LoadSaved(anim_ref) => {
                 clear_recovery_backup(ctx.doc, &self.state.rig_cache.root_name);
@@ -1223,9 +1216,10 @@ impl AnimationEditorPlugin {
                         );
                     }
                     Err(e) => {
-                        self.state
-                            .toast
-                            .show_notice(format!("FBX import failed: {e}"), TOAST_STAMP_SENTINEL);
+                        self.state.toast.show_notice(
+                            format!("FBX import failed: {e}"),
+                            TOAST_STAMP_SENTINEL,
+                        );
                         ctx.requests.push(NativePluginRequest::Log(
                             Level::Error,
                             format!("FBX import failed: {e}"),
@@ -1437,10 +1431,7 @@ impl NativePlugin for AnimationEditorPlugin {
         // user clicked Move/Rotate in Studio's ribbon (or pressed `2`/`4`),
         // adopt it immediately.
         let cur_anim_tool = self.state.viewport_dragger.tool;
-        if self
-            .last_anim_tool
-            .is_some_and(|prev| prev != cur_anim_tool)
-        {
+        if self.last_anim_tool.is_some_and(|prev| prev != cur_anim_tool) {
             let mapped = match cur_anim_tool {
                 crate::anim_editor::state::ToolMode::Move => crate::app::Tool::Move,
                 crate::anim_editor::state::ToolMode::Rotate => crate::app::Tool::Rotate,
@@ -1484,8 +1475,7 @@ impl NativePlugin for AnimationEditorPlugin {
         self.last_anim_tool = Some(tool_after);
         if let Some(rig_ref) = action.attach_rig {
             vctx.doc.selection = vec![rig_ref];
-            vctx.requests
-                .push(NativePluginRequest::Select(vec![rig_ref]));
+            vctx.requests.push(NativePluginRequest::Select(vec![rig_ref]));
             self.state.last_synced_selection = vctx.doc.selection.clone();
             self.attach_rig(vctx.doc, rig_ref, vctx.requests);
         }

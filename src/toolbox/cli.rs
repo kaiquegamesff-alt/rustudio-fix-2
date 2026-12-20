@@ -20,10 +20,8 @@ pub fn run(argv: &[String]) -> Option<i32> {
         let (st, body) = if signed_out {
             super::api::anon_get(&url).map_err(|e| e.to_string())?
         } else {
-            let client = rustudio_account::Client::open(
-                rustudio_account::AccountConfig::load().map_err(|e| e.0)?,
-            )
-            .map_err(|e| e.describe())?;
+            let client = rustudio_account::Client::open(rustudio_account::AccountConfig::load().map_err(|e| e.0)?)
+                .map_err(|e| e.describe())?;
             let (st, b) = client.session.fetch_bytes(&url, true).map_err(|e| e.0)?;
             (st, b)
         };

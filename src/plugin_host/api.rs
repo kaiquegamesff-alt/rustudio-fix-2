@@ -22,37 +22,37 @@
 use mlua::{Lua, MultiValue, Table, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 
-use crate::plugin_host::vm::{self, UiKind};
 use rustudio_core::log::Level;
 use rustudio_engine::ltypes::rt_err;
+use crate::plugin_host::vm::{self, UiKind};
 use rustudio_engine::runtime::*;
 
-#[path = "api_builtin.rs"]
-pub mod builtin;
-#[path = "api_fbx_anim.rs"]
-pub mod fbx_anim;
-#[path = "api_history.rs"]
-pub mod history;
-#[path = "api_menus.rs"]
-pub mod menus;
-#[path = "api_mouse.rs"]
-pub mod mouse;
-#[path = "api_script_editor.rs"]
-pub mod script_editor;
-#[path = "api_studio.rs"]
-pub mod studio;
-#[path = "api_studio_service.rs"]
-pub mod studio_service;
-#[path = "api_testing.rs"]
-mod testing;
-#[path = "api_text.rs"]
-pub mod text;
-#[path = "api_theme.rs"]
-pub mod theme;
 #[path = "api_toolbar.rs"]
 pub mod toolbar;
 #[path = "api_widgets.rs"]
 pub mod widgets;
+#[path = "api_menus.rs"]
+pub mod menus;
+#[path = "api_mouse.rs"]
+pub mod mouse;
+#[path = "api_studio.rs"]
+pub mod studio;
+#[path = "api_theme.rs"]
+pub mod theme;
+#[path = "api_history.rs"]
+pub mod history;
+#[path = "api_script_editor.rs"]
+pub mod script_editor;
+#[path = "api_studio_service.rs"]
+pub mod studio_service;
+#[path = "api_fbx_anim.rs"]
+pub mod fbx_anim;
+#[path = "api_text.rs"]
+pub mod text;
+#[path = "api_testing.rs"]
+mod testing;
+#[path = "api_builtin.rs"]
+pub mod builtin;
 
 /// The plugin domain's member claims (build.rs scans src/plugin_host/api*.rs).
 /// The engine's member_claims.rs cannot include them (this file is above the
@@ -201,10 +201,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ("CancelImportHeightmap", "HeightmapImporterService"),
     ("GetHeightmapPreviewAsync", "HeightmapImporterService"),
     ("ImportHeightmap", "HeightmapImporterService"),
-    (
-        "ImportHeightmapWithMaterialSlotsAsync",
-        "HeightmapImporterService",
-    ),
+    ("ImportHeightmapWithMaterialSlotsAsync", "HeightmapImporterService"),
     ("IsValidColormap", "HeightmapImporterService"),
     ("IsValidHeightmap", "HeightmapImporterService"),
     ("SetImportHeightmapPaused", "HeightmapImporterService"),
@@ -257,10 +254,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ("PublishThenTurnOnTeamCreate", "StudioPublishService"),
     ("RefreshDocumentDisplayName", "StudioPublishService"),
     ("RegisterPublishHold", "StudioPublishService"),
-    (
-        "SaveOrPublishPlaceToRobloxIsCanceled",
-        "StudioPublishService",
-    ),
+    ("SaveOrPublishPlaceToRobloxIsCanceled", "StudioPublishService"),
     ("SetTeamCreateOnPublishInfo", "StudioPublishService"),
     ("SetUniverseDisplayName", "StudioPublishService"),
     ("SetUploadNames", "StudioPublishService"),
@@ -340,10 +334,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("ViewportDragDropped", "Plugin"),
     ("ViewportDragEntered", "Plugin"),
     ("ViewportDragLeft", "Plugin"),
-    (
-        "DataModelSessionStarted",
-        "MultipleDocumentInterfaceInstance",
-    ),
+    ("DataModelSessionStarted", "MultipleDocumentInterfaceInstance"),
     ("DataModelSessionEnded", "MultipleDocumentInterfaceInstance"),
     ("CurrentDataModelTypeAboutToChange", "DataModelSession"),
     ("CurrentDataModelTypeChanged", "DataModelSession"),
@@ -380,16 +371,10 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("StartSingleMeshImport", "AssetImportService"),
     ("CollaboratorIdleUpdate", "CollaboratorsService"),
     ("CollaboratorInstanceCreatedSignal", "CollaboratorsService"),
-    (
-        "CollaboratorInstanceDestroyedSignal",
-        "CollaboratorsService",
-    ),
+    ("CollaboratorInstanceDestroyedSignal", "CollaboratorsService"),
     ("CollaboratorStatusUpdatedSignal", "CollaboratorsService"),
     ("MultiGetCanCollaborateRetrieved", "CollaboratorsService"),
-    (
-        "ServerMultiGetCanCollaborateRequested",
-        "CollaboratorsService",
-    ),
+    ("ServerMultiGetCanCollaborateRequested", "CollaboratorsService"),
     ("ToggleSelectionHighlightsSignal", "CollaboratorsService"),
 ];
 
@@ -419,36 +404,35 @@ pub const LUA_METHODS: &[(&str, &str)] = &[
 /// The domain the engine holds (its slot in every table is last, where
 /// `plugin::` sat when this was an engine module). `studio_hooks::install`
 /// registers it once, before any runtime is made.
-pub static DOMAIN: rustudio_engine::runtime::domains::Domain =
-    rustudio_engine::runtime::domains::Domain {
-        name: "plugin",
-        methods: METHODS,
-        lua_methods: LUA_METHODS,
-        events: EVENTS,
-        claims: claims::CLAIMS,
-        claim_pairs: claims::CLAIMS_PAIRS,
-        call_claims: claims::CALL_CLAIMS,
-        call_claim_pairs: claims::CALL_CLAIMS_PAIRS,
-        newindex_claims: claims::NEWINDEX_CLAIMS,
-        newindex_claim_pairs: claims::NEWINDEX_CLAIMS_PAIRS,
-        prop_get,
-        newindex,
-        call,
-        write_acts,
-        install,
-        step,
-        hold_source_write: crate::plugin_host::permissions::hold_source_write,
-        script_env: vm::script_env,
-        running_asset_id: vm::running_asset_id,
-        plugin_manager: studio_service::plugin_manager,
-        check_http: crate::plugin_host::permissions::check_http,
-        running_plugin: crate::plugin_host::permissions::running_plugin,
-        http_decision: crate::plugin_host::permissions::http_decision,
-        theme_get: theme::studio_theme,
-        theme_set: theme::set_theme,
-        theme_note: theme::note_theme,
-        active_script: crate::plugin_host::script_docs::active,
-    };
+pub static DOMAIN: rustudio_engine::runtime::domains::Domain = rustudio_engine::runtime::domains::Domain {
+    name: "plugin",
+    methods: METHODS,
+    lua_methods: LUA_METHODS,
+    events: EVENTS,
+    claims: claims::CLAIMS,
+    claim_pairs: claims::CLAIMS_PAIRS,
+    call_claims: claims::CALL_CLAIMS,
+    call_claim_pairs: claims::CALL_CLAIMS_PAIRS,
+    newindex_claims: claims::NEWINDEX_CLAIMS,
+    newindex_claim_pairs: claims::NEWINDEX_CLAIMS_PAIRS,
+    prop_get,
+    newindex,
+    call,
+    write_acts,
+    install,
+    step,
+    hold_source_write: crate::plugin_host::permissions::hold_source_write,
+    script_env: vm::script_env,
+    running_asset_id: vm::running_asset_id,
+    plugin_manager: studio_service::plugin_manager,
+    check_http: crate::plugin_host::permissions::check_http,
+    running_plugin: crate::plugin_host::permissions::running_plugin,
+    http_decision: crate::plugin_host::permissions::http_decision,
+    theme_get: theme::studio_theme,
+    theme_set: theme::set_theme,
+    theme_note: theme::note_theme,
+    active_script: crate::plugin_host::script_docs::active,
+};
 
 /// Registers the plugin domain in the engine (idempotent; call before the
 /// first `Runtime::new`).
@@ -459,49 +443,20 @@ pub fn install_domain() {
 fn mine(class: &str) -> bool {
     matches!(
         class,
-        "Plugin"
-            | "Selection"
-            | "PluginToolbar"
-            | "PluginToolbarButton"
-            | "PluginMenu"
-            | "PluginMouse"
-            | "PluginAction"
-            | "StudioTheme"
-            | "ChangeHistoryService"
-            | "ScriptEditorService"
-            | "ScriptDocument"
-            | "StudioService"
-            | "File"
-            | "PluginManagerInterface"
-            | "PluginManager"
-            | "TextService"
-            | "Studio"
-            | "MultipleDocumentInterfaceInstance"
-            | "DataModelSession"
-            | "SmoothVoxelsUpgraderService"
-            | "HeightmapImporterService"
-            | "CalloutService"
-            | "ToastNotificationService"
-            | "StudioWidgetsService"
-            | "StylingService"
-            | "CoreScriptSyncService"
-            | "PluginPolicyService"
-            | "PackageUIService"
-            | "StudioPublishService"
-            | "AssetImportService"
-            | "CollaboratorsService"
-            | "TeamCreateService"
-            | "StudioAssetService"
-            | "BrowserService"
+        "Plugin" | "Selection" | "PluginToolbar" | "PluginToolbarButton" | "PluginMenu" | "PluginMouse"
+            | "PluginAction" | "StudioTheme" | "ChangeHistoryService" | "ScriptEditorService" | "ScriptDocument"
+            | "StudioService" | "File" | "PluginManagerInterface" | "PluginManager" | "TextService" | "Studio"
+            | "MultipleDocumentInterfaceInstance" | "DataModelSession"
+            | "SmoothVoxelsUpgraderService" | "HeightmapImporterService"
+            | "CalloutService" | "ToastNotificationService" | "StudioWidgetsService"
+            | "StylingService" | "CoreScriptSyncService"
+            | "PluginPolicyService" | "PackageUIService" | "StudioPublishService"
+            | "AssetImportService" | "CollaboratorsService" | "TeamCreateService"
+            | "StudioAssetService" | "BrowserService"
     ) || rustudio_core::doc::is_a(class, "PluginGui")
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if name == "GetDebugId" {
         return Some(debug_id(lua, this, args));
     }
@@ -638,11 +593,7 @@ fn debug_id(lua: &Lua, this: Ref, args: &MultiValue) -> mlua::Result<MultiValue>
         _ => 3,
     };
     let scope: String = format!("{dm:x}").chars().take(scope_len).collect();
-    let s = if scope.is_empty() {
-        format!("{id}")
-    } else {
-        format!("{scope}_{id}")
-    };
+    let s = if scope.is_empty() { format!("{id}") } else { format!("{scope}_{id}") };
     ret1(lstr(lua, &s)?)
 }
 
@@ -669,16 +620,9 @@ pub(crate) fn arg_string(args: &MultiValue, i: usize) -> mlua::Result<String> {
     match argv(args, i) {
         Value::String(s) => Ok(s.to_string_lossy()),
         Value::Integer(n) => Ok(n.to_string()),
-        Value::Number(n) => Ok(if n.fract() == 0.0 && n.abs() < 1e15 {
-            format!("{}", n as i64)
-        } else {
-            n.to_string()
-        }),
+        Value::Number(n) => Ok(if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { n.to_string() }),
         Value::Nil => Err(rt_err(format!("Argument {i} missing or nil"))),
-        v => Err(rt_err(format!(
-            "Unable to cast {} to string",
-            lua_type_name(&v)
-        ))),
+        v => Err(rt_err(format!("Unable to cast {} to string", lua_type_name(&v)))),
     }
 }
 
@@ -727,10 +671,7 @@ pub(crate) fn arg_instances(args: &MultiValue, i: usize) -> mlua::Result<Vec<Ref
             Ok(out)
         }
         Value::Nil => Err(rt_err(format!("Argument {i} missing or nil"))),
-        v => Err(rt_err(format!(
-            "Expected table argument, got {}",
-            v.type_name()
-        ))),
+        v => Err(rt_err(format!("Expected table argument, got {}", v.type_name()))),
     }
 }
 
@@ -803,9 +744,10 @@ fn core_prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Opti
                 let w = world(lua)?;
                 let d = w.d();
                 d.dom.get_by_ref(r).and_then(|i| {
-                    i.children().iter().copied().find(|c| {
-                        d.class_of(*c).as_deref() == Some("MultipleDocumentInterfaceInstance")
-                    })
+                    i.children()
+                        .iter()
+                        .copied()
+                        .find(|c| d.class_of(*c).as_deref() == Some("MultipleDocumentInterfaceInstance"))
                 })
             };
             Ok(Some(match child {
@@ -841,11 +783,7 @@ fn core_prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Opti
                     .and_then(|s| s.active)
                     .filter(|r| d.is_ancestor(root, *r) && d.selection.contains(r));
                 override_ref.or_else(|| {
-                    d.selection
-                        .iter()
-                        .rev()
-                        .copied()
-                        .find(|r| d.is_ancestor(root, *r))
+                    d.selection.iter().rev().copied().find(|r| d.is_ancestor(root, *r))
                 })
             };
             Ok(Some(match active {
@@ -854,19 +792,11 @@ fn core_prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Opti
             }))
         }
         ("Selection", "ShowActiveInstanceHighlight") => {
-            let on = lua
-                .app_data_ref::<SelectionExtras>()
-                .is_some_and(|s| s.show_active_highlight);
+            let on = lua.app_data_ref::<SelectionExtras>().is_some_and(|s| s.show_active_highlight);
             Ok(Some(Value::Boolean(on)))
         }
-        ("Selection", "SelectionBoxThickness" | "SelectionLineThickness") => {
-            Ok(Some(Value::Number(0.02)))
-        }
-        ("Selection", "RenderMode") => Ok(Some(enum_value(
-            lua,
-            "SelectionRenderMode",
-            "BoundingBoxes",
-        )?)),
+        ("Selection", "SelectionBoxThickness" | "SelectionLineThickness") => Ok(Some(Value::Number(0.02))),
+        ("Selection", "RenderMode") => Ok(Some(enum_value(lua, "SelectionRenderMode", "BoundingBoxes")?)),
         _ => Ok(None),
     }
 }
@@ -910,13 +840,7 @@ fn core_newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> ml
 
 // ------------------------------------------------------------ Plugin core
 
-fn core_call(
-    lua: &Lua,
-    class: &str,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+fn core_call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     let r = match (class, name) {
         ("Plugin", "GetSetting") => (|| {
             let key = arg_string(args, 1)?.replace('.', "_");
@@ -931,20 +855,13 @@ fn core_call(
             let sk = settings_key(lua, this)?;
             let v = crate::plugin_host::settings::to_json(lua, &argv(args, 2), 0);
             if let Err(e) = crate::plugin_host::settings::set(&sk, &key, v) {
-                world(lua)?.output.push((
-                    Level::Warn,
-                    format!("Plugin settings could not be saved: {e}"),
-                ));
+                world(lua)?.output.push((Level::Warn, format!("Plugin settings could not be saved: {e}")));
             }
             ret0()
         })(),
-        ("Plugin", "GetStudioUserId") => {
-            ret1(Value::Number(crate::plugin_host::settings::user_id() as f64))
-        }
+        ("Plugin", "GetStudioUserId") => ret1(Value::Number(crate::plugin_host::settings::user_id() as f64)),
         ("Plugin", "IsActivated") => (|| {
-            let v = vm::vm(lua)
-                .and_then(|v| v.by_root(this).map(|p| p.activated))
-                .unwrap_or(false);
+            let v = vm::vm(lua).and_then(|v| v.by_root(this).map(|p| p.activated)).unwrap_or(false);
             ret1(Value::Boolean(v))
         })(),
         ("Plugin", "IsActivatedWithExclusiveMouse") => (|| {
@@ -970,11 +887,7 @@ fn core_call(
         // Always when joining is on, else None.
         ("Plugin", "GetJoinMode") => (|| {
             let join = rustudio_engine::runtime::domains::testing::studio::editor_join_surfaces();
-            ret1(enum_value(
-                lua,
-                "JointCreationMode",
-                if join { "All" } else { "None" },
-            )?)
+            ret1(enum_value(lua, "JointCreationMode", if join { "All" } else { "None" })?)
         })(),
         ("Selection", "Get") => (|| {
             let sel: Vec<Ref> = {
@@ -984,11 +897,7 @@ fn core_call(
                 // destroyed (or unparented) is gone from Get at once (Studio:
                 // 0 right after Destroy).
                 let root = d.dom.root_ref();
-                d.selection
-                    .iter()
-                    .copied()
-                    .filter(|r| d.is_ancestor(root, *r))
-                    .collect()
+                d.selection.iter().copied().filter(|r| d.is_ancestor(root, *r)).collect()
             };
             ret1(list_value(lua, &sel)?)
         })(),
@@ -1013,9 +922,7 @@ fn core_call(
         ("Selection", "Remove") => (|| {
             let refs = arg_instances(args, 1)?;
             let given = !refs.is_empty();
-            set_selection(lua, this, SelFire::Given(given), |cur| {
-                cur.into_iter().filter(|r| !refs.contains(r)).collect()
-            })?;
+            set_selection(lua, this, SelFire::Given(given), |cur| cur.into_iter().filter(|r| !refs.contains(r)).collect())?;
             ret0()
         })(),
         ("Selection", "AddFocusCallback") => (|| {
@@ -1025,30 +932,23 @@ fn core_call(
             ret1(Value::Table(conn))
         })(),
         ("Selection", "SetTerrainSelectionHack" | "ClearTerrainSelectionHack") => ret0(),
-        ("StudioService", "GetUserId") => {
-            ret1(Value::Number(crate::plugin_host::settings::user_id() as f64))
-        }
+        ("StudioService", "GetUserId") => ret1(Value::Number(crate::plugin_host::settings::user_id() as f64)),
         ("StudioService", "HasInternalPermission") => ret1(Value::Boolean(false)),
         ("SmoothVoxelsUpgraderService", "Start" | "Cancel") => ret0(),
         ("HeightmapImporterService", _) => return builtin::heightmap_call(lua, this, name, args),
-        ("CalloutService", "DefineCallout" | "AttachCallout" | "DetachCalloutsByDefinitionId") => {
-            ret0()
-        }
+        ("CalloutService", "DefineCallout" | "AttachCallout" | "DetachCalloutsByDefinitionId") => ret0(),
         ("ToastNotificationService", "ShowNotification" | "HideNotification") => ret0(),
         (
             "StudioWidgetsService",
-            "ApplyHighlight" | "ApplySpotlight" | "HideSpotlight" | "ApplyShadows"
-            | "ApplyFillInBox",
+            "ApplyHighlight" | "ApplySpotlight" | "HideSpotlight" | "ApplyShadows" | "ApplyFillInBox",
         ) => ret0(),
-        ("StudioWidgetsService", "GetWidgetFromLabel" | "GetWidgetFromPluginGui") => {
-            ret1(Value::Nil)
-        }
-        ("StylingService", "GetAppliedStyles" | "GetStyleSheetDerivesChain") => {
-            (|| ret1(Value::Table(lua.create_table()?)))()
-        }
-        ("StylingService", "GetStyleInfo" | "GetStyleSheetInfo") => {
-            (|| ret1(Value::Table(lua.create_table()?)))()
-        }
+        ("StudioWidgetsService", "GetWidgetFromLabel" | "GetWidgetFromPluginGui") => ret1(Value::Nil),
+        ("StylingService", "GetAppliedStyles" | "GetStyleSheetDerivesChain") => (|| {
+            ret1(Value::Table(lua.create_table()?))
+        })(),
+        ("StylingService", "GetStyleInfo" | "GetStyleSheetInfo") => (|| {
+            ret1(Value::Table(lua.create_table()?))
+        })(),
         ("StylingService", "UpdateUnitTestOnly") => ret0(),
         ("CoreScriptSyncService", "GetScriptFilePath") => (|| ret1(lstr(lua, "")?))(),
         _ => return None,
@@ -1076,21 +976,12 @@ enum SelFire {
 
 /// Selection:Set / Add / Remove: the editor's own selection changes (the
 /// Explorer and viewport show it at once) and SelectionChanged fires.
-fn set_selection(
-    lua: &Lua,
-    sel: Ref,
-    rule: SelFire,
-    f: impl FnOnce(Vec<Ref>) -> Vec<Ref>,
-) -> mlua::Result<()> {
+fn set_selection(lua: &Lua, sel: Ref, rule: SelFire, f: impl FnOnce(Vec<Ref>) -> Vec<Ref>) -> mlua::Result<()> {
     let mut w = world(lua)?;
     let cur: Vec<Ref> = {
         let d = w.d();
         let root = d.dom.root_ref();
-        d.selection
-            .iter()
-            .copied()
-            .filter(|r| d.is_ancestor(root, *r))
-            .collect()
+        d.selection.iter().copied().filter(|r| d.is_ancestor(root, *r)).collect()
     };
     let mut next = f(cur.clone());
     {
@@ -1133,10 +1024,7 @@ fn set_selection(
 pub(crate) fn activate(lua: &Lua, this: Ref, exclusive: bool) -> mlua::Result<()> {
     let prev = {
         let mut v = vm::vm(lua).ok_or_else(|| rt_err("This Plugin is not loaded"))?;
-        let id = v
-            .by_root(this)
-            .map(|p| p.id)
-            .ok_or_else(|| rt_err("This Plugin is not loaded"))?;
+        let id = v.by_root(this).map(|p| p.id).ok_or_else(|| rt_err("This Plugin is not loaded"))?;
         if v.active == Some(id) {
             return Ok(());
         }
@@ -1164,9 +1052,7 @@ pub(crate) fn activate(lua: &Lua, this: Ref, exclusive: bool) -> mlua::Result<()
 pub(crate) fn deactivate(lua: &Lua, this: Ref) -> mlua::Result<()> {
     let was = {
         let mut v = vm::vm(lua).ok_or_else(|| rt_err("This Plugin is not loaded"))?;
-        let Some(p) = v.by_root_mut(this) else {
-            return Err(rt_err("This Plugin is not loaded"));
-        };
+        let Some(p) = v.by_root_mut(this) else { return Err(rt_err("This Plugin is not loaded")) };
         let was = p.activated;
         p.activated = false;
         p.exclusive_mouse = false;

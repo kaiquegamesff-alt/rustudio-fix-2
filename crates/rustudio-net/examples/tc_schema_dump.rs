@@ -31,22 +31,10 @@ fn main() {
             }
         }
         for op in dec.decode_frame(frame[0], &frame[1..]) {
-            let RepOp::NewInstance {
-                id,
-                class,
-                parent,
-                props,
-            } = op
-            else {
-                continue;
-            };
+            let RepOp::NewInstance { id, class, parent, props } = op else { continue };
             created.insert(id);
             if id > u32::MAX as u64 {
-                println!(
-                    "peer-scoped NewInstance {class} scope {} index {:#x} parent {parent:x?}",
-                    id >> 32,
-                    id as u32
-                );
+                println!("peer-scoped NewInstance {class} scope {} index {:#x} parent {parent:x?}", id >> 32, id as u32);
             }
             if let Some(parent) = parent {
                 children.entry(parent).or_default().push(class.clone());
@@ -60,14 +48,7 @@ fn main() {
     let schema = dec.schema.expect("schema");
     for name in &args[1..] {
         match schema.classes.iter().find(|c| &c.name == name) {
-            Some(c) => println!(
-                "{name}: {}",
-                c.props
-                    .iter()
-                    .map(|p| format!("{}:{:#x}", p.name, p.ty))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
+            Some(c) => println!("{name}: {}", c.props.iter().map(|p| format!("{}:{:#x}", p.name, p.ty)).collect::<Vec<_>>().join(" ")),
             None => println!("{name}: not in schema"),
         }
     }

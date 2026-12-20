@@ -28,16 +28,16 @@
 //!
 //! Fitting runs on a background thread once per set of garments.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use glam::{Vec2, Vec3};
 use rbx_dom_weak::types::{Ref, Variant};
 
-use crate::scene::{content_string, f32_of, vec3_of, xform_of};
 use rustudio_core::doc::Document;
 use rustudio_core::math::Xform;
+use crate::scene::{content_string, f32_of, vec3_of, xform_of};
 
 /// A garment piece drawn with one body part, in that part's space.
 #[derive(Clone)]
@@ -138,9 +138,7 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 fn attached_part(doc: &Document, handle: Ref) -> Option<Ref> {
     let h = doc.dom.get_by_ref(handle)?;
     for c in h.children() {
-        let Some(class) = doc.class_of(*c) else {
-            continue;
-        };
+        let Some(class) = doc.class_of(*c) else { continue };
         let other = |a: &str, b: &str| -> Option<Ref> {
             let pa = match doc.prop(*c, a) {
                 Some(Variant::Ref(r)) => r,
@@ -151,12 +149,7 @@ fn attached_part(doc: &Document, handle: Ref) -> Option<Ref> {
                 _ => Ref::none(),
             };
             let (pa, pb) = if class == "RigidConstraint" {
-                let up = |r: Ref| {
-                    doc.dom
-                        .get_by_ref(r)
-                        .map(|i| i.parent())
-                        .unwrap_or_else(Ref::none)
-                };
+                let up = |r: Ref| doc.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
                 (up(pa), up(pb))
             } else {
                 (pa, pb)
@@ -185,9 +178,7 @@ fn attached_part(doc: &Document, handle: Ref) -> Option<Ref> {
 /// accessory is held to): it then redraws when the other body parts move,
 /// the garment being skinned to them.
 pub fn draws_garment(doc: &Document, model: Ref, part: Ref) -> bool {
-    let Some(m) = doc.dom.get_by_ref(model) else {
-        return false;
-    };
+    let Some(m) = doc.dom.get_by_ref(model) else { return false };
     // Characters are Models: a MeshPart straight under Workspace (or a
     // Folder) holds no garment, and scanning its thousands of siblings for
     // every such part made reading a place quadratic.
@@ -195,8 +186,7 @@ pub fn draws_garment(doc: &Document, model: Ref, part: Ref) -> bool {
         return false;
     }
     m.children().iter().any(|c| {
-        doc.class_of(*c)
-            .is_some_and(|k| rustudio_core::doc::is_a(&k, "Accoutrement"))
+        doc.class_of(*c).is_some_and(|k| rustudio_core::doc::is_a(&k, "Accoutrement"))
             && rustudio_core::default_scripts::child_named(doc, *c, "Handle")
                 .is_some_and(|h| is_layered_handle(doc, h) && attached_part(doc, h) == Some(part))
     })
@@ -287,11 +277,7 @@ pub fn fitted(doc: &Document, model: Ref) -> Lookup {
                 };
                 targets.push(Target {
                     part: *c,
-                    name: doc
-                        .dom
-                        .get_by_ref(*c)
-                        .map(|i| i.name.clone())
-                        .unwrap_or_default(),
+                    name: doc.dom.get_by_ref(*c).map(|i| i.name.clone()).unwrap_or_default(),
                     xf,
                     size: vec3_of(doc.prop(*c, "Size")).unwrap_or(Vec3::ONE),
                     initial_size: crate::skin::initial_size_of(doc, *c),
@@ -340,7 +326,7 @@ pub fn fitted(doc: &Document, model: Ref) -> Lookup {
                     _ => AutoSkin::Disabled,
                 },
                 // Studio clamps Puffiness to [-1, 1] in its setter (Studio:
-                // maxss .rdata Studio = -1, minss Studio = 1); default 1
+                // float op , float op default 1); default 1
                 // (FInt WrapPuffinessDefaultPercent = 100). The fit doesn't use it:
                 // Studio 0.747's jacket draws pixel-identical at Puffiness 0.1,
                 // 0.5 and 1 (set through the description, or on the WrapLayer
@@ -632,12 +618,10 @@ fn fit(job: &Job) -> Result<Fitted, String> {
             let mut at: HashMap<[u32; 3], usize> = HashMap::new();
             let corner_ix: Vec<usize> = corner_world
                 .iter()
-                .map(|p| {
-                    *at.entry(p.to_array().map(f32::to_bits)).or_insert_with(|| {
-                        uniq.push(*p);
-                        uniq.len() - 1
-                    })
-                })
+                .map(|p| *at.entry(p.to_array().map(f32::to_bits)).or_insert_with(|| {
+                    uniq.push(*p);
+                    uniq.len() - 1
+                }))
                 .collect();
             let nu = uniq.len();
             uniq.extend(covered_outer.iter().map(|(_, p)| *p));
@@ -676,19 +660,14 @@ fn fit(job: &Job) -> Result<Fitted, String> {
         // markers weighted to the upper arm stay with it when the elbow
         // bends): each mesh bone is the body part of the same name, a
         // bone with no such part its nearest named ancestor's.
-        let own = render
-            .skin
-            .as_ref()
-            .filter(|_| l.auto_skin != AutoSkin::EnabledOverride);
+        let own = render.skin.as_ref().filter(|_| l.auto_skin != AutoSkin::EnabledOverride);
         let bone_part: Vec<Option<usize>> = own
             .map(|sk| {
                 (0..sk.bones.len())
                     .map(|b| {
                         let mut at = Some(b);
                         while let Some(i) = at {
-                            if let Some(t) =
-                                job.targets.iter().position(|t| t.name == sk.bones[i].name)
-                            {
+                            if let Some(t) = job.targets.iter().position(|t| t.name == sk.bones[i].name) {
                                 return Some(t);
                             }
                             at = sk.bones[i].parent;
@@ -738,9 +717,7 @@ fn fit(job: &Job) -> Result<Fitted, String> {
             infl.push(per);
         }
         let src_nrm_w: Vec<Vec3> = (0..n_corners)
-            .map(|i| {
-                (l.xf.rot * render.normals.get(i).copied().unwrap_or(Vec3::Y)).normalize_or_zero()
-            })
+            .map(|i| (l.xf.rot * render.normals.get(i).copied().unwrap_or(Vec3::Y)).normalize_or_zero())
             .collect();
         let nrm_w = deformed_normals(&corner_world, &src_nrm_w, &pos_w);
 
@@ -779,39 +756,22 @@ fn fit(job: &Job) -> Result<Fitted, String> {
             let main = l
                 .attached
                 .and_then(|a| parts.iter().position(|p| p.0 == a))
-                .unwrap_or_else(|| {
-                    (0..parts.len())
-                        .max_by(|a, b| weight_by_part[*a].total_cmp(&weight_by_part[*b]))
-                        .unwrap_or(0)
-                });
+                .unwrap_or_else(|| (0..parts.len()).max_by(|a, b| weight_by_part[*a].total_cmp(&weight_by_part[*b])).unwrap_or(0));
             let (owner_ref, owner_xf) = parts[main];
             let inv = owner_xf.inverse();
             let local: Vec<Vec3> = pos_w.iter().map(|p| inv.apply(*p)).collect();
-            let (lo, hi) = local.iter().fold(
-                (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
-                |(a, b), p| (a.min(*p), b.max(*p)),
-            );
+            let (lo, hi) = local.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(a, b), p| (a.min(*p), b.max(*p)));
             let center = (lo + hi) * 0.5;
             let extent = (hi - lo).max(Vec3::splat(1e-4));
             // Bones: the body parts used, at their place in the owner's space.
-            let used: Vec<usize> = (0..parts.len())
-                .filter(|i| weight_by_part[*i] > 0.0 || *i == main)
-                .collect();
+            let used: Vec<usize> = (0..parts.len()).filter(|i| weight_by_part[*i] > 0.0 || *i == main).collect();
             let bones: Vec<rustudio_core::mesh::SkinBone> = used
                 .iter()
                 .map(|&i| {
                     // (skin.rs binds at pos − center: the garment's own centre frame)
                     let b = parts[i].1;
-                    let x = Xform {
-                        pos: inv.apply(b.pos),
-                        rot: inv.rot * b.rot,
-                    };
-                    rustudio_core::mesh::SkinBone {
-                        name: format!("{:?}", parts[i].0),
-                        parent: None,
-                        rot: x.rot,
-                        pos: x.pos,
-                    }
+                    let x = Xform { pos: inv.apply(b.pos), rot: inv.rot * b.rot };
+                    rustudio_core::mesh::SkinBone { name: format!("{:?}", parts[i].0), parent: None, rot: x.rot, pos: x.pos }
                 })
                 .collect();
             let corner_bones = infl
@@ -840,9 +800,7 @@ fn fit(job: &Job) -> Result<Fitted, String> {
                 normals: (0..n)
                     .map(|i| (inv.rot * nrm_w[i]).normalize_or_zero() * extent)
                     .collect(),
-                uvs: (0..n)
-                    .map(|i| render.uvs.get(i).copied().unwrap_or_default())
-                    .collect(),
+                uvs: (0..n).map(|i| render.uvs.get(i).copied().unwrap_or_default()).collect(),
                 colors: Vec::new(),
                 extent,
                 center,
@@ -881,11 +839,7 @@ fn fit(job: &Job) -> Result<Fitted, String> {
                 apply_puffiness(prev, expanded, base_points[surf_idx], l.puffiness);
         }
     }
-    Ok(Fitted {
-        pieces,
-        garments,
-        matched,
-    })
+    Ok(Fitted { pieces, garments, matched })
 }
 
 /// Recomputes vertex normals after non-rigid RBF cage deformation by rotating
@@ -968,33 +922,129 @@ fn deformed_normals(src_pos: &[Vec3], src_nrm: &[Vec3], dst_pos: &[Vec3]) -> Vec
 /// This frame's palette for a garment (bone i: its body part's motion since
 /// the fitting, in the garment's centre frame), or None while every part
 /// keeps its fitting-time place relative to the owner.
+static CONNECTED_CACHE: OnceLock<Mutex<HashMap<Ref, (u64, u64, Arc<HashSet<Ref>>)>>> = OnceLock::new();
+
+fn is_connecting_joint_class(class: &str) -> bool {
+    rustudio_core::body::is_rigid_joint(class)
+        || matches!(
+            class,
+            "BallSocketConstraint"
+                | "HingeConstraint"
+                | "UniversalConstraint"
+                | "CylindricalConstraint"
+                | "PrismaticConstraint"
+                | "RodConstraint"
+        )
+}
+
+fn connecting_joint_parts(doc: &Document, j: Ref, class: &str) -> Option<(Ref, Ref)> {
+    if rustudio_core::body::is_rigid_joint(class) {
+        return rustudio_core::body::joint_parts(doc, j);
+    }
+    let att_part = |k: rbx_dom_weak::Ustr| -> Option<Ref> {
+        let Variant::Ref(a) = doc.prop_key(j, k)? else {
+            return None;
+        };
+        let mut cur = doc.dom.get_by_ref(a)?.parent();
+        while let Some(i) = doc.dom.get_by_ref(cur) {
+            if rustudio_core::doc::is_a(&i.class, "BasePart") {
+                return Some(cur);
+            }
+            let p = i.parent();
+            if p.is_none() {
+                break;
+            }
+            cur = p;
+        }
+        None
+    };
+    Some((
+        att_part(rustudio_core::ukey!("Attachment0"))?,
+        att_part(rustudio_core::ukey!("Attachment1"))?,
+    ))
+}
+
+/// Returns the set of `BasePart`s currently connected to `owner` through active
+/// rigid or articulated joints (including `BallSocketConstraint`s during a
+/// ragdoll), cached by `(owner, doc.id, skin::rig_gen())`.
+fn connected_body_parts(doc: &Document, owner: Ref) -> Arc<HashSet<Ref>> {
+    let gen = crate::skin::rig_gen();
+    let cache = CONNECTED_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(m) = cache.lock() {
+        if let Some((d, g, set)) = m.get(&owner) {
+            if *d == doc.id && *g == gen {
+                return set.clone();
+            }
+        }
+    }
+    let mut connected = HashSet::new();
+    connected.insert(owner);
+    // Find the enclosing character Model (parent of owner).
+    let scope = doc
+        .dom
+        .get_by_ref(owner)
+        .map(|i| i.parent())
+        .filter(|p| doc.dom.get_by_ref(*p).is_some_and(|i| rustudio_core::doc::is_a(&i.class, "Model")));
+    if let Some(model) = scope {
+        let mut edges: Vec<(Ref, Ref)> = Vec::new();
+        for inst in doc.dom.descendants_of(model) {
+            if is_connecting_joint_class(&inst.class)
+                && rustudio_core::body::joint_enabled(doc, inst.referent())
+            {
+                if let Some((a, b)) = connecting_joint_parts(doc, inst.referent(), &inst.class) {
+                    if a != b {
+                        edges.push((a, b));
+                    }
+                }
+            }
+        }
+        let mut queue = vec![owner];
+        let mut head = 0usize;
+        while head < queue.len() {
+            let cur = queue[head];
+            head += 1;
+            for &(a, b) in &edges {
+                if a == cur && connected.insert(b) {
+                    queue.push(b);
+                } else if b == cur && connected.insert(a) {
+                    queue.push(a);
+                }
+            }
+        }
+    }
+    let set = Arc::new(connected);
+    if let Ok(mut m) = cache.lock() {
+        if m.len() > 256 {
+            m.clear();
+        }
+        m.insert(owner, (doc.id, gen, set.clone()));
+    }
+    set
+}
+
 pub fn garment_palette(doc: &Document, g: &Garment) -> Option<Vec<Xform>> {
     let owner_now = xform_of(doc, g.owner)?;
     let owner_fit = g.parts.iter().find(|p| p.0 == g.owner).map(|p| p.1)?;
+    let connected = connected_body_parts(doc, g.owner);
     let (oi, fi) = (owner_now.inverse(), owner_fit.inverse());
     let c = g.base.center;
     let mut moved = false;
     let mut out = Vec::with_capacity(g.parts.len());
     for (part, fit) in &g.parts {
+        // Studio falls back any bone outside the part's connected joint island
+        // to the owner part's transform (identity in owner space) so broken
+        // limbs on death never stretch layered clothing across the map.
+        if *part != g.owner && !connected.contains(part) {
+            out.push(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY });
+            continue;
+        }
         let now = xform_of(doc, *part).unwrap_or(*fit);
-        let a = Xform {
-            pos: oi.apply(now.pos),
-            rot: oi.rot * now.rot,
-        };
-        let b = Xform {
-            pos: fi.apply(fit.pos),
-            rot: fi.rot * fit.rot,
-        };
+        let a = Xform { pos: oi.apply(now.pos), rot: oi.rot * now.rot };
+        let b = Xform { pos: fi.apply(fit.pos), rot: fi.rot * fit.rot };
         let bi = b.inverse();
-        let m = Xform {
-            pos: a.apply(bi.pos),
-            rot: a.rot * bi.rot,
-        };
+        let m = Xform { pos: a.apply(bi.pos), rot: a.rot * bi.rot };
         moved |= m.pos.length_squared() > 1e-10 || !m.rot.abs_diff_eq(glam::Mat3::IDENTITY, 1e-6);
-        out.push(Xform {
-            pos: m.rot * c + m.pos - c,
-            rot: m.rot,
-        });
+        out.push(Xform { pos: m.rot * c + m.pos - c, rot: m.rot });
     }
     let _ = moved;
     Some(out)
@@ -1016,10 +1066,7 @@ mod tests {
         // Undeformed: bit-exact preservation.
         let same = deformed_normals(&src_pos, &src_nrm, &src_pos);
         for n in &same {
-            assert!(
-                (*n - Vec3::Y).length() < 1e-5,
-                "undeformed normal drifted: {n:?}"
-            );
+            assert!((*n - Vec3::Y).length() < 1e-5, "undeformed normal drifted: {n:?}");
         }
         // Rotated 90 deg around X so +Y becomes +Z (or -Z): normal must follow.
         let rot = glam::Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -1027,10 +1074,7 @@ mod tests {
         let bent = deformed_normals(&src_pos, &src_nrm, &dst_pos);
         let expected = rot * Vec3::Y;
         for n in &bent {
-            assert!(
-                (*n - expected).length() < 1e-5,
-                "expected {expected:?}, got {n:?}"
-            );
+            assert!((*n - expected).length() < 1e-5, "expected {expected:?}, got {n:?}");
         }
     }
 
@@ -1040,28 +1084,13 @@ mod tests {
         let root = dom.root_ref();
         let ws = dom.insert(root, InstanceBuilder::new("Workspace"));
         let mannequin = dom.insert(ws, InstanceBuilder::new("Model").with_name("Mannequin"));
-        let torso = dom.insert(
-            mannequin,
-            InstanceBuilder::new("MeshPart").with_name("Torso"),
-        );
-        let _target = dom.insert(
-            torso,
-            InstanceBuilder::new("WrapTarget").with_name("WrapTarget"),
-        );
-        let acc = dom.insert(
-            mannequin,
-            InstanceBuilder::new("Accessory").with_name("Jacket"),
-        );
+        let torso = dom.insert(mannequin, InstanceBuilder::new("MeshPart").with_name("Torso"));
+        let _target = dom.insert(torso, InstanceBuilder::new("WrapTarget").with_name("WrapTarget"));
+        let acc = dom.insert(mannequin, InstanceBuilder::new("Accessory").with_name("Jacket"));
         let handle = dom.insert(acc, InstanceBuilder::new("MeshPart").with_name("Handle"));
-        let _layer = dom.insert(
-            handle,
-            InstanceBuilder::new("WrapLayer").with_name("WrapLayer"),
-        );
+        let _layer = dom.insert(handle, InstanceBuilder::new("WrapLayer").with_name("WrapLayer"));
         let doc = Document::from_play_dom(dom, "wrap_test".into());
-        assert!(
-            is_layered_handle(&doc, handle),
-            "WrapLayer on non-Humanoid Model with WrapTarget must fit"
-        );
+        assert!(is_layered_handle(&doc, handle), "WrapLayer on non-Humanoid Model with WrapTarget must fit");
     }
 
     #[test]
@@ -1075,8 +1104,7 @@ mod tests {
             (apply_puffiness(prev, expanded, base, 0.5) - Vec3::new(0.0, 0.0, 1.4)).length() < 1e-6
         );
         assert!(
-            (apply_puffiness(prev, expanded, base, -0.5) - Vec3::new(0.0, 0.0, 1.1)).length()
-                < 1e-6
+            (apply_puffiness(prev, expanded, base, -0.5) - Vec3::new(0.0, 0.0, 1.1)).length() < 1e-6
         );
         assert!((apply_puffiness(prev, expanded, base, -1.0) - base).length() < 1e-6);
     }
@@ -1094,10 +1122,7 @@ mod tests {
                     .flat_map(move |y| [-1.0f32, 1.0].into_iter().map(move |z| Vec3::new(x, y, z)))
             })
             .collect();
-        let body: Vec<Vec3> = inner
-            .iter()
-            .map(|&p| p * Vec3::new(2.0, 1.5, 2.0))
-            .collect();
+        let body: Vec<Vec3> = inner.iter().map(|&p| p * Vec3::new(2.0, 1.5, 2.0)).collect();
         let flare = Vec3::new(1.5, 0.0, -1.5);
         let fitted = rustudio_core::cage_rbf::fit_points(&inner, &body, &[flare]).unwrap();
         assert!(
@@ -1105,5 +1130,84 @@ mod tests {
             "expected 2x scaled flare (3, 0, -3), got {:?}",
             fitted[0]
         );
+    }
+
+    #[test]
+    fn garment_palette_falls_back_detached_limbs_to_identity_while_keeping_ragdoll_limbs_skinned() {
+        use rbx_dom_weak::types::{CFrame, Matrix3, Vector3};
+        let cf = |x: f32, y: f32, z: f32| {
+            Variant::CFrame(CFrame::new(Vector3::new(x, y, z), Matrix3::identity()))
+        };
+        let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
+        let root = dom.root_ref();
+        let ws = dom.insert(root, InstanceBuilder::new("Workspace"));
+        let ch = dom.insert(ws, InstanceBuilder::new("Model").with_name("Rig"));
+        let torso = dom.insert(
+            ch,
+            InstanceBuilder::new("MeshPart").with_name("UpperTorso").with_property("CFrame", cf(0.0, 4.0, 0.0)),
+        );
+        let arm = dom.insert(
+            ch,
+            InstanceBuilder::new("MeshPart").with_name("LeftUpperArm").with_property("CFrame", cf(10.0, 0.5, 0.0)),
+        );
+        let leg = dom.insert(
+            ch,
+            InstanceBuilder::new("MeshPart").with_name("LeftUpperLeg").with_property("CFrame", cf(-8.0, 0.5, 0.0)),
+        );
+        let a0 = dom.insert(torso, InstanceBuilder::new("Attachment").with_name("Shoulder0"));
+        let a1 = dom.insert(arm, InstanceBuilder::new("Attachment").with_name("Shoulder1"));
+        // Active BallSocketConstraint connects arm (ragdoll), while leg is detached (broken joint).
+        let bs = dom.insert(
+            arm,
+            InstanceBuilder::new("BallSocketConstraint")
+                .with_property("Attachment0", Variant::Ref(a0))
+                .with_property("Attachment1", Variant::Ref(a1))
+                .with_property("Enabled", Variant::Bool(true)),
+        );
+        let mut doc = Document::from_play_dom(dom, "garment_death".into());
+        crate::skin::rig_changed();
+
+        let fit_torso = Xform { pos: Vec3::new(0.0, 4.0, 0.0), rot: glam::Mat3::IDENTITY };
+        let fit_arm = Xform { pos: Vec3::new(-1.5, 4.0, 0.0), rot: glam::Mat3::IDENTITY };
+        let fit_leg = Xform { pos: Vec3::new(-0.5, 2.0, 0.0), rot: glam::Mat3::IDENTITY };
+        let garment = Garment {
+            handle: torso,
+            owner: torso,
+            base: Arc::new(crate::skin::Base {
+                positions: Vec::new(),
+                normals: Vec::new(),
+                uvs: Vec::new(),
+                colors: Vec::new(),
+                skin: rustudio_core::mesh::Skin {
+                    bones: Vec::new(),
+                    corner_bones: Vec::new(),
+                    corner_weights: Vec::new(),
+                    corner_vertex: Vec::new(),
+                    vertex_bones: Vec::new(),
+                    vertex_weights: Vec::new(),
+                },
+                center: Vec3::ZERO,
+                extent: Vec3::ONE,
+                firsts: Vec::new(),
+                corner_unique: Vec::new(),
+                facs: None,
+                whole: true,
+            }),
+            key: "test".into(),
+            parts: vec![(torso, fit_torso), (arm, fit_arm), (leg, fit_leg)],
+        };
+
+        let pal = garment_palette(&doc, &garment).expect("palette");
+        // Connected ragdoll arm still deforms to its live offset (+11.5, -3.5, 0).
+        assert!((pal[1].pos - Vec3::new(11.5, -3.5, 0.0)).length() < 1e-4, "arm={:?}", pal[1].pos);
+        // Detached leg falls back to identity so it never stretches the clothing mesh.
+        assert_eq!(pal[2].pos, Vec3::ZERO);
+
+        // Once the BallSocketConstraint is disabled (BreakJointsOnDeath = true), arm also falls back to identity.
+        doc.dom.get_by_ref_mut(bs).unwrap().properties.insert(rbx_dom_weak::ustr("Enabled"), Variant::Bool(false));
+        crate::skin::rig_changed();
+        let pal2 = garment_palette(&doc, &garment).expect("palette2");
+        assert_eq!(pal2[1].pos, Vec3::ZERO);
+        assert_eq!(pal2[2].pos, Vec3::ZERO);
     }
 }

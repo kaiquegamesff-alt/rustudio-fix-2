@@ -1,4 +1,4 @@
-use egui::{pos2, vec2, Event, MouseWheelUnit, Pos2, Rect, TouchPhase, Vec2};
+use egui::{Event, MouseWheelUnit, Pos2, Rect, TouchPhase, Vec2, pos2, vec2};
 
 fn menu_frame(
     ctx: &egui::Context,

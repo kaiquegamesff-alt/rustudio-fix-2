@@ -14,9 +14,7 @@ fn run(src: &str, frames: usize) -> Vec<String> {
     let sps = d.find_child(sp, "StarterPlayerScripts").unwrap();
     let s = d.dom.insert(
         sps,
-        InstanceBuilder::new("LocalScript")
-            .with_name("T")
-            .with_property("Source", src.to_string()),
+        InstanceBuilder::new("LocalScript").with_name("T").with_property("Source", src.to_string()),
     );
     let rt = Runtime::new().unwrap();
     let mut w = World::new(d, RunMode::Run);
@@ -54,10 +52,7 @@ fn bridge_signal_connect() {
         "#,
         2,
     );
-    expect(
-        &text,
-        &["conn RBXScriptConnection Connection true 1", "disc false"],
-    );
+    expect(&text, &["conn RBXScriptConnection Connection true 1", "disc false"]);
 }
 
 /// A Lua prelude for the tests: `e(f, ...)` is pcall's message with any
@@ -98,14 +93,7 @@ fn bridge_metatables_locked() {
         "#,
         1,
     );
-    for t in [
-        "Instance",
-        "RBXScriptSignal",
-        "RBXScriptConnection",
-        "Enums",
-        "Enum",
-        "EnumItem",
-    ] {
+    for t in ["Instance", "RBXScriptSignal", "RBXScriptConnection", "Enums", "Enum", "EnumItem"] {
         expect(&text, &[&format!("mt {t} The metatable is locked")]);
     }
 }
@@ -456,21 +444,13 @@ fn bridge_imports() {
         print("imp", Enum.GetEnums == Enum.GetEnums, Enum.Material.FromName == Enum.Material.FromName,
             o.GetEnums == o.GetEnums, f() == f(), CFrame.new == CFrame.new)
     "#;
-    let s = d.dom.insert(
-        sps,
-        InstanceBuilder::new("LocalScript")
-            .with_name("T")
-            .with_property("Source", src.to_string()),
-    );
+    let s = d.dom.insert(sps, InstanceBuilder::new("LocalScript").with_name("T").with_property("Source", src.to_string()));
     d.dom.insert(
         s,
-        InstanceBuilder::new("ModuleScript")
-            .with_name("M")
-            .with_property(
-                "Source",
-                "return function() return _G.zzq, shared.zzq, script.Name, workspace.Name end"
-                    .to_string(),
-            ),
+        InstanceBuilder::new("ModuleScript").with_name("M").with_property(
+            "Source",
+            "return function() return _G.zzq, shared.zzq, script.Name, workspace.Name end".to_string(),
+        ),
     );
     let rt = Runtime::new().unwrap();
     let mut w = World::new(d, RunMode::Run);
@@ -479,12 +459,8 @@ fn bridge_imports() {
     rt.bind_globals().unwrap();
     rt.run_script(s);
     rt.step(1.0 / 60.0);
-    let text: Vec<String> = rt
-        .leave()
-        .output
-        .iter()
-        .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
-        .collect();
+    let text: Vec<String> =
+        rt.leave().output.iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect();
     expect(&text, &["mut 2 2 M2 W2", "imp true true false true true"]);
 }
 
@@ -646,8 +622,8 @@ fn bridge_native_module() {
 
 /// Color3.fromRGB, UDim2.new / fromScale / fromOffset and Vector2.new on
 /// plain numbers (dtmeta `small_ctor_fast`) and Color3 / Vector2 component
-// (UDim2.new(1, 2) takes two numbers as xScale, xOffset in Studio 0.744;
-// fromOffset truncates toward zero.)
+            // (UDim2.new(1, 2) takes two numbers as xScale, xOffset in Studio 0.744;
+            // fromOffset truncates toward zero.)
 #[test]
 fn bridge_small_constructors() {
     let text = run(

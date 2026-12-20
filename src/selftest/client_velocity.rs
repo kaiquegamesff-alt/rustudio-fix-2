@@ -69,11 +69,7 @@ impl SelfTest {
             244 if self.cvel.started == 0 => {
                 ed.set_document(Document::new_place());
                 ed.start_play(rustudio_engine::runtime::RunMode::Play);
-                self.cvel = ClientVelocityTest {
-                    started: f,
-                    ok: true,
-                    ..Default::default()
-                };
+                self.cvel = ClientVelocityTest { started: f, ok: true, ..Default::default() };
             }
             244 if t == 60 => {
                 for (side, src) in [(Side::Server, SERVER), (Side::Client, CLIENT)] {

@@ -1,4 +1,4 @@
-//! The Properties panel, drawn like Studio's (checks/ui/studio/props-*.png):
+//! The Properties panel, drawn like Studio's :
 //! a filter field, then category bands (25 px, (32, 34, 39), bold name and
 //! a ▼ / ▶ to fold) over two-column rows (21 px with a 1-px (32, 34, 39)
 //! separator; names indented 25 px; the divider at 48 % of the width).
@@ -13,17 +13,17 @@ use std::collections::{HashMap, HashSet};
 use egui::{Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use glam::{Mat3, Vec3};
 use rbx_dom_weak::types::{
-    BrickColor, Color3, Color3uint8, ColorSequence, ColorSequenceKeypoint,
-    CustomPhysicalProperties, Enum, Font as RbxFont, FontStyle, FontWeight, NumberRange,
-    NumberSequence, NumberSequenceKeypoint, PhysicalProperties, Rect as RbxRect, Ref, Tags, UDim,
-    UDim2, Variant, Vector2, Vector2int16, Vector3, Vector3int16,
+    Axes, BrickColor, Color3, Color3uint8, ColorSequence, ColorSequenceKeypoint, CustomPhysicalProperties, Enum,
+    Faces, Font as RbxFont, FontStyle, FontWeight, NumberRange, NumberSequence, NumberSequenceKeypoint,
+    PhysicalProperties, Ray, Rect as RbxRect, Ref, Tags, UDim, UDim2, Variant, Vector2, Vector2int16, Vector3,
+    Vector3int16,
 };
 use rbx_dom_weak::ustr;
 
 use crate::app::Editor;
-use crate::props_layout::{Category, Frame, Row};
 use rustudio_core::doc;
 use rustudio_core::math::Xform;
+use crate::props_layout::{Category, Frame, Row};
 
 pub(crate) const ROW_H: f32 = 21.0;
 pub(crate) const CAT_H: f32 = 25.0;
@@ -48,11 +48,7 @@ fn contrast_ratio(a: Color32, b: Color32) -> f32 {
     let lum = |c: Color32| {
         let lin = |ch: u8| {
             let s = ch as f32 / 255.0;
-            if s <= 0.039_28 {
-                s / 12.92
-            } else {
-                ((s + 0.055) / 1.055).powf(2.4)
-            }
+            if s <= 0.039_28 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
         };
         0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
     };
@@ -166,9 +162,7 @@ fn box_off() -> Color32 {
 
 #[inline]
 fn row_sel() -> Color32 {
-    if is_dark_theme()
-        && rustudio_engine::theme::select_bg() == rustudio_engine::theme::defaults::SELECT_BG
-    {
+    if is_dark_theme() && rustudio_engine::theme::select_bg() == rustudio_engine::theme::defaults::SELECT_BG {
         Color32::from_rgb(19, 35, 93)
     } else {
         rustudio_engine::theme::select_bg()
@@ -257,8 +251,11 @@ pub struct PropertiesState {
     /// Cached undirected rigid-joint adjacency map `(doc_id, journal_end, links)`
     /// used by Edit-mode Mass/Assembly readouts so multi-selecting parts never
     /// rescans the entire DataModel per part per property row.
-    rigid_links:
-        std::cell::RefCell<Option<(u64, u64, std::rc::Rc<rustc_hash::FxHashMap<Ref, Vec<Ref>>>)>>,
+    rigid_links: std::cell::RefCell<
+        Option<(u64, u64, std::rc::Rc<rustc_hash::FxHashMap<Ref, Vec<Ref>>>)>,
+    >,
+    /// Property row whose asset URI was just copied via the mobile copy button `(prop, until_time)`.
+    copied_prop: Option<(String, f64)>,
 }
 
 #[derive(Clone, Debug)]
@@ -297,18 +294,11 @@ fn number_like(like: &Variant, x: f64) -> Variant {
 /// `rgb` in the same colour type as `like` (Color3uint8 for parts, constant
 /// 2-stop ColorSequence for UIGradient.Color).
 fn color_variant(like: &Variant, c: [u8; 3]) -> Variant {
-    let c3 = Color3::new(
-        c[0] as f32 / 255.0,
-        c[1] as f32 / 255.0,
-        c[2] as f32 / 255.0,
-    );
+    let c3 = Color3::new(c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0);
     match like {
         Variant::Color3(_) => Variant::Color3(c3),
         Variant::ColorSequence(_) => Variant::ColorSequence(ColorSequence {
-            keypoints: vec![
-                ColorSequenceKeypoint::new(0.0, c3),
-                ColorSequenceKeypoint::new(1.0, c3),
-            ],
+            keypoints: vec![ColorSequenceKeypoint::new(0.0, c3), ColorSequenceKeypoint::new(1.0, c3)],
         }),
         _ => Variant::Color3uint8(Color3uint8::new(c[0], c[1], c[2])),
     }
@@ -320,10 +310,7 @@ fn has_prop(class: &str, name: &str) -> bool {
     }
     let db = doc::db();
     if let Some(desc) = db.classes.get(class) {
-        if db
-            .superclasses_iter(desc)
-            .any(|c| c.properties.contains_key(name))
-        {
+        if db.superclasses_iter(desc).any(|c| c.properties.contains_key(name)) {
             return true;
         }
     }
@@ -414,16 +401,11 @@ fn enum_typeahead_step(
         return if cur_matches {
             next_matching(buf, current_idx)
         } else {
-            items
-                .iter()
-                .position(|(label, _)| starts_with_ci(label, buf))
+            items.iter().position(|(label, _)| starts_with_ci(label, buf))
         };
     }
 
-    if let Some(idx) = items
-        .iter()
-        .position(|(label, _)| starts_with_ci(label, buf))
-    {
+    if let Some(idx) = items.iter().position(|(label, _)| starts_with_ci(label, buf)) {
         return Some(idx);
     }
 
@@ -451,12 +433,7 @@ pub fn panel_title(ed: &Editor) -> String {
         .as_ref()
         .filter(|p| p.mode == rustudio_engine::runtime::RunMode::Play && p.multi_window)
         .and_then(|p| p.inspected_client)
-        .filter(|&i| {
-            ed.game
-                .play
-                .as_ref()
-                .is_some_and(|p| i < p.client_windows.len())
-        });
+        .filter(|&i| ed.game.play.as_ref().is_some_and(|p| i < p.client_windows.len()));
     let side = ed
         .game
         .play
@@ -473,22 +450,11 @@ pub fn panel_title(ed: &Editor) -> String {
         })
         .unwrap_or_default();
     let doc = inspected_idx
-        .and_then(|idx| {
-            ed.game
-                .play
-                .as_ref()
-                .and_then(|p| p.client_windows.get(idx))
-                .map(|w| &w.doc)
-        })
+        .and_then(|idx| ed.game.play.as_ref().and_then(|p| p.client_windows.get(idx)).map(|w| &w.doc))
         .unwrap_or(&ed.game.doc);
     let sel = &doc.selection;
     match sel.first().and_then(|r| doc.dom.get_by_ref(*r)) {
-        Some(i) if sel.len() > 1 => format!(
-            "Properties - {} \"{}\" (+{} more){side}",
-            i.class,
-            i.name,
-            sel.len() - 1
-        ),
+        Some(i) if sel.len() > 1 => format!("Properties - {} \"{}\" (+{} more){side}", i.class, i.name, sel.len() - 1),
         Some(i) => format!("Properties - {} \"{}\"{side}", i.class, i.name),
         None => format!("Properties{side}"),
     }
@@ -510,20 +476,11 @@ pub fn expected_ref_class(class: &str, prop: &str) -> String {
 pub fn fmt_num(f: f64) -> String {
     let s = format!("{f:.3}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" {
-        "0".into()
-    } else {
-        s.to_string()
-    }
+    if s == "-0" { "0".into() } else { s.to_string() }
 }
 
 fn fmt_v3(v: Vec3) -> String {
-    format!(
-        "{}, {}, {}",
-        fmt_num(v.x as f64),
-        fmt_num(v.y as f64),
-        fmt_num(v.z as f64)
-    )
+    format!("{}, {}, {}", fmt_num(v.x as f64), fmt_num(v.y as f64), fmt_num(v.z as f64))
 }
 
 /// Parses `n` comma-separated numbers; a single number fills every
@@ -569,9 +526,7 @@ pub(crate) fn nearest_brick(rgb: [u8; 3]) -> BrickColor {
         .filter_map(BrickColor::from_number)
         .min_by_key(|b| {
             let c = rustudio_render::scene::brick_rgb(*b);
-            (0..3)
-                .map(|i| (c[i] as i32 - rgb[i] as i32).pow(2))
-                .sum::<i32>()
+            (0..3).map(|i| (c[i] as i32 - rgb[i] as i32).pow(2)).sum::<i32>()
         })
         .unwrap_or(BrickColor::MediumStoneGrey)
 }
@@ -585,10 +540,7 @@ fn brick_name(rgb: [u8; 3]) -> Option<String> {
 }
 
 fn mul(a: &Xform, b: &Xform) -> Xform {
-    Xform {
-        pos: a.pos + a.rot * b.pos,
-        rot: a.rot * b.rot,
-    }
+    Xform { pos: a.pos + a.rot * b.pos, rot: a.rot * b.rot }
 }
 
 /// The rotation after setting an Attachment's Axis (or SecondaryAxis): the
@@ -611,11 +563,7 @@ fn attachment_rot_after_axis(rot: Mat3, v: Vec3, secondary: bool) -> Mat3 {
     } else {
         let x = v.normalize();
         let y = y0 - x * y0.dot(x);
-        let y = if y.length_squared() < 1e-10 {
-            z0.cross(x)
-        } else {
-            y
-        };
+        let y = if y.length_squared() < 1e-10 { z0.cross(x) } else { y };
         let y = y.normalize();
         Mat3::from_cols(x, y, x.cross(y))
     }
@@ -713,10 +661,7 @@ fn edit_joint_active(doc: &doc::Document, r: Ref, class: &str, playing: bool) ->
         let Some((p0, p1)) = rustudio_core::body::joint_parts(doc, r) else {
             return false;
         };
-        p0 != p1
-            && in_ws(p0)
-            && in_ws(p1)
-            && !(part_is_anchored(doc, p0) && part_is_anchored(doc, p1))
+        p0 != p1 && in_ws(p0) && in_ws(p1) && !(part_is_anchored(doc, p0) && part_is_anchored(doc, p1))
     } else if one_att {
         att_part("Attachment0").is_some_and(|p0| in_ws(p0) && !part_is_anchored(doc, p0))
     } else {
@@ -751,25 +696,18 @@ fn constraint_current_readout(doc: &doc::Document, r: Ref, class: &str, prop: &s
             signed_angle(a0.rot.x_axis, a0.rot.y_axis, a1.rot.y_axis)
         }
         ("CylindricalConstraint", "CurrentAngle") => {
-            let inc = doc::f32_of(doc.prop(r, "InclinationAngle"))
-                .unwrap_or(0.0)
-                .to_radians();
+            let inc = doc::f32_of(doc.prop(r, "InclinationAngle")).unwrap_or(0.0).to_radians();
             let (s, c) = inc.sin_cos();
             let n = a0.rot.x_axis * c + a0.rot.y_axis * s;
             let r0 = a0.rot.y_axis * c - a0.rot.x_axis * s;
             signed_angle(n, r0, a1.rot.y_axis)
         }
-        ("TorsionSpringConstraint", "CurrentAngle") => a0
-            .rot
-            .y_axis
-            .dot(a1.rot.y_axis)
-            .clamp(-1.0, 1.0)
-            .acos()
-            .to_degrees(),
-        (
-            "PrismaticConstraint" | "CylindricalConstraint" | "SlidingBallConstraint",
-            "CurrentPosition",
-        ) => (a1.pos - a0.pos).dot(a0.rot.x_axis),
+        ("TorsionSpringConstraint", "CurrentAngle") => {
+            a0.rot.y_axis.dot(a1.rot.y_axis).clamp(-1.0, 1.0).acos().to_degrees()
+        }
+        ("PrismaticConstraint" | "CylindricalConstraint" | "SlidingBallConstraint", "CurrentPosition") => {
+            (a1.pos - a0.pos).dot(a0.rot.x_axis)
+        }
         ("RodConstraint" | "RopeConstraint", "CurrentDistance")
         | ("SpringConstraint", "CurrentLength") => (a1.pos - a0.pos).length(),
         _ => 0.0,
@@ -785,21 +723,13 @@ fn weld_constraint_part_changes(
     prop: &str,
     new_ref: Ref,
 ) -> Vec<(Ref, rbx_dom_weak::Ustr, Variant)> {
-    let internal = if prop == "Part0" {
-        "Part0Internal"
-    } else {
-        "Part1Internal"
-    };
+    let internal = if prop == "Part0" { "Part0Internal" } else { "Part1Internal" };
     let other_prop = if prop == "Part0" { "Part1" } else { "Part0" };
     let other_ref = match doc.prop(r, other_prop) {
         Some(Variant::Ref(x)) => x,
         _ => Ref::none(),
     };
-    let (p0, p1) = if prop == "Part0" {
-        (new_ref, other_ref)
-    } else {
-        (other_ref, new_ref)
-    };
+    let (p0, p1) = if prop == "Part0" { (new_ref, other_ref) } else { (other_ref, new_ref) };
     let prev_state = match doc.prop(r, "State") {
         Some(Variant::Int32(s)) => s,
         _ => 3,
@@ -811,10 +741,7 @@ fn weld_constraint_part_changes(
     if p0.is_some() && p1.is_some() {
         if let (Some(xf0), Some(xf1)) = (doc::xform_of(doc, p0), doc::xform_of(doc, p1)) {
             let inv = xf0.inverse();
-            let rel = Xform {
-                pos: inv.apply(xf1.pos),
-                rot: inv.rot * xf1.rot,
-            };
+            let rel = Xform { pos: inv.apply(xf1.pos), rot: inv.rot * xf1.rot };
             out.push((r, ustr("CFrame0"), Variant::CFrame(rel.to_cframe())));
             out.push((r, ustr("State"), Variant::Int32(prev_state | 4)));
             return out;
@@ -884,20 +811,120 @@ fn value_text(doc: &doc::Document, v: &Variant) -> String {
                 "<ColorSequence>".to_string()
             }
         }
-        Variant::Ref(r) => doc
-            .dom
-            .get_by_ref(*r)
-            .map(|i| i.name.clone())
-            .unwrap_or_default(),
+        Variant::Ref(r) => doc.dom.get_by_ref(*r).map(|i| i.name.clone()).unwrap_or_default(),
         Variant::ContentId(c) => c.as_str().to_string(),
         Variant::Content(c) => c.as_uri().unwrap_or_default().to_string(),
         Variant::Font(f) => font_display_name(&f.family),
-        Variant::Faces(f) => format!("{f:?}"),
-        Variant::Axes(a) => format!("{a:?}"),
+        Variant::Faces(f) => fmt_faces(*f),
+        Variant::Axes(a) => fmt_axes(*a),
+        Variant::Ray(ray) => format!(
+            "{{{}}}, {{{}}}",
+            fmt_v3(rustudio_core::math::v3(ray.origin)),
+            fmt_v3(rustudio_core::math::v3(ray.direction)),
+        ),
         Variant::UniqueId(u) => u.to_string(),
         Variant::PhysicalProperties(_) => String::new(),
-        Variant::CFrame(cf) => fmt_v3(rustudio_core::math::v3(cf.position)),
+        // Studio collapsed CFrame display:
+        // "{%1, %2, %3}, {%4, %5, %6}" (Position, Orientation deg) when collapsed.
+        Variant::CFrame(cf) => {
+            let xf = Xform::from_cframe(cf);
+            format!("{{{}}}, {{{}}}", fmt_v3(xf.pos), fmt_v3(xf.orientation_deg()))
+        }
         other => format!("{:?}", other.ty()),
+    }
+}
+
+/// Bit order used when formatting `Faces` summary text in Studio.
+const FACE_SUMMARY_ITEMS: &[(&str, Faces)] = &[
+    ("Right", Faces::RIGHT),
+    ("Top", Faces::TOP),
+    ("Back", Faces::BACK),
+    ("Left", Faces::LEFT),
+    ("Bottom", Faces::BOTTOM),
+    ("Front", Faces::FRONT),
+];
+
+/// Child checkbox order for `Faces` in Studio's Properties panel: Top, Bottom, Back, Front, Right, Left.
+const FACE_CHILD_ITEMS: &[(&str, Faces)] = &[
+    ("Top", Faces::TOP),
+    ("Bottom", Faces::BOTTOM),
+    ("Back", Faces::BACK),
+    ("Front", Faces::FRONT),
+    ("Right", Faces::RIGHT),
+    ("Left", Faces::LEFT),
+];
+
+const AXIS_ITEMS: &[(&str, Axes)] = &[
+    ("X", Axes::X),
+    ("Y", Axes::Y),
+    ("Z", Axes::Z),
+];
+
+fn fmt_faces(f: Faces) -> String {
+    let mut out = String::new();
+    for &(label, bit) in FACE_SUMMARY_ITEMS {
+        if f.contains(bit) {
+            if !out.is_empty() {
+                out.push_str(", ");
+            }
+            out.push_str(label);
+        }
+    }
+    out
+}
+
+fn parse_faces(t: &str) -> Option<Faces> {
+    let mut bits = 0u8;
+    for tok in t.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|s| !s.is_empty()) {
+        let bit = FACE_SUMMARY_ITEMS
+            .iter()
+            .find(|(label, _)| label.eq_ignore_ascii_case(tok))?
+            .1;
+        bits |= bit.bits();
+    }
+    Faces::from_bits(bits)
+}
+
+fn parse_axes(t: &str) -> Option<Axes> {
+    let mut bits = 0u8;
+    for tok in t.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|s| !s.is_empty()) {
+        let bit = AXIS_ITEMS
+            .iter()
+            .find(|(label, _)| label.eq_ignore_ascii_case(tok))?
+            .1;
+        bits |= bit.bits();
+    }
+    Axes::from_bits(bits)
+}
+
+fn fmt_axes(a: Axes) -> String {
+    let mut out = String::new();
+    for &(label, bit) in AXIS_ITEMS {
+        if a.contains(bit) {
+            if !out.is_empty() {
+                out.push_str(", ");
+            }
+            out.push_str(label);
+        }
+    }
+    out
+}
+
+fn paint_checkbox(painter: &egui::Painter, v: Rect, checked: bool, mixed: bool, ro: bool) {
+    let br = Rect::from_min_size(Pos2::new(v.min.x + 2.0, v.center().y - 7.0), Vec2::splat(14.0));
+    if mixed {
+        // Studio tri-state indeterminate checkbox when multi-selected values differ.
+        painter.rect_filled(br, 2.0, if ro { read_only() } else { rustudio_engine::theme::text_dim() });
+        let dash = Rect::from_center_size(br.center(), Vec2::new(8.0, 2.0));
+        painter.rect_filled(dash, 0.5, rustudio_engine::theme::panel());
+    } else if checked {
+        painter.rect_filled(br, 2.0, if ro { read_only() } else { rustudio_engine::theme::text() });
+        rustudio_engine::ti::paint(painter, br.shrink(1.0), "check", rustudio_engine::theme::panel());
+    } else {
+        painter.rect_filled(br, 2.0, box_off());
+        if !is_dark_theme() {
+            painter.rect_stroke(br, 2.0, Stroke::new(1.0, rustudio_engine::theme::divider()), egui::StrokeKind::Inside);
+        }
     }
 }
 
@@ -917,12 +944,7 @@ fn color_seq_constant(s: &ColorSequence) -> Option<[u8; 3]> {
 }
 
 fn font_display_name(family: &str) -> String {
-    family
-        .rsplit('/')
-        .next()
-        .unwrap_or(family)
-        .trim_end_matches(".json")
-        .to_string()
+    family.rsplit('/').next().unwrap_or(family).trim_end_matches(".json").to_string()
 }
 
 /// Built-in Studio font family names (from `<studio>/content/fonts/families/*.json`,
@@ -945,49 +967,14 @@ fn studio_font_families() -> &'static Vec<String> {
         }
         if out.is_empty() {
             out = [
-                "AccanthisADFStd",
-                "AmaticSC",
-                "Arimo",
-                "Balthazar",
-                "Bangers",
-                "BuilderExtended",
-                "BuilderMono",
-                "BuilderSans",
-                "ComicNeueAngular",
-                "Creepster",
-                "DenkOne",
-                "Fondamento",
-                "FredokaOne",
-                "GrenzeGotisch",
-                "Guru",
-                "HighwayGothic",
-                "Inconsolata",
-                "IndieFlower",
-                "JosefinSans",
-                "Jura",
-                "Kalam",
-                "LegacyArial",
-                "LegacyArimo",
-                "LuckiestGuy",
-                "Merriweather",
-                "Michroma",
-                "Montserrat",
-                "NotoSansCJKFallback",
-                "Nunito",
-                "Oswald",
-                "PatrickHand",
-                "PermanentMarker",
-                "PressStart2P",
-                "Roboto",
-                "RobotoCondensed",
-                "RobotoMono",
-                "RomanAntique",
-                "Sarpanch",
-                "SourceSansPro",
-                "SpecialElite",
-                "TitilliumWeb",
-                "Ubuntu",
-                "Zekton",
+                "AccanthisADFStd", "AmaticSC", "Arimo", "Balthazar", "Bangers", "BuilderExtended",
+                "BuilderMono", "BuilderSans", "ComicNeueAngular", "Creepster", "DenkOne", "Fondamento",
+                "FredokaOne", "GrenzeGotisch", "Guru", "HighwayGothic", "Inconsolata", "IndieFlower",
+                "JosefinSans", "Jura", "Kalam", "LegacyArial", "LegacyArimo", "LuckiestGuy",
+                "Merriweather", "Michroma", "Montserrat", "NotoSansCJKFallback", "Nunito", "Oswald",
+                "PatrickHand", "PermanentMarker", "PressStart2P", "Roboto", "RobotoCondensed",
+                "RobotoMono", "RomanAntique", "Sarpanch", "SourceSansPro", "SpecialElite",
+                "TitilliumWeb", "Ubuntu", "Zekton",
             ]
             .into_iter()
             .map(String::from)
@@ -1023,6 +1010,12 @@ enum SubEdit {
     CFramePosAxis(usize, f32),
     CFrameOri(Vec3),
     CFrameOriAxis(usize, f32),
+    FaceBit(Faces, bool),
+    AxisBit(Axes, bool),
+    RayOrigin(Vec3),
+    RayOriginAxis(usize, f32),
+    RayDir(Vec3),
+    RayDirAxis(usize, f32),
 }
 
 impl SubEdit {
@@ -1042,18 +1035,10 @@ impl SubEdit {
             (SubEdit::UDimOffset(o), Variant::UDim(u)) => Variant::UDim(UDim::new(u.scale, *o)),
             (SubEdit::UDim2X(x), Variant::UDim2(u)) => Variant::UDim2(UDim2::new(*x, u.y)),
             (SubEdit::UDim2Y(y), Variant::UDim2(u)) => Variant::UDim2(UDim2::new(u.x, *y)),
-            (SubEdit::UDim2XScale(s), Variant::UDim2(u)) => {
-                Variant::UDim2(UDim2::new(UDim::new(*s, u.x.offset), u.y))
-            }
-            (SubEdit::UDim2XOffset(o), Variant::UDim2(u)) => {
-                Variant::UDim2(UDim2::new(UDim::new(u.x.scale, *o), u.y))
-            }
-            (SubEdit::UDim2YScale(s), Variant::UDim2(u)) => {
-                Variant::UDim2(UDim2::new(u.x, UDim::new(*s, u.y.offset)))
-            }
-            (SubEdit::UDim2YOffset(o), Variant::UDim2(u)) => {
-                Variant::UDim2(UDim2::new(u.x, UDim::new(u.y.scale, *o)))
-            }
+            (SubEdit::UDim2XScale(s), Variant::UDim2(u)) => Variant::UDim2(UDim2::new(UDim::new(*s, u.x.offset), u.y)),
+            (SubEdit::UDim2XOffset(o), Variant::UDim2(u)) => Variant::UDim2(UDim2::new(UDim::new(u.x.scale, *o), u.y)),
+            (SubEdit::UDim2YScale(s), Variant::UDim2(u)) => Variant::UDim2(UDim2::new(u.x, UDim::new(*s, u.y.offset))),
+            (SubEdit::UDim2YOffset(o), Variant::UDim2(u)) => Variant::UDim2(UDim2::new(u.x, UDim::new(u.y.scale, *o))),
             // Studio RectPropertyItem sorts (x0, x1) and (y0, y1) so min <= max.
             (SubEdit::RectComp(i, x), Variant::Rect(r)) => {
                 let mut a = [r.min.x, r.min.y, r.max.x, r.max.y];
@@ -1063,12 +1048,8 @@ impl SubEdit {
                     Vector2::new(a[0].max(a[2]), a[1].max(a[3])),
                 ))
             }
-            (SubEdit::RangeMin(m), Variant::NumberRange(r)) => {
-                Variant::NumberRange(NumberRange::new(*m, r.max.max(*m)))
-            }
-            (SubEdit::RangeMax(m), Variant::NumberRange(r)) => {
-                Variant::NumberRange(NumberRange::new(r.min.min(*m), *m))
-            }
+            (SubEdit::RangeMin(m), Variant::NumberRange(r)) => Variant::NumberRange(NumberRange::new(*m, r.max.max(*m))),
+            (SubEdit::RangeMax(m), Variant::NumberRange(r)) => Variant::NumberRange(NumberRange::new(r.min.min(*m), *m)),
             (SubEdit::FontFamily(fam), Variant::Font(f)) => Variant::Font(RbxFont {
                 family: fam.clone(),
                 weight: f.weight,
@@ -1089,13 +1070,7 @@ impl SubEdit {
             }),
             (SubEdit::CFramePos(pos), Variant::CFrame(cf)) => {
                 let cur = Xform::from_cframe(cf);
-                Variant::CFrame(
-                    Xform {
-                        pos: *pos,
-                        rot: cur.rot,
-                    }
-                    .to_cframe(),
-                )
+                Variant::CFrame(Xform { pos: *pos, rot: cur.rot }.to_cframe())
             }
             (SubEdit::CFramePosAxis(i, x), Variant::CFrame(cf)) => {
                 let mut cur = Xform::from_cframe(cf);
@@ -1115,6 +1090,30 @@ impl SubEdit {
                 let mut xf = Xform::from_orientation_deg(cur.pos, deg);
                 xf.rot = Xform::round_rotation_if_exact(xf.rot);
                 Variant::CFrame(xf.to_cframe())
+            }
+            (SubEdit::FaceBit(bit, on), Variant::Faces(f)) => {
+                let bits = if *on { f.bits() | bit.bits() } else { f.bits() & !bit.bits() };
+                Variant::Faces(Faces::from_bits(bits).unwrap_or(*f))
+            }
+            (SubEdit::AxisBit(bit, on), Variant::Axes(a)) => {
+                let bits = if *on { a.bits() | bit.bits() } else { a.bits() & !bit.bits() };
+                Variant::Axes(Axes::from_bits(bits).unwrap_or(*a))
+            }
+            (SubEdit::RayOrigin(v), Variant::Ray(r)) => {
+                Variant::Ray(Ray::new(rustudio_core::math::rv3(*v), r.direction))
+            }
+            (SubEdit::RayOriginAxis(i, x), Variant::Ray(r)) => {
+                let mut a = [r.origin.x, r.origin.y, r.origin.z];
+                a[*i] = *x;
+                Variant::Ray(Ray::new(Vector3::new(a[0], a[1], a[2]), r.direction))
+            }
+            (SubEdit::RayDir(v), Variant::Ray(r)) => {
+                Variant::Ray(Ray::new(r.origin, rustudio_core::math::rv3(*v)))
+            }
+            (SubEdit::RayDirAxis(i, x), Variant::Ray(r)) => {
+                let mut a = [r.direction.x, r.direction.y, r.direction.z];
+                a[*i] = *x;
+                Variant::Ray(Ray::new(r.origin, Vector3::new(a[0], a[1], a[2])))
             }
             _ => return None,
         })
@@ -1138,14 +1137,7 @@ fn part_phys_array(doc: &doc::Document, r: Ref) -> [f32; 6] {
         Some(Variant::PhysicalProperties(PhysicalProperties::Custom(c))) => c.acoustic_absorption(),
         _ => 1.0,
     };
-    [
-        p.density,
-        p.friction,
-        p.elasticity,
-        p.friction_weight,
-        p.elasticity_weight,
-        acoustic,
-    ]
+    [p.density, p.friction, p.elasticity, p.friction_weight, p.elasticity_weight, acoustic]
 }
 
 fn material_variants_in_service(doc: &doc::Document) -> Vec<(String, u32)> {
@@ -1165,11 +1157,7 @@ fn material_variants_in_service(doc: &doc::Document) -> Vec<(String, u32)> {
             (i.name.clone(), base)
         })
         .collect();
-    out.sort_by(|a, b| {
-        a.0.to_ascii_lowercase()
-            .cmp(&b.0.to_ascii_lowercase())
-            .then(a.1.cmp(&b.1))
-    });
+    out.sort_by(|a, b| a.0.to_ascii_lowercase().cmp(&b.0.to_ascii_lowercase()).then(a.1.cmp(&b.1)));
     out.dedup();
     out
 }
@@ -1227,11 +1215,7 @@ impl PropertiesState {
 fn ensure_ime_output(ctx: &egui::Context, rect: Rect, clip: Rect) {
     let clipped = if rect.is_positive() {
         let inter = rect.intersect(clip);
-        if inter.is_positive() {
-            inter
-        } else {
-            rect
-        }
+        if inter.is_positive() { inter } else { rect }
     } else {
         clip
     };
@@ -1300,15 +1284,11 @@ impl Editor {
         self.props.last_ime_h = ime_h;
         // Studio: the filter field always, its shortcut in the hint; the
         // selection's class and name are in the panel's title.
-        let filter_hint =
-            if cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui() {
-                "Filter Properties".to_string()
-            } else {
-                format!(
-                    "Filter Properties ({})",
-                    crate::studio_ui::shortcut_label("Ctrl+Shift+P")
-                )
-            };
+        let filter_hint = if cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui() {
+            "Filter Properties".to_string()
+        } else {
+            format!("Filter Properties ({})", crate::studio_ui::shortcut_label("Ctrl+Shift+P"))
+        };
         let filter_resp = ui.add(
             egui::TextEdit::singleline(&mut self.props.filter)
                 .id(egui::Id::new(PROPS_FILTER_ID))
@@ -1338,10 +1318,7 @@ impl Editor {
             self.props.editing = None;
             self.props.select_all_pending = false;
         }
-        let can_collide = !matches!(
-            self.game.doc.prop(first, "CanCollide"),
-            Some(Variant::Bool(false))
-        );
+        let can_collide = !matches!(self.game.doc.prop(first, "CanCollide"), Some(Variant::Bool(false)));
         let mut cats = self
             .props
             .cache
@@ -1351,8 +1328,7 @@ impl Editor {
         // Multi-selection: keep only properties common to every selected class.
         if sel.len() > 1 {
             // Each distinct class once: a 1 000-part selection is a handful of classes.
-            let mut classes_set: rustc_hash::FxHashSet<rbx_dom_weak::Ustr> =
-                rustc_hash::FxHashSet::default();
+            let mut classes_set: rustc_hash::FxHashSet<rbx_dom_weak::Ustr> = rustc_hash::FxHashSet::default();
             for &r in &sel {
                 if let Some(inst) = self.game.doc.dom.get_by_ref(r) {
                     classes_set.insert(inst.class);
@@ -1373,10 +1349,8 @@ impl Editor {
             for cat in &mut cats {
                 cat.rows.retain(|row| match row {
                     Row::Prop(n, _) => {
-                        matches!(
-                            n.as_str(),
-                            "Name" | "ClassName" | "Parent" | "Archivable" | "UniqueId"
-                        ) || classes.iter().all(|c| has_prop(c, n))
+                        matches!(n.as_str(), "Name" | "ClassName" | "Parent" | "Archivable" | "UniqueId")
+                            || classes.iter().all(|c| has_prop(c, n))
                     }
                     Row::Frame(_, _) => classes.iter().all(|c| doc::is_a(c, frame_kind)),
                 });
@@ -1402,10 +1376,7 @@ impl Editor {
                                     Row::Prop(n, _) => {
                                         n.to_lowercase().contains(&filter)
                                             || (n == "AudioContent"
-                                                && matches!(
-                                                    class.as_str(),
-                                                    "Sound" | "AudioPlayer"
-                                                )
+                                                && matches!(class.as_str(), "Sound" | "AudioPlayer")
                                                 && "preview".contains(&filter))
                                     }
                                     Row::Frame(l, _) => l.to_lowercase().contains(&filter),
@@ -1424,12 +1395,8 @@ impl Editor {
                     }
                     for r in rows {
                         match r {
-                            Row::Prop(name, ro) => {
-                                self.prop_row(&mut p, &sel, first, &class, name, *ro, &mut edits)
-                            }
-                            Row::Frame(label, f) => {
-                                self.frame_rows(&mut p, &sel, first, label, *f, &mut edits)
-                            }
+                            Row::Prop(name, ro) => self.prop_row(&mut p, &sel, first, &class, name, *ro, &mut edits),
+                            Row::Frame(label, f) => self.frame_rows(&mut p, &sel, first, label, *f, &mut edits),
                         }
                     }
                 }
@@ -1451,13 +1418,15 @@ impl Editor {
                     let ui = p.ui;
                     ui.add_space(4.0);
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
-                    self.ui.addon_host.render_properties_sections(
-                        ui,
-                        &primary_id,
-                        &class,
-                        &primary_name,
-                        &sel_ids,
-                    );
+                    self.with_addon_host(|h| {
+                        h.render_properties_sections(
+                            ui,
+                            &primary_id,
+                            &class,
+                            &primary_name,
+                            &sel_ids,
+                        );
+                    });
                 }
             });
         self.hud.property_rows = self.props.drawn.len();
@@ -1476,11 +1445,7 @@ impl Editor {
     }
 
     fn toggle_category(&mut self, cat: &Category) {
-        let set = if cat.collapsed {
-            &mut self.props.unfolded
-        } else {
-            &mut self.props.folded
-        };
+        let set = if cat.collapsed { &mut self.props.unfolded } else { &mut self.props.folded };
         if !set.remove(&cat.name) {
             set.insert(cat.name.clone());
         }
@@ -1489,28 +1454,12 @@ impl Editor {
     /// A category band; returns true when it was clicked (fold / unfold).
     /// `plus`: draw Studio's "+" at the right (Tags, Attributes) and report
     /// its click through the returned flag's second meaning via `plus_hit`.
-    fn band(
-        &mut self,
-        p: &mut Painter,
-        name: &str,
-        folded: bool,
-        plus_hit: Option<&mut bool>,
-    ) -> bool {
+    fn band(&mut self, p: &mut Painter, name: &str, folded: bool, plus_hit: Option<&mut bool>) -> bool {
         let (r, resp) = p.band_row(name, CAT_H);
         let painter = p.ui.painter();
         painter.rect_filled(r, 0.0, band());
-        let tri =
-            Rect::from_center_size(Pos2::new(r.min.x + 10.0, r.center().y), Vec2::splat(12.0));
-        rustudio_engine::ti::paint(
-            painter,
-            tri,
-            if folded {
-                "caret-right-filled"
-            } else {
-                "caret-down-filled"
-            },
-            text(),
-        );
+        let tri = Rect::from_center_size(Pos2::new(r.min.x + 10.0, r.center().y), Vec2::splat(12.0));
+        rustudio_engine::ti::paint(painter, tri, if folded { "caret-right-filled" } else { "caret-down-filled" }, text());
         painter.text(
             Pos2::new(r.min.x + INDENT, r.center().y),
             egui::Align2::LEFT_CENTER,
@@ -1520,14 +1469,9 @@ impl Editor {
         );
         let mut clicked = resp.clicked();
         if let Some(hit) = plus_hit {
-            let pr =
-                Rect::from_center_size(Pos2::new(r.max.x - 14.0, r.center().y), Vec2::splat(14.0));
+            let pr = Rect::from_center_size(Pos2::new(r.max.x - 14.0, r.center().y), Vec2::splat(14.0));
             rustudio_engine::ti::paint(p.ui.painter(), pr, "plus", text());
-            if clicked
-                && resp
-                    .interact_pointer_pos()
-                    .is_some_and(|q| pr.expand(3.0).contains(q))
-            {
+            if clicked && resp.interact_pointer_pos().is_some_and(|q| pr.expand(3.0).contains(q)) {
                 *hit = true;
                 clicked = false;
             }
@@ -1538,53 +1482,22 @@ impl Editor {
 
     /// The two-column cell frame of a row: (row rect, name right edge, value rect).
     fn cells(p: &mut Painter, key: &str) -> (Rect, Rect, egui::Response) {
-        let row_h = if rustudio_core::rustudio_settings::mobile_ui() {
-            28.0
-        } else {
-            ROW_H
-        };
+        let row_h = if rustudio_core::rustudio_settings::mobile_ui() { 28.0 } else { ROW_H };
         let (r, resp) = p.row(key, row_h + 1.0);
         let painter = p.ui.painter();
         let line_col = grid_line();
-        painter.line_segment(
-            [
-                Pos2::new(r.min.x, r.max.y - 0.5),
-                Pos2::new(r.max.x, r.max.y - 0.5),
-            ],
-            Stroke::new(1.0, line_col),
-        );
+        painter.line_segment([Pos2::new(r.min.x, r.max.y - 0.5), Pos2::new(r.max.x, r.max.y - 0.5)], Stroke::new(1.0, line_col));
         let div = divider_x(r);
-        painter.line_segment(
-            [Pos2::new(div, r.min.y), Pos2::new(div, r.max.y)],
-            Stroke::new(1.0, line_col),
-        );
-        let value = Rect::from_min_max(
-            Pos2::new(div + 5.0, r.min.y),
-            Pos2::new(r.max.x - 4.0, r.max.y - 1.0),
-        );
+        painter.line_segment([Pos2::new(div, r.min.y), Pos2::new(div, r.max.y)], Stroke::new(1.0, line_col));
+        let value = Rect::from_min_max(Pos2::new(div + 5.0, r.min.y), Pos2::new(r.max.x - 4.0, r.max.y - 1.0));
         (r, value, resp)
     }
 
-    fn name_text(
-        p: &mut Painter,
-        r: Rect,
-        depth: f32,
-        name: &str,
-        color: Color32,
-        arrow: Option<bool>,
-    ) {
+    fn name_text(p: &mut Painter, r: Rect, depth: f32, name: &str, color: Color32, arrow: Option<bool>) {
         Self::name_text_styled(p, r, depth, name, color, arrow, false);
     }
 
-    fn name_text_styled(
-        p: &mut Painter,
-        r: Rect,
-        depth: f32,
-        name: &str,
-        color: Color32,
-        arrow: Option<bool>,
-        bold: bool,
-    ) {
+    fn name_text_styled(p: &mut Painter, r: Rect, depth: f32, name: &str, color: Color32, arrow: Option<bool>, bold: bool) {
         let div = divider_x(r);
         let (clip, text_right) = if depth < 0.0 {
             (r, (r.max.x - LABEL_RIGHT_PAD).max(r.min.x))
@@ -1598,16 +1511,7 @@ impl Editor {
         let x = r.min.x + INDENT + depth * 18.0;
         if let Some(open) = arrow {
             let tri = Rect::from_center_size(Pos2::new(x - 15.0, r.center().y), Vec2::splat(11.0));
-            rustudio_engine::ti::paint(
-                &painter,
-                tri,
-                if open {
-                    "caret-down-filled"
-                } else {
-                    "caret-right-filled"
-                },
-                color,
-            );
+            rustudio_engine::ti::paint(&painter, tri, if open { "caret-down-filled" } else { "caret-right-filled" }, color);
         }
         let font = if bold {
             FontId::new(FONT, egui::FontFamily::Name("bold".into()))
@@ -1645,13 +1549,7 @@ impl Editor {
 
     fn value_label(p: &mut Painter, v: Rect, text: &str, color: Color32) {
         let painter = p.ui.painter_at(v);
-        painter.text(
-            Pos2::new(v.min.x, v.center().y),
-            egui::Align2::LEFT_CENTER,
-            text,
-            FontId::proportional(FONT),
-            color,
-        );
+        painter.text(Pos2::new(v.min.x, v.center().y), egui::Align2::LEFT_CENTER, text, FontId::proportional(FONT), color);
     }
 
     /// An editable text cell: typing replaces the shown text, Enter or
@@ -1662,25 +1560,8 @@ impl Editor {
     /// inside places the caret where clicked, double-clicking picks the word or
     /// number under the pointer, triple-clicking selects the whole text, and
     /// dragging after a double-click extends word by word.
-    fn text_cell(
-        &mut self,
-        p: &mut Painter,
-        key: &str,
-        v: Rect,
-        shown: &str,
-        ro: bool,
-        clicked: bool,
-    ) -> Option<String> {
-        text_cell_on(
-            &mut self.props,
-            self.game.frame_no,
-            p,
-            key,
-            v,
-            shown,
-            ro,
-            clicked,
-        )
+    fn text_cell(&mut self, p: &mut Painter, key: &str, v: Rect, shown: &str, ro: bool, clicked: bool) -> Option<String> {
+        text_cell_on(&mut self.props, self.game.frame_no, p, key, v, shown, ro, clicked)
     }
 
     /// Cached undirected rigid-joint adjacency map for the current document state.
@@ -1689,9 +1570,7 @@ impl Editor {
         let journal = doc.journal_end();
         let mut slot = self.props.rigid_links.borrow_mut();
         if let Some((doc_id, saved_journal, links)) = slot.as_mut() {
-            if *doc_id == doc.id
-                && (*saved_journal == journal || self.only_camera_motion_since(*saved_journal))
-            {
+            if *doc_id == doc.id && (*saved_journal == journal || self.only_camera_motion_since(*saved_journal)) {
                 *saved_journal = journal;
                 return links.clone();
             }
@@ -1774,18 +1653,18 @@ impl Editor {
                     Some(Variant::String(s)) => Some(s.as_str()),
                     _ => None,
                 };
-                return sel[1..]
-                    .iter()
-                    .any(|&r| doc.dom.get_by_ref(r).map(|i| i.name.as_str()) != first_name);
+                return sel[1..].iter().any(|&r| {
+                    doc.dom.get_by_ref(r).map(|i| i.name.as_str()) != first_name
+                });
             }
             "ClassName" => {
                 let first_cls = match first_val {
                     Some(Variant::String(s)) => Some(s.as_str()),
                     _ => None,
                 };
-                return sel[1..]
-                    .iter()
-                    .any(|&r| doc.dom.get_by_ref(r).map(|i| i.class.as_str()) != first_cls);
+                return sel[1..].iter().any(|&r| {
+                    doc.dom.get_by_ref(r).map(|i| i.class.as_str()) != first_cls
+                });
             }
             "Parent" => {
                 let root = doc.dom.root_ref();
@@ -1851,12 +1730,7 @@ impl Editor {
 
     /// Short-circuiting predicate over `sel[1..]`'s property values (used only
     /// for expanded composite rows such as Vector3 / UDim2 / Rect / Font).
-    fn any_sel_other(
-        &self,
-        sel: &[Ref],
-        name: &str,
-        mut pred: impl FnMut(Option<&Variant>) -> bool,
-    ) -> bool {
+    fn any_sel_other(&self, sel: &[Ref], name: &str, mut pred: impl FnMut(Option<&Variant>) -> bool) -> bool {
         if sel.len() <= 1 {
             return false;
         }
@@ -1873,10 +1747,8 @@ impl Editor {
             };
             let cls = inst.class.as_str();
             if let Some(k) = key {
-                if !matches!(
-                    cls,
-                    "BodyColors" | "UICorner" | "MaterialService" | "Sound" | "AudioPlayer"
-                ) && !(cls == "Model" && name == "WorldPivot")
+                if !matches!(cls, "BodyColors" | "UICorner" | "MaterialService" | "Sound" | "AudioPlayer")
+                    && !(cls == "Model" && name == "WorldPivot")
                 {
                     if let Some(v) = inst.properties.get(&k) {
                         if pred(Some(v)) {
@@ -1922,62 +1794,34 @@ impl Editor {
     }
 
     fn prop_value(&self, r: Ref, class: &str, name: &str) -> Option<Variant> {
-        let parent_is_root = self
-            .game
-            .doc
-            .dom
-            .get_by_ref(r)
-            .is_some_and(|i| i.parent() == self.game.doc.dom.root_ref());
+        let parent_is_root = self.game.doc.dom.get_by_ref(r).is_some_and(|i| i.parent() == self.game.doc.dom.root_ref());
         match name {
-            "FieldOfView" if class == "Camera" && self.edit_camera() == Some(r) => {
-                Some(Variant::Float32(self.game.cam.fov_deg))
-            }
+            "FieldOfView" if class == "Camera" && self.edit_camera() == Some(r) => Some(Variant::Float32(self.game.cam.fov_deg)),
             "ClassName" => Some(Variant::String(class.to_string())),
-            "Name" => self
-                .game
-                .doc
-                .dom
-                .get_by_ref(r)
-                .map(|i| Variant::String(i.name.clone())),
+            "Name" => self.game.doc.dom.get_by_ref(r).map(|i| Variant::String(i.name.clone())),
             "Parent" if parent_is_root => Some(Variant::String(self.game.doc.title.clone())),
-            "Parent" => self
-                .game
-                .doc
-                .dom
-                .get_by_ref(r)
-                .map(|i| Variant::Ref(i.parent())),
+            "Parent" => self.game.doc.dom.get_by_ref(r).map(|i| Variant::Ref(i.parent())),
             // A Part resizes on every face by whole studs (Studio: "Right, Top,
             // Back, Left, Bottom, Front", 1).
-            "ResizeableFaces" if self.game.doc.prop(r, name).is_none() => Some(Variant::String(
-                "Right, Top, Back, Left, Bottom, Front".into(),
-            )),
+            "ResizeableFaces" if self.game.doc.prop(r, name).is_none() => {
+                Some(Variant::String("Right, Top, Back, Left, Bottom, Front".into()))
+            }
             "ResizeIncrement" if self.game.doc.prop(r, name).is_none() => Some(Variant::Int32(1)),
             // A part keeps only Color; its BrickColor is the nearest palette
             // colour (Studio shows both).
-            "BrickColor" => {
-                self.game
-                    .doc
-                    .prop(r, name)
-                    .or_else(|| match self.game.doc.prop(r, "Color") {
-                        Some(Variant::Color3uint8(c)) => {
-                            Some(Variant::BrickColor(nearest_brick([c.r, c.g, c.b])))
-                        }
-                        _ => None,
-                    })
-            }
+            "BrickColor" => self.game.doc.prop(r, name).or_else(|| match self.game.doc.prop(r, "Color") {
+                Some(Variant::Color3uint8(c)) => Some(Variant::BrickColor(nearest_brick([c.r, c.g, c.b]))),
+                _ => None,
+            }),
             // A part's assembly mass facts, computed across its rigidly joined
             // assembly (`Weld`, `Snap`, `Glue`, `Motor*`, `WeldConstraint`,
             // `RigidConstraint`, kinematic `AnimationConstraint`).
-            "Mass" | "AssemblyMass" | "AssemblyRootPart" | "AssemblyCenterOfMass"
-                if doc::is_a(class, "BasePart") =>
-            {
+            "Mass" | "AssemblyMass" | "AssemblyRootPart" | "AssemblyCenterOfMass" if doc::is_a(class, "BasePart") => {
                 let doc = &self.game.doc;
                 let links = self.cached_rigid_links();
                 if !links.contains_key(&r) {
                     return Some(match name {
-                        "Mass" => {
-                            Variant::Float32(rustudio_physics::physics::part_mass(doc, r).mass)
-                        }
+                        "Mass" => Variant::Float32(rustudio_physics::physics::part_mass(doc, r).mass),
                         "AssemblyRootPart" => Variant::Ref(r),
                         "AssemblyMass" => {
                             if part_is_anchored(doc, r) {
@@ -1988,10 +1832,8 @@ impl Editor {
                         }
                         _ => {
                             let pm = rustudio_physics::physics::part_mass(doc, r);
-                            let xf = rustudio_render::scene::xform_of(doc, r).unwrap_or(Xform {
-                                pos: Vec3::ZERO,
-                                rot: Mat3::IDENTITY,
-                            });
+                            let xf = rustudio_render::scene::xform_of(doc, r)
+                                .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
                             Variant::Vector3(rustudio_core::math::rv3(xf.apply(pm.com)))
                         }
                     });
@@ -2020,11 +1862,8 @@ impl Editor {
                             let pm = rustudio_physics::physics::part_mass(doc, p);
                             let em = eff_mass(p);
                             if em > 0.0 {
-                                let xf =
-                                    rustudio_render::scene::xform_of(doc, p).unwrap_or(Xform {
-                                        pos: Vec3::ZERO,
-                                        rot: Mat3::IDENTITY,
-                                    });
+                                let xf = rustudio_render::scene::xform_of(doc, p)
+                                    .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
                                 weighted += xf.apply(pm.com) * em;
                                 total_m += em;
                             }
@@ -2055,12 +1894,7 @@ impl Editor {
             "CurrentAngle" | "CurrentPosition" | "CurrentDistance" | "CurrentLength"
                 if doc::is_a(class, "Constraint") =>
             {
-                Some(Variant::Float32(constraint_current_readout(
-                    &self.game.doc,
-                    r,
-                    class,
-                    name,
-                )))
+                Some(Variant::Float32(constraint_current_readout(&self.game.doc, r, class, name)))
             }
             // Studio shows PhysicalProperties as a checkbox: Current is always
             // ticked (greyed), Custom is ticked when set.
@@ -2072,13 +1906,7 @@ impl Editor {
             )),
             // GUI computed layout properties from the live GUI pass (GuiBox).
             "AbsolutePosition" if doc::is_a(class, "GuiBase2d") => {
-                let pos = self
-                    .game
-                    .gui
-                    .layout
-                    .get(&r)
-                    .map(|b| b.pos)
-                    .unwrap_or([0.0, 0.0]);
+                let pos = self.game.gui.layout.get(&r).map(|b| b.pos).unwrap_or([0.0, 0.0]);
                 Some(Variant::Vector2(Vector2::new(pos[0], pos[1])))
             }
             "AbsoluteSize" if doc::is_a(class, "GuiBase2d") => {
@@ -2096,43 +1924,19 @@ impl Editor {
                 Some(Variant::Float32(rot))
             }
             "TextBounds" if doc::is_a(class, "GuiObject") => {
-                let tb = self
-                    .game
-                    .gui
-                    .layout
-                    .get(&r)
-                    .and_then(|b| b.text)
-                    .unwrap_or([0.0, 0.0]);
+                let tb = self.game.gui.layout.get(&r).and_then(|b| b.text).unwrap_or([0.0, 0.0]);
                 Some(Variant::Vector2(Vector2::new(tb[0], tb[1])))
             }
             "TextFits" if doc::is_a(class, "GuiObject") => {
-                let fits = self
-                    .game
-                    .gui
-                    .layout
-                    .get(&r)
-                    .map(|b| b.text_fits)
-                    .unwrap_or(true);
+                let fits = self.game.gui.layout.get(&r).map(|b| b.text_fits).unwrap_or(true);
                 Some(Variant::Bool(fits))
             }
             "AbsoluteCanvasSize" if doc::is_a(class, "ScrollingFrame") => {
-                let sz = self
-                    .game
-                    .gui
-                    .layout
-                    .get(&r)
-                    .and_then(|b| b.canvas)
-                    .unwrap_or([0.0, 0.0]);
+                let sz = self.game.gui.layout.get(&r).and_then(|b| b.canvas).unwrap_or([0.0, 0.0]);
                 Some(Variant::Vector2(Vector2::new(sz[0], sz[1])))
             }
             "AbsoluteWindowSize" if doc::is_a(class, "ScrollingFrame") => {
-                let sz = self
-                    .game
-                    .gui
-                    .layout
-                    .get(&r)
-                    .and_then(|b| b.window)
-                    .unwrap_or([0.0, 0.0]);
+                let sz = self.game.gui.layout.get(&r).and_then(|b| b.window).unwrap_or([0.0, 0.0]);
                 Some(Variant::Vector2(Vector2::new(sz[0], sz[1])))
             }
             "ContentText" if matches!(class, "TextLabel" | "TextButton" | "TextBox") => {
@@ -2141,11 +1945,7 @@ impl Editor {
                     _ => String::new(),
                 };
                 let rich = matches!(self.game.doc.prop(r, "RichText"), Some(Variant::Bool(true)));
-                Some(Variant::String(if rich {
-                    strip_rich_tags(&text)
-                } else {
-                    text
-                }))
+                Some(Variant::String(if rich { strip_rich_tags(&text) } else { text }))
             }
             // Image / ImageContent twin fallback on ImageLabel / ImageButton.
             "Image" | "ImageContent" if matches!(class, "ImageLabel" | "ImageButton") => {
@@ -2159,11 +1959,7 @@ impl Editor {
                 let uri = if !primary.is_empty() {
                     primary
                 } else {
-                    read(if name == "ImageContent" {
-                        "Image"
-                    } else {
-                        "ImageContent"
-                    })
+                    read(if name == "ImageContent" { "Image" } else { "ImageContent" })
                 };
                 if name == "ImageContent" {
                     Some(Variant::Content(rbx_dom_weak::types::Content::from(uri)))
@@ -2205,9 +2001,7 @@ impl Editor {
             // parent part's frame (and any Bones above it). Nothing stores
             // them as separate properties, so reading them from the document
             // would show zero.
-            "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis"
-                if doc::is_a(class, "Attachment") =>
-            {
+            "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis" if doc::is_a(class, "Attachment") => {
                 let doc = &self.game.doc;
                 let world = name.starts_with("World");
                 let xf = if world {
@@ -2215,11 +2009,7 @@ impl Editor {
                 } else {
                     rustudio_core::attachment::local(doc, r, false)
                 };
-                let axis = if name.ends_with("SecondaryAxis") {
-                    xf.rot.y_axis
-                } else {
-                    xf.rot.x_axis
-                };
+                let axis = if name.ends_with("SecondaryAxis") { xf.rot.y_axis } else { xf.rot.x_axis };
                 Some(Variant::Vector3(rustudio_core::math::rv3(axis)))
             }
             // WorldCFrame is computed from the attachment's CFrame and its
@@ -2227,8 +2017,7 @@ impl Editor {
             // property. (The row itself is a Position / Orientation frame;
             // this covers reads outside the row, such as multi-selection.)
             "WorldCFrame" if doc::is_a(class, "Attachment") => {
-                rustudio_core::attachment::world(&self.game.doc, r, false)
-                    .map(|xf| Variant::CFrame(xf.to_cframe()))
+                rustudio_core::attachment::world(&self.game.doc, r, false).map(|xf| Variant::CFrame(xf.to_cframe()))
             }
             "Use2022Materials" if class == "MaterialService" => {
                 let on = self
@@ -2237,46 +2026,29 @@ impl Editor {
                     .dom
                     .get_by_ref(r)
                     .and_then(|inst| {
-                        ["Use2022Materials", "Use2022MaterialsXml"]
-                            .iter()
-                            .find_map(|k| match inst.properties.get(&ustr(k)) {
-                                Some(Variant::Bool(b)) => Some(*b),
-                                _ => None,
-                            })
+                        ["Use2022Materials", "Use2022MaterialsXml"].iter().find_map(|k| match inst.properties.get(&ustr(k)) {
+                            Some(Variant::Bool(b)) => Some(*b),
+                            _ => None,
+                        })
                     })
                     .unwrap_or(false);
                 Some(Variant::Bool(on))
             }
-            _ if class == "MaterialService" && name.ends_with("Name") => self
-                .game
-                .doc
-                .prop(r, name)
-                .or_else(|| Some(Variant::String(String::new()))),
-            _ if matches!(class, "Sound" | "AudioPlayer")
-                && self.live_sound_prop(r, name).is_some() =>
-            {
+            _ if class == "MaterialService" && name.ends_with("Name") => {
+                self.game.doc.prop(r, name).or_else(|| Some(Variant::String(String::new())))
+            }
+            _ if matches!(class, "Sound" | "AudioPlayer") && self.live_sound_prop(r, name).is_some() => {
                 self.live_sound_prop(r, name)
             }
-            _ => self
-                .game
-                .doc
-                .prop(r, name)
-                .or_else(|| typed_empty(class, name)),
+            _ => self.game.doc.prop(r, name).or_else(|| typed_empty(class, name)),
         }
     }
 
-    fn prop_row(
-        &mut self,
-        p: &mut Painter,
-        sel: &[Ref],
-        first: Ref,
-        class: &str,
-        name: &str,
-        ro_api: bool,
-        edits: &mut Vec<Edit>,
-    ) {
+    fn prop_row(&mut self, p: &mut Painter, sel: &[Ref], first: Ref, class: &str, name: &str, ro_api: bool, edits: &mut Vec<Edit>) {
         let audio_content_row = name == "AudioContent" && matches!(class, "Sound" | "AudioPlayer");
         let audio_folded = self.props.open_rows.contains("fold:AudioContent");
+        let cframe_fold_key = format!("fold:{name}");
+        let cframe_folded = self.props.open_rows.contains(&cframe_fold_key);
         let open = self.props.open_rows.contains(name);
         let (r, v, resp) = Self::cells(p, name);
         self.props.row_rects.insert(name.to_string(), r);
@@ -2290,24 +2062,18 @@ impl Editor {
             && !open
             && !is_active
             && !audio_content_row
+            && !matches!(self.game.doc.prop(first, name).or_else(|| typed_empty(class, name)), Some(Variant::CFrame(_)))
             && !resp.clicked()
             && self.props.editing.as_ref().is_none_or(|(k, _)| k != name)
-            && self
-                .props
-                .slider_drag
-                .as_ref()
-                .is_none_or(|s| s.prop != name)
+            && self.props.slider_drag.as_ref().is_none_or(|s| s.prop != name)
             && !egui::Popup::is_any_open(p.ui.ctx())
         {
             return;
         }
-        let parent_is_root = self
-            .game
-            .doc
-            .dom
-            .get_by_ref(first)
-            .is_some_and(|i| i.parent() == self.game.doc.dom.root_ref());
+        let parent_is_root = self.game.doc.dom.get_by_ref(first).is_some_and(|i| i.parent() == self.game.doc.dom.root_ref());
         let value = self.prop_value(first, class, name);
+        let is_cframe = matches!(value, Some(Variant::CFrame(_)));
+        let row_open = if is_cframe { !cframe_folded } else { open };
         let mixed = self.is_prop_mixed(sel, value.as_ref(), name);
         let ro = ro_api
             || matches!(name, "ClassName" | "UniqueId" | "IsInSandbox")
@@ -2326,70 +2092,35 @@ impl Editor {
                 | Some(Variant::NumberRange(_))
                 | Some(Variant::Font(_))
                 | Some(Variant::CFrame(_))
+                | Some(Variant::Faces(_))
+                | Some(Variant::Axes(_))
+                | Some(Variant::Ray(_))
         );
         if is_active {
             // Studio's selected row: the name cell in the selection blue.
             let div = divider_x(r);
-            p.ui.painter().rect_filled(
-                Rect::from_min_max(r.min, Pos2::new(div, r.max.y - 1.0)),
-                0.0,
-                row_sel(),
-            );
+            p.ui.painter().rect_filled(Rect::from_min_max(r.min, Pos2::new(div, r.max.y - 1.0)), 0.0, row_sel());
         }
-        let custom_set =
-            name == "CustomPhysicalProperties" && matches!(value, Some(Variant::Bool(true)));
+        let custom_set = name == "CustomPhysicalProperties" && matches!(value, Some(Variant::Bool(true)));
         let phys_expandable = custom_set || name == "CurrentPhysicalProperties";
         let arrow = if audio_content_row {
             Some(!audio_folded)
         } else if phys_expandable {
             Some(open)
         } else {
-            vec_like
-                .then_some(open)
-                .or(
-                    (matches!(value, Some(Variant::Faces(_))) || name == "ResizeableFaces")
-                        .then_some(false),
-                )
+            vec_like.then_some(row_open)
         };
         let name_color = if is_active { row_sel_fg(color) } else { color };
         Self::name_text_styled(p, r, 0.0, name, name_color, arrow, bold);
-        let mut reset_clicked = false;
-        if bold && !ro && name != "Name" {
-            if let Some(def) = doc::class_default(class, name) {
-                let div = divider_x(r);
-                let btn_rect = Rect::from_min_max(
-                    Pos2::new(div - 20.0, r.min.y + 1.0),
-                    Pos2::new(div - 2.0, r.max.y - 2.0),
-                );
-                let btn_resp = p.ui.interact(
-                    btn_rect,
-                    p.ui.id().with(("prop_reset", name)),
-                    egui::Sense::click(),
-                );
-                let fg = if btn_resp.hovered() {
-                    text()
-                } else {
-                    read_only()
-                };
-                p.ui.painter().text(
-                    btn_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    "↺",
-                    egui::FontId::proportional(12.0),
-                    fg,
-                );
-                if btn_resp.on_hover_text("Reset to default").clicked() {
-                    edits.push(Edit::Prop(name.to_string(), def));
-                    reset_clicked = true;
-                }
-            }
-        }
-
         let on_name = resp.interact_pointer_pos().is_some_and(|q| q.x < v.min.x);
-        if resp.clicked() && on_name && !reset_clicked {
+        if resp.clicked() && on_name {
             if audio_content_row {
                 if !self.props.open_rows.remove("fold:AudioContent") {
                     self.props.open_rows.insert("fold:AudioContent".to_string());
+                }
+            } else if is_cframe {
+                if !self.props.open_rows.remove(&cframe_fold_key) {
+                    self.props.open_rows.insert(cframe_fold_key);
                 }
             } else if vec_like || phys_expandable {
                 if !self.props.open_rows.remove(name) {
@@ -2403,51 +2134,7 @@ impl Editor {
         };
         match &value {
             Variant::Bool(b) => {
-                let br = Rect::from_min_size(
-                    Pos2::new(v.min.x + 2.0, v.center().y - 7.0),
-                    Vec2::splat(14.0),
-                );
-                let painter = p.ui.painter();
-                if mixed {
-                    // Studio tri-state indeterminate checkbox when multi-selected values differ.
-                    painter.rect_filled(
-                        br,
-                        2.0,
-                        if ro {
-                            read_only()
-                        } else {
-                            rustudio_engine::theme::text_dim()
-                        },
-                    );
-                    let dash = Rect::from_center_size(br.center(), Vec2::new(8.0, 2.0));
-                    painter.rect_filled(dash, 0.5, rustudio_engine::theme::panel());
-                } else if *b {
-                    painter.rect_filled(
-                        br,
-                        2.0,
-                        if ro {
-                            read_only()
-                        } else {
-                            rustudio_engine::theme::text()
-                        },
-                    );
-                    rustudio_engine::ti::paint(
-                        painter,
-                        br.shrink(1.0),
-                        "check",
-                        rustudio_engine::theme::panel(),
-                    );
-                } else {
-                    painter.rect_filled(br, 2.0, box_off());
-                    if !is_dark_theme() {
-                        painter.rect_stroke(
-                            br,
-                            2.0,
-                            Stroke::new(1.0, rustudio_engine::theme::divider()),
-                            egui::StrokeKind::Inside,
-                        );
-                    }
-                }
+                paint_checkbox(p.ui.painter(), v, *b, mixed, ro);
                 if clicked_value && !ro {
                     let next = if mixed { true } else { !*b };
                     if name == "CustomPhysicalProperties" && next {
@@ -2467,12 +2154,7 @@ impl Editor {
                     let vals: Vec<[f32; 6]> = sel
                         .iter()
                         .copied()
-                        .filter(|r| {
-                            self.game
-                                .doc
-                                .class_of(*r)
-                                .is_some_and(|c| doc::is_a(&c, "BasePart"))
-                        })
+                        .filter(|r| self.game.doc.class_of(*r).is_some_and(|c| doc::is_a(&c, "BasePart")))
                         .map(|r| part_phys_array(&self.game.doc, r))
                         .collect();
                     let sub_ro = ro || name == "CurrentPhysicalProperties";
@@ -2484,22 +2166,9 @@ impl Editor {
                         let first_v = vals.first().map(|a| a[idx]).unwrap_or(0.0);
                         let field_mixed = vals.len() > 1
                             && vals.iter().skip(1).any(|a| (a[idx] - first_v).abs() > 1e-4);
-                        let shown = if field_mixed {
-                            String::new()
-                        } else {
-                            fmt_num(first_v as f64)
-                        };
-                        let on_sub_val = sresp
-                            .interact_pointer_pos()
-                            .is_some_and(|q| q.x >= sv.min.x);
-                        if let Some(t) = self.text_cell(
-                            p,
-                            &key,
-                            sv,
-                            &shown,
-                            sub_ro,
-                            sresp.clicked() && on_sub_val && !sub_ro,
-                        ) {
+                        let shown = if field_mixed { String::new() } else { fmt_num(first_v as f64) };
+                        let on_sub_val = sresp.interact_pointer_pos().is_some_and(|q| q.x >= sv.min.x);
+                        if let Some(t) = self.text_cell(p, &key, sv, &shown, sub_ro, sresp.clicked() && on_sub_val && !sub_ro) {
                             if let Ok(parsed) = t.trim().parse::<f32>() {
                                 if parsed.is_finite() {
                                     edits.push(Edit::CustomPhysField(idx, parsed.clamp(lo, hi)));
@@ -2512,38 +2181,16 @@ impl Editor {
             Variant::Color3(_) | Variant::Color3uint8(_) | Variant::BrickColor(_) => {
                 let (rgb, label) = match &value {
                     Variant::Color3(c) => {
-                        let rgb = [
-                            (c.r * 255.0).round() as u8,
-                            (c.g * 255.0).round() as u8,
-                            (c.b * 255.0).round() as u8,
-                        ];
+                        let rgb = [(c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8, (c.b * 255.0).round() as u8];
                         (rgb, None)
                     }
                     Variant::Color3uint8(c) => ([c.r, c.g, c.b], None),
-                    Variant::BrickColor(b) => {
-                        (rustudio_render::scene::brick_rgb(*b), Some(b.to_string()))
-                    }
+                    Variant::BrickColor(b) => (rustudio_render::scene::brick_rgb(*b), Some(b.to_string())),
                     _ => unreachable!(),
                 };
-                let sw = Rect::from_min_size(
-                    Pos2::new(v.min.x + 2.0, v.center().y - 6.0),
-                    Vec2::splat(12.0),
-                );
-                p.ui.painter().rect_filled(
-                    sw,
-                    1.0,
-                    if mixed {
-                        box_off()
-                    } else {
-                        Color32::from_rgb(rgb[0], rgb[1], rgb[2])
-                    },
-                );
-                p.ui.painter().rect_stroke(
-                    sw,
-                    1.0,
-                    Stroke::new(1.0, band()),
-                    egui::StrokeKind::Inside,
-                );
+                let sw = Rect::from_min_size(Pos2::new(v.min.x + 2.0, v.center().y - 6.0), Vec2::splat(12.0));
+                p.ui.painter().rect_filled(sw, 1.0, if mixed { box_off() } else { Color32::from_rgb(rgb[0], rgb[1], rgb[2]) });
+                p.ui.painter().rect_stroke(sw, 1.0, Stroke::new(1.0, band()), egui::StrokeKind::Inside);
                 let text = if mixed {
                     String::new()
                 } else {
@@ -2560,14 +2207,7 @@ impl Editor {
                     }
                 };
                 let tv = Rect::from_min_max(Pos2::new(sw.max.x + 6.0, v.min.y), v.max);
-                self.ui_rects.insert(
-                    if matches!(value, Variant::BrickColor(_)) {
-                        "props.brickcolor"
-                    } else {
-                        "props.color"
-                    },
-                    v,
-                );
+                self.ui_rects.insert(if matches!(value, Variant::BrickColor(_)) { "props.brickcolor" } else { "props.color" }, v);
                 if ro {
                     Self::value_label(p, tv, &text, color);
                 } else if matches!(value, Variant::BrickColor(_)) {
@@ -2588,29 +2228,14 @@ impl Editor {
                     if clicked_value && on_swatch {
                         self.open_color_dialog(name, rgb);
                     }
-                    let plain = if mixed {
-                        String::new()
-                    } else {
-                        format!("{}, {}, {}", rgb[0], rgb[1], rgb[2])
-                    };
+                    let plain = if mixed { String::new() } else { format!("{}, {}, {}", rgb[0], rgb[1], rgb[2]) };
                     let editing = self.props.editing.as_ref().is_some_and(|(k, _)| k == name);
                     if !editing {
                         Self::value_label(p, tv, &text, color);
                     }
-                    if let Some(t) = self.text_cell(
-                        p,
-                        name,
-                        if editing { tv } else { Rect::NOTHING },
-                        &plain,
-                        false,
-                        clicked_value && !on_swatch,
-                    ) {
+                    if let Some(t) = self.text_cell(p, name, if editing { tv } else { Rect::NOTHING }, &plain, false, clicked_value && !on_swatch) {
                         if let Some(n) = parse_nums(&t, 3) {
-                            let c = [
-                                n[0].clamp(0.0, 255.0) as u8,
-                                n[1].clamp(0.0, 255.0) as u8,
-                                n[2].clamp(0.0, 255.0) as u8,
-                            ];
+                            let c = [n[0].clamp(0.0, 255.0) as u8, n[1].clamp(0.0, 255.0) as u8, n[2].clamp(0.0, 255.0) as u8];
                             edits.push(Edit::Prop(name.to_string(), color_variant(&value, c)));
                         }
                     }
@@ -2618,19 +2243,12 @@ impl Editor {
             }
             Variant::ColorSequence(seq) => {
                 // Studio ColorSequencePropertyItem: swatch/gradient + "[r, g, b]" or "<ColorSequence>".
-                let sw = Rect::from_min_size(
-                    Pos2::new(v.min.x + 2.0, v.center().y - 6.0),
-                    Vec2::new(24.0, 12.0),
-                );
+                let sw = Rect::from_min_size(Pos2::new(v.min.x + 2.0, v.center().y - 6.0), Vec2::new(24.0, 12.0));
                 if mixed || seq.keypoints.is_empty() {
                     p.ui.painter().rect_filled(sw, 1.0, box_off());
                 } else if seq.keypoints.len() == 1 {
                     let c = seq.keypoints[0].color;
-                    let c32 = Color32::from_rgb(
-                        (c.r * 255.0).round() as u8,
-                        (c.g * 255.0).round() as u8,
-                        (c.b * 255.0).round() as u8,
-                    );
+                    let c32 = Color32::from_rgb((c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8, (c.b * 255.0).round() as u8);
                     p.ui.painter().rect_filled(sw, 1.0, c32);
                 } else {
                     // Paint gradient preview strip across the swatch.
@@ -2639,53 +2257,20 @@ impl Editor {
                         let (a, b) = (&w[0], &w[1]);
                         let x0 = sw.min.x + a.time.clamp(0.0, 1.0) * sw.width();
                         let x1 = sw.min.x + b.time.clamp(0.0, 1.0) * sw.width();
-                        let ca = Color32::from_rgb(
-                            (a.color.r * 255.0).round() as u8,
-                            (a.color.g * 255.0).round() as u8,
-                            (a.color.b * 255.0).round() as u8,
-                        );
-                        let cb = Color32::from_rgb(
-                            (b.color.r * 255.0).round() as u8,
-                            (b.color.g * 255.0).round() as u8,
-                            (b.color.b * 255.0).round() as u8,
-                        );
+                        let ca = Color32::from_rgb((a.color.r * 255.0).round() as u8, (a.color.g * 255.0).round() as u8, (a.color.b * 255.0).round() as u8);
+                        let cb = Color32::from_rgb((b.color.r * 255.0).round() as u8, (b.color.g * 255.0).round() as u8, (b.color.b * 255.0).round() as u8);
                         let base = mesh.vertices.len() as u32;
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos: Pos2::new(x0, sw.min.y),
-                            uv: egui::epaint::WHITE_UV,
-                            color: ca,
-                        });
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos: Pos2::new(x1, sw.min.y),
-                            uv: egui::epaint::WHITE_UV,
-                            color: cb,
-                        });
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos: Pos2::new(x1, sw.max.y),
-                            uv: egui::epaint::WHITE_UV,
-                            color: cb,
-                        });
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos: Pos2::new(x0, sw.max.y),
-                            uv: egui::epaint::WHITE_UV,
-                            color: ca,
-                        });
+                        mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x0, sw.min.y), uv: egui::epaint::WHITE_UV, color: ca });
+                        mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x1, sw.min.y), uv: egui::epaint::WHITE_UV, color: cb });
+                        mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x1, sw.max.y), uv: egui::epaint::WHITE_UV, color: cb });
+                        mesh.vertices.push(egui::epaint::Vertex { pos: Pos2::new(x0, sw.max.y), uv: egui::epaint::WHITE_UV, color: ca });
                         mesh.add_triangle(base, base + 1, base + 2);
                         mesh.add_triangle(base, base + 2, base + 3);
                     }
                     p.ui.painter().add(egui::Shape::mesh(mesh));
                 }
-                p.ui.painter().rect_stroke(
-                    sw,
-                    1.0,
-                    Stroke::new(1.0, band()),
-                    egui::StrokeKind::Inside,
-                );
-                let text = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                p.ui.painter().rect_stroke(sw, 1.0, Stroke::new(1.0, band()), egui::StrokeKind::Inside);
+                let text = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 if ro {
                     let tv = Rect::from_min_max(Pos2::new(sw.max.x + 6.0, v.min.y), v.max);
                     Self::value_label(p, tv, &text, color);
@@ -2698,18 +2283,13 @@ impl Editor {
                             Pos2::new(v.max.x - btn_w, v.min.y + 1.0),
                             Pos2::new(v.max.x - 1.0, v.max.y - 1.0),
                         );
-                        let btn_resp = p.ui.interact(
-                            btn_r,
-                            egui::Id::new(("color_seq_editor_btn", name)),
-                            Sense::click(),
-                        );
+                        let btn_resp = p.ui.interact(btn_r, egui::Id::new(("color_seq_editor_btn", name)), Sense::click());
                         let bg = if btn_resp.hovered() || btn_resp.is_pointer_button_down_on() {
                             dropdown_bg(true)
                         } else {
                             dropdown_bg(false)
                         };
-                        p.ui.painter()
-                            .rect_filled(btn_r, if mobile { 4.0 } else { 2.0 }, bg);
+                        p.ui.painter().rect_filled(btn_r, if mobile { 4.0 } else { 2.0 }, bg);
                         p.ui.painter().text(
                             btn_r.center(),
                             egui::Align2::CENTER_CENTER,
@@ -2717,20 +2297,14 @@ impl Editor {
                             FontId::proportional(FONT),
                             crate::properties::text(),
                         );
-                        let clicked = btn_resp
-                            .on_hover_text("Open ColorSequence Editor")
-                            .clicked();
+                        let clicked = btn_resp.on_hover_text("Open ColorSequence Editor").clicked();
                         (btn_r.min.x - 2.0, clicked)
                     } else {
                         (v.max.x, false)
                     };
-                    let tv = Rect::from_min_max(
-                        Pos2::new(sw.max.x + 6.0, v.min.y),
-                        Pos2::new(text_max_x.max(sw.max.x + 6.0), v.max.y),
-                    );
+                    let tv = Rect::from_min_max(Pos2::new(sw.max.x + 6.0, v.min.y), Pos2::new(text_max_x.max(sw.max.x + 6.0), v.max.y));
                     let on_swatch = resp.interact_pointer_pos().is_some_and(|q| q.x < tv.min.x);
-                    let on_btn =
-                        has_btn && resp.interact_pointer_pos().is_some_and(|q| q.x >= tv.max.x);
+                    let on_btn = has_btn && resp.interact_pointer_pos().is_some_and(|q| q.x >= tv.max.x);
                     if btn_clicked || (clicked_value && (on_swatch || on_btn)) {
                         crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                         self.open_color_sequence_editor(sel, name);
@@ -2746,14 +2320,7 @@ impl Editor {
                     if !editing {
                         Self::value_label(p, tv, &text, color);
                     }
-                    if let Some(t) = self.text_cell(
-                        p,
-                        name,
-                        if editing { tv } else { Rect::NOTHING },
-                        &plain,
-                        false,
-                        clicked_value && !on_swatch && !btn_clicked && !on_btn,
-                    ) {
+                    if let Some(t) = self.text_cell(p, name, if editing { tv } else { Rect::NOTHING }, &plain, false, clicked_value && !on_swatch && !btn_clicked && !on_btn) {
                         if let Some(nv) = parse_like(&value, &t) {
                             edits.push(Edit::Prop(name.to_string(), nv));
                         }
@@ -2770,8 +2337,7 @@ impl Editor {
                     .as_deref()
                     .and_then(|t| doc::db().enums.get(t))
                     .map(|e| {
-                        let mut v: Vec<(String, u32)> =
-                            e.items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+                        let mut v: Vec<(String, u32)> = e.items.iter().map(|(k, v)| (k.to_string(), *v)).collect();
                         v.sort_by_key(|(_, n)| *n);
                         v
                     })
@@ -2779,11 +2345,7 @@ impl Editor {
                 let cur_name = if mixed {
                     String::new()
                 } else {
-                    items
-                        .iter()
-                        .find(|(_, n)| *n == cur)
-                        .map(|(k, _)| k.clone())
-                        .unwrap_or_else(|| cur.to_string())
+                    items.iter().find(|(_, n)| *n == cur).map(|(k, _)| k.clone()).unwrap_or_else(|| cur.to_string())
                 };
                 Self::value_label(p, v, &cur_name, color);
                 if !ro {
@@ -2811,8 +2373,7 @@ impl Editor {
                                 items.iter().position(|(_, n)| *n == cur)
                             };
                             let (now, typed, arrow_delta, close_key) = p.ui.ctx().input(|i| {
-                                let mods_clear =
-                                    !i.modifiers.ctrl && !i.modifiers.command && !i.modifiers.alt;
+                                let mods_clear = !i.modifiers.ctrl && !i.modifiers.command && !i.modifiers.alt;
                                 let mut typed = String::new();
                                 if mods_clear {
                                     for ev in &i.events {
@@ -2828,8 +2389,7 @@ impl Editor {
                                 } else {
                                     0
                                 };
-                                let close = i.key_pressed(egui::Key::Enter)
-                                    || i.key_pressed(egui::Key::Escape);
+                                let close = i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape);
                                 (i.time, typed, delta, close)
                             });
                             if close_key {
@@ -2872,80 +2432,53 @@ impl Editor {
                     // rows, scrollbar on the right edge, ~12 rows tall.
                     const ITEM_H: f32 = 19.0;
                     let width = v.width().max(120.0);
-                    egui::Popup::new(
-                        id,
-                        p.ui.ctx().clone(),
-                        egui::PopupAnchor::Position(v.left_bottom()),
-                        p.ui.layer_id(),
-                    )
-                    .kind(egui::PopupKind::Menu)
-                    .open_memory(None)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-                    .width(width)
-                    .frame(
-                        egui::Frame::popup(p.ui.style())
-                            .inner_margin(egui::Margin::same(2))
-                            .corner_radius(0),
-                    )
-                    .show(|ui| {
-                        ui.set_width(width - 4.0);
-                        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                        egui::ScrollArea::vertical()
-                            .max_height(ITEM_H * 12.0)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                for (k, n) in &items {
-                                    let (r, resp) = ui.allocate_exact_size(
-                                        egui::vec2(ui.available_width(), ITEM_H),
-                                        Sense::click(),
-                                    );
-                                    let is_sel = !effective_mixed && *n == effective_cur;
-                                    if is_sel || resp.hovered() {
-                                        let bg = if is_sel {
-                                            row_sel()
-                                        } else {
-                                            rustudio_engine::theme::panel_alt()
-                                        };
-                                        ui.painter().rect_filled(r, 0.0, bg);
+                    egui::Popup::new(id, p.ui.ctx().clone(), egui::PopupAnchor::Position(v.left_bottom()), p.ui.layer_id())
+                        .kind(egui::PopupKind::Menu)
+                        .open_memory(None)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                        .width(width)
+                        .frame(egui::Frame::popup(p.ui.style()).inner_margin(egui::Margin::same(2)).corner_radius(0))
+                        .show(|ui| {
+                            ui.set_width(width - 4.0);
+                            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                            egui::ScrollArea::vertical()
+                                .max_height(ITEM_H * 12.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    for (k, n) in &items {
+                                        let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                        let is_sel = !effective_mixed && *n == effective_cur;
+                                        if is_sel || resp.hovered() {
+                                            let bg = if is_sel { row_sel() } else { rustudio_engine::theme::panel_alt() };
+                                            ui.painter().rect_filled(r, 0.0, bg);
+                                        }
+                                        let fg = if is_sel { row_sel_fg(text()) } else { text() };
+                                        ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, k, FontId::proportional(FONT), fg);
+                                        if is_sel && scroll_to_sel {
+                                            resp.scroll_to_me(Some(egui::Align::Center));
+                                        }
+                                        if resp.clicked() {
+                                            picked = Some(*n);
+                                        }
                                     }
-                                    let fg = if is_sel { row_sel_fg(text()) } else { text() };
-                                    ui.painter().text(
-                                        Pos2::new(r.min.x + 6.0, r.center().y),
-                                        egui::Align2::LEFT_CENTER,
-                                        k,
-                                        FontId::proportional(FONT),
-                                        fg,
-                                    );
-                                    if is_sel && scroll_to_sel {
-                                        resp.scroll_to_me(Some(egui::Align::Center));
-                                    }
-                                    if resp.clicked() {
-                                        picked = Some(*n);
-                                    }
-                                }
-                            });
-                    });
+                                });
+                        });
                     if let Some(n) = picked.filter(|n| mixed || *n != cur) {
-                        edits.push(Edit::Prop(
-                            name.to_string(),
-                            Variant::Enum(Enum::from_u32(n)),
-                        ));
+                        edits.push(Edit::Prop(name.to_string(), Variant::Enum(Enum::from_u32(n))));
                     }
                 }
             }
             Variant::CFrame(cf) => {
+                // Studio CFrame row:
+                // expanded by default with blank parent value cell; collapsed shows "{pos}, {ori}".
                 let xf = Xform::from_cframe(cf);
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
-                if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
+                let shown = if mixed || row_open { String::new() } else { value_text(&self.game.doc, &value) };
+                if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro && !row_open) {
                     if let Some(nv) = parse_like(&value, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
                     }
                 }
-                if open {
+                if row_open {
                     let other_xfs: Vec<Xform> = sel
                         .iter()
                         .skip(1)
@@ -2954,18 +2487,13 @@ impl Editor {
                             cf_of(self.prop_value(r, &c, name))
                         })
                         .collect();
-                    for (is_pos, part, comp_val) in [
-                        (true, "Position", xf.pos),
-                        (false, "Orientation", xf.orientation_deg()),
-                    ] {
+                    for (is_pos, part, comp_val) in [(true, "Position", xf.pos), (false, "Orientation", xf.orientation_deg())] {
                         let key = format!("{name}.{part}");
                         let (sr, sv, sresp) = Self::cells(p, &key);
                         self.props.row_rects.insert(key.clone(), sr);
                         let sub_open = self.props.open_rows.contains(&key);
                         Self::name_text(p, sr, 1.0, part, color, Some(sub_open));
-                        let on_value = sresp
-                            .interact_pointer_pos()
-                            .is_some_and(|q| q.x >= sv.min.x);
+                        let on_value = sresp.interact_pointer_pos().is_some_and(|q| q.x >= sv.min.x);
                         if sresp.clicked() && !on_value {
                             if !self.props.open_rows.remove(&key) {
                                 self.props.open_rows.insert(key.clone());
@@ -2975,25 +2503,10 @@ impl Editor {
                             let ov = if is_pos { ox.pos } else { ox.orientation_deg() };
                             (ov - comp_val).abs().max_element() > 1e-4
                         });
-                        let sub_shown = if sub_mixed {
-                            String::new()
-                        } else {
-                            fmt_v3(comp_val)
-                        };
-                        if let Some(t) = self.text_cell(
-                            p,
-                            &key,
-                            sv,
-                            &sub_shown,
-                            ro,
-                            sresp.clicked() && on_value && !ro,
-                        ) {
+                        let sub_shown = if sub_mixed { String::new() } else { fmt_v3(comp_val) };
+                        if let Some(t) = self.text_cell(p, &key, sv, &sub_shown, ro, sresp.clicked() && on_value && !ro) {
                             if let Some(n) = parse_v3(&t) {
-                                let se = if is_pos {
-                                    SubEdit::CFramePos(n)
-                                } else {
-                                    SubEdit::CFrameOri(n)
-                                };
+                                let se = if is_pos { SubEdit::CFramePos(n) } else { SubEdit::CFrameOri(n) };
                                 edits.push(Edit::SubProp(name.to_string(), se));
                             }
                         }
@@ -3007,22 +2520,9 @@ impl Editor {
                                     let ov = if is_pos { ox.pos } else { ox.orientation_deg() };
                                     (ov[i] - comp_val[i]).abs() > 1e-4
                                 });
-                                let comp_shown = if comp_mixed {
-                                    String::new()
-                                } else {
-                                    fmt_num(comp_val[i] as f64)
-                                };
-                                let on_sub_val = aresp
-                                    .interact_pointer_pos()
-                                    .is_some_and(|q| q.x >= av.min.x);
-                                if let Some(t) = self.text_cell(
-                                    p,
-                                    &akey,
-                                    av,
-                                    &comp_shown,
-                                    ro,
-                                    aresp.clicked() && on_sub_val && !ro,
-                                ) {
+                                let comp_shown = if comp_mixed { String::new() } else { fmt_num(comp_val[i] as f64) };
+                                let on_sub_val = aresp.interact_pointer_pos().is_some_and(|q| q.x >= av.min.x);
+                                if let Some(t) = self.text_cell(p, &akey, av, &comp_shown, ro, aresp.clicked() && on_sub_val && !ro) {
                                     if let Ok(x) = t.trim().parse::<f32>() {
                                         if x.is_finite() {
                                             let se = if is_pos {
@@ -3039,15 +2539,144 @@ impl Editor {
                     }
                 }
             }
+            Variant::Faces(f) => {
+                // Studio Faces row:
+                // summary in bit order, parent cell text-editable, children Top/Bottom/Back/Front/Right/Left.
+                let shown = if mixed { String::new() } else { fmt_faces(*f) };
+                if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
+                    if let Some(nv) = parse_like(&value, &t) {
+                        edits.push(Edit::Prop(name.to_string(), nv));
+                    }
+                }
+                if open {
+                    for &(label, bit) in FACE_CHILD_ITEMS {
+                        let key = format!("{name}.{label}");
+                        let (sr, sv, sresp) = Self::cells(p, &key);
+                        self.props.row_rects.insert(key, sr);
+                        Self::name_text(p, sr, 1.0, label, color, None);
+                        let has = f.contains(bit);
+                        let sub_mixed = self.any_sel_other(sel, name, |o| match o {
+                            Some(Variant::Faces(of)) => of.contains(bit) != has,
+                            _ => true,
+                        });
+                        paint_checkbox(p.ui.painter(), sv, has, sub_mixed, ro);
+                        let on_sub_val = sresp.interact_pointer_pos().is_some_and(|q| q.x >= sv.min.x);
+                        if sresp.clicked() && on_sub_val && !ro {
+                            let next = if sub_mixed { true } else { !has };
+                            edits.push(Edit::SubProp(name.to_string(), SubEdit::FaceBit(bit, next)));
+                        }
+                    }
+                }
+            }
+            Variant::Axes(a) => {
+                let shown = if mixed { String::new() } else { fmt_axes(*a) };
+                if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
+                    if let Some(nv) = parse_like(&value, &t) {
+                        edits.push(Edit::Prop(name.to_string(), nv));
+                    }
+                }
+                if open {
+                    for &(label, bit) in AXIS_ITEMS {
+                        let key = format!("{name}.{label}");
+                        let (sr, sv, sresp) = Self::cells(p, &key);
+                        self.props.row_rects.insert(key, sr);
+                        Self::name_text(p, sr, 1.0, label, color, None);
+                        let has = a.contains(bit);
+                        let sub_mixed = self.any_sel_other(sel, name, |o| match o {
+                            Some(Variant::Axes(oa)) => oa.contains(bit) != has,
+                            _ => true,
+                        });
+                        paint_checkbox(p.ui.painter(), sv, has, sub_mixed, ro);
+                        let on_sub_val = sresp.interact_pointer_pos().is_some_and(|q| q.x >= sv.min.x);
+                        if sresp.clicked() && on_sub_val && !ro {
+                            let next = if sub_mixed { true } else { !has };
+                            edits.push(Edit::SubProp(name.to_string(), SubEdit::AxisBit(bit, next)));
+                        }
+                    }
+                }
+            }
+            Variant::Ray(ray) => {
+                let origin = rustudio_core::math::v3(ray.origin);
+                let dir = rustudio_core::math::v3(ray.direction);
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
+                if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
+                    if let Some(nv) = parse_like(&value, &t) {
+                        edits.push(Edit::Prop(name.to_string(), nv));
+                    }
+                }
+                if open {
+                    let other_rays: Vec<(Vec3, Vec3)> = sel
+                        .iter()
+                        .skip(1)
+                        .filter_map(|&r| {
+                            let c = self.game.doc.class_of(r)?;
+                            match self.prop_value(r, &c, name)? {
+                                Variant::Ray(oray) => Some((
+                                    rustudio_core::math::v3(oray.origin),
+                                    rustudio_core::math::v3(oray.direction),
+                                )),
+                                _ => None,
+                            }
+                        })
+                        .collect();
+                    for (is_origin, part, comp_val) in [(true, "Origin", origin), (false, "Direction", dir)] {
+                        let key = format!("{name}.{part}");
+                        let (sr, sv, sresp) = Self::cells(p, &key);
+                        self.props.row_rects.insert(key.clone(), sr);
+                        let sub_open = self.props.open_rows.contains(&key);
+                        Self::name_text(p, sr, 1.0, part, color, Some(sub_open));
+                        let on_value = sresp.interact_pointer_pos().is_some_and(|q| q.x >= sv.min.x);
+                        if sresp.clicked() && !on_value {
+                            if !self.props.open_rows.remove(&key) {
+                                self.props.open_rows.insert(key.clone());
+                            }
+                        }
+                        let sub_mixed = other_rays.iter().any(|(oo, od)| {
+                            let ov = if is_origin { *oo } else { *od };
+                            (ov - comp_val).abs().max_element() > 1e-4
+                        });
+                        let sub_shown = if sub_mixed { String::new() } else { fmt_v3(comp_val) };
+                        if let Some(t) = self.text_cell(p, &key, sv, &sub_shown, ro, sresp.clicked() && on_value && !ro) {
+                            if let Some(n) = parse_v3(&t) {
+                                let se = if is_origin { SubEdit::RayOrigin(n) } else { SubEdit::RayDir(n) };
+                                edits.push(Edit::SubProp(name.to_string(), se));
+                            }
+                        }
+                        if sub_open {
+                            for (i, axis) in ["X", "Y", "Z"].iter().enumerate() {
+                                let akey = format!("{key}.{axis}");
+                                let (ar, av, aresp) = Self::cells(p, &akey);
+                                self.props.row_rects.insert(akey.clone(), ar);
+                                Self::name_text(p, ar, 2.0, axis, color, None);
+                                let comp_mixed = other_rays.iter().any(|(oo, od)| {
+                                    let ov = if is_origin { *oo } else { *od };
+                                    (ov[i] - comp_val[i]).abs() > 1e-4
+                                });
+                                let comp_shown = if comp_mixed { String::new() } else { fmt_num(comp_val[i] as f64) };
+                                let on_sub_val = aresp.interact_pointer_pos().is_some_and(|q| q.x >= av.min.x);
+                                if let Some(t) = self.text_cell(p, &akey, av, &comp_shown, ro, aresp.clicked() && on_sub_val && !ro) {
+                                    if let Ok(x) = t.trim().parse::<f32>() {
+                                        if x.is_finite() {
+                                            let se = if is_origin {
+                                                SubEdit::RayOriginAxis(i, x)
+                                            } else {
+                                                SubEdit::RayDirAxis(i, x)
+                                            };
+                                            edits.push(Edit::SubProp(name.to_string(), se));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Variant::Vector3(v3) => {
                 let g = rustudio_core::math::v3(*v3);
                 let shown = if mixed { String::new() } else { fmt_v3(g) };
                 if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value) {
                     if let Some(n) = parse_v3(&t) {
-                        edits.push(Edit::Prop(
-                            name.to_string(),
-                            Variant::Vector3(rustudio_core::math::rv3(n)),
-                        ));
+                        edits.push(Edit::Prop(name.to_string(), Variant::Vector3(rustudio_core::math::rv3(n))));
                     }
                 }
                 if open {
@@ -3056,30 +2685,15 @@ impl Editor {
                         let (r, vv, resp) = Self::cells(p, &key);
                         Self::name_text(p, r, 1.0, axis, color, None);
                         let comp_mixed = self.any_sel_other(sel, name, |o| match o {
-                            Some(Variant::Vector3(other)) => {
-                                ([other.x, other.y, other.z][i] - g[i]).abs() > 1e-5
-                            }
+                            Some(Variant::Vector3(other)) => ([other.x, other.y, other.z][i] - g[i]).abs() > 1e-5,
                             _ => true,
                         });
-                        let comp_shown = if comp_mixed {
-                            String::new()
-                        } else {
-                            fmt_num(g[i] as f64)
-                        };
-                        let on_sub_val =
-                            resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
-                        if let Some(t) = self.text_cell(
-                            p,
-                            &key,
-                            vv,
-                            &comp_shown,
-                            ro,
-                            resp.clicked() && on_sub_val && !ro,
-                        ) {
+                        let comp_shown = if comp_mixed { String::new() } else { fmt_num(g[i] as f64) };
+                        let on_sub_val = resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
+                        if let Some(t) = self.text_cell(p, &key, vv, &comp_shown, ro, resp.clicked() && on_sub_val && !ro) {
                             if let Ok(x) = t.trim().parse::<f32>() {
                                 if x.is_finite() {
-                                    edits
-                                        .push(Edit::SubProp(name.to_string(), SubEdit::Vec3(i, x)));
+                                    edits.push(Edit::SubProp(name.to_string(), SubEdit::Vec3(i, x)));
                                 }
                             }
                         }
@@ -3089,11 +2703,7 @@ impl Editor {
             // Studio Vector2PropertyItem: "x, y", opening to X and Y.
             Variant::Vector2(v2) => {
                 let comps = [v2.x, v2.y];
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
                     if let Some(nv) = parse_like(&value, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
@@ -3105,30 +2715,15 @@ impl Editor {
                         let (r, vv, resp) = Self::cells(p, &key);
                         Self::name_text(p, r, 1.0, axis, color, None);
                         let comp_mixed = self.any_sel_other(sel, name, |o| match o {
-                            Some(Variant::Vector2(other)) => {
-                                ([other.x, other.y][i] - comps[i]).abs() > 1e-5
-                            }
+                            Some(Variant::Vector2(other)) => ([other.x, other.y][i] - comps[i]).abs() > 1e-5,
                             _ => true,
                         });
-                        let comp_shown = if comp_mixed {
-                            String::new()
-                        } else {
-                            fmt_num(comps[i] as f64)
-                        };
-                        let on_sub_val =
-                            resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
-                        if let Some(t) = self.text_cell(
-                            p,
-                            &key,
-                            vv,
-                            &comp_shown,
-                            ro,
-                            resp.clicked() && on_sub_val && !ro,
-                        ) {
+                        let comp_shown = if comp_mixed { String::new() } else { fmt_num(comps[i] as f64) };
+                        let on_sub_val = resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
+                        if let Some(t) = self.text_cell(p, &key, vv, &comp_shown, ro, resp.clicked() && on_sub_val && !ro) {
                             if let Ok(x) = t.trim().parse::<f32>() {
                                 if x.is_finite() {
-                                    edits
-                                        .push(Edit::SubProp(name.to_string(), SubEdit::Vec2(i, x)));
+                                    edits.push(Edit::SubProp(name.to_string(), SubEdit::Vec2(i, x)));
                                 }
                             }
                         }
@@ -3139,11 +2734,7 @@ impl Editor {
             // each opening to Scale and Offset.
             Variant::UDim2(u) => {
                 let u = *u;
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
                     if let Some(nv) = parse_like(&value, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
@@ -3153,9 +2744,7 @@ impl Editor {
                     for (is_y, axis, part) in [(false, "X", u.x), (true, "Y", u.y)] {
                         let key = format!("{name}.{axis}");
                         let mixed_pair = self.udim_mixed(sel, name, part, Some(is_y));
-                        if let Some(sub) =
-                            self.udim_rows(p, &key, axis, 1.0, part, mixed_pair, ro, color)
-                        {
+                        if let Some(sub) = self.udim_rows(p, &key, axis, 1.0, part, mixed_pair, ro, color) {
                             let se = match (is_y, sub) {
                                 (false, UDimSubEdit::Whole(n)) => SubEdit::UDim2X(n),
                                 (true, UDimSubEdit::Whole(n)) => SubEdit::UDim2Y(n),
@@ -3171,11 +2760,7 @@ impl Editor {
             }
             Variant::UDim(u) => {
                 let u = *u;
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
                     if let Some(nv) = parse_like(&value, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
@@ -3185,15 +2770,9 @@ impl Editor {
                     let mixed_pair = self.udim_mixed(sel, name, u, None);
                     if let Some(sub) = self.udim_parts(p, name, 1.0, u, mixed_pair, ro, color) {
                         match sub {
-                            UDimSubEdit::Scale(s) => {
-                                edits.push(Edit::SubProp(name.to_string(), SubEdit::UDimScale(s)))
-                            }
-                            UDimSubEdit::Offset(o) => {
-                                edits.push(Edit::SubProp(name.to_string(), SubEdit::UDimOffset(o)))
-                            }
-                            UDimSubEdit::Whole(n) => {
-                                edits.push(Edit::Prop(name.to_string(), Variant::UDim(n)))
-                            }
+                            UDimSubEdit::Scale(s) => edits.push(Edit::SubProp(name.to_string(), SubEdit::UDimScale(s))),
+                            UDimSubEdit::Offset(o) => edits.push(Edit::SubProp(name.to_string(), SubEdit::UDimOffset(o))),
+                            UDimSubEdit::Whole(n) => edits.push(Edit::Prop(name.to_string(), Variant::UDim(n))),
                         }
                     }
                 }
@@ -3201,22 +2780,14 @@ impl Editor {
             // Studio RectPropertyItem: "x0, y0, x1, y1", opening to X0, Y0, X1, Y1.
             Variant::Rect(rc) => {
                 let comps = [rc.min.x, rc.min.y, rc.max.x, rc.max.y];
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 let has_9slice_btn = name == "SliceCenter" && !ro && v.width() > 36.0;
                 let (text_v, btn_clicked) = if has_9slice_btn {
                     let btn_r = Rect::from_min_max(
                         Pos2::new(v.max.x - 20.0, v.min.y + 1.0),
                         Pos2::new(v.max.x - 1.0, v.max.y - 1.0),
                     );
-                    let resp = p.ui.interact(
-                        btn_r,
-                        egui::Id::new(("slice_editor_btn", name)),
-                        Sense::click(),
-                    );
+                    let resp = p.ui.interact(btn_r, egui::Id::new(("slice_editor_btn", name)), Sense::click());
                     let bg = if resp.hovered() {
                         dropdown_bg(true)
                     } else {
@@ -3231,10 +2802,7 @@ impl Editor {
                         text(),
                     );
                     let clicked = resp.on_hover_text("Open 9-Slice Editor").clicked();
-                    (
-                        Rect::from_min_max(v.min, Pos2::new(btn_r.min.x - 2.0, v.max.y)),
-                        clicked,
-                    )
+                    (Rect::from_min_max(v.min, Pos2::new(btn_r.min.x - 2.0, v.max.y)), clicked)
                 } else {
                     (v, false)
                 };
@@ -3243,14 +2811,7 @@ impl Editor {
                         self.trigger_capability("nine_slice_editor");
                     }
                 }
-                if let Some(t) = self.text_cell(
-                    p,
-                    name,
-                    text_v,
-                    &shown,
-                    ro,
-                    clicked_value && !btn_clicked && !ro,
-                ) {
+                if let Some(t) = self.text_cell(p, name, text_v, &shown, ro, clicked_value && !btn_clicked && !ro) {
                     if let Some(nv) = parse_like(&value, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
                     }
@@ -3261,31 +2822,14 @@ impl Editor {
                         let (r, vv, resp) = Self::cells(p, &key);
                         Self::name_text(p, r, 1.0, label, color, None);
                         let comp_mixed = self.any_sel_other(sel, name, |o| match o {
-                            Some(Variant::Rect(other)) => {
-                                ([other.min.x, other.min.y, other.max.x, other.max.y][i] - comps[i])
-                                    .abs()
-                                    > 1e-5
-                            }
+                            Some(Variant::Rect(other)) => ([other.min.x, other.min.y, other.max.x, other.max.y][i] - comps[i]).abs() > 1e-5,
                             _ => true,
                         });
-                        let comp_shown = if comp_mixed {
-                            String::new()
-                        } else {
-                            fmt_num(comps[i] as f64)
-                        };
-                        let on_sub_val =
-                            resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
-                        if let Some(t) = self.text_cell(
-                            p,
-                            &key,
-                            vv,
-                            &comp_shown,
-                            ro,
-                            resp.clicked() && on_sub_val && !ro,
-                        ) {
+                        let comp_shown = if comp_mixed { String::new() } else { fmt_num(comps[i] as f64) };
+                        let on_sub_val = resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
+                        if let Some(t) = self.text_cell(p, &key, vv, &comp_shown, ro, resp.clicked() && on_sub_val && !ro) {
                             if let Ok(x) = t.trim().parse::<f32>() {
-                                edits
-                                    .push(Edit::SubProp(name.to_string(), SubEdit::RectComp(i, x)));
+                                edits.push(Edit::SubProp(name.to_string(), SubEdit::RectComp(i, x)));
                             }
                         }
                     }
@@ -3294,11 +2838,7 @@ impl Editor {
             // Studio NumberRangePropertyItem: "min, max", opening to Min and Max.
             Variant::NumberRange(nr) => {
                 let nr = *nr;
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 if let Some(t) = self.text_cell(p, name, v, &shown, ro, clicked_value && !ro) {
                     if let Some(nv) = parse_like(&value, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
@@ -3310,32 +2850,14 @@ impl Editor {
                         let (r, vv, resp) = Self::cells(p, &key);
                         Self::name_text(p, r, 1.0, label, color, None);
                         let comp_mixed = self.any_sel_other(sel, name, |o| match o {
-                            Some(Variant::NumberRange(other)) => {
-                                ((if is_max { other.max } else { other.min }) - cur_v).abs() > 1e-5
-                            }
+                            Some(Variant::NumberRange(other)) => ((if is_max { other.max } else { other.min }) - cur_v).abs() > 1e-5,
                             _ => true,
                         });
-                        let comp_shown = if comp_mixed {
-                            String::new()
-                        } else {
-                            fmt_num(cur_v as f64)
-                        };
-                        let on_sub_val =
-                            resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
-                        if let Some(t) = self.text_cell(
-                            p,
-                            &key,
-                            vv,
-                            &comp_shown,
-                            ro,
-                            resp.clicked() && on_sub_val && !ro,
-                        ) {
+                        let comp_shown = if comp_mixed { String::new() } else { fmt_num(cur_v as f64) };
+                        let on_sub_val = resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
+                        if let Some(t) = self.text_cell(p, &key, vv, &comp_shown, ro, resp.clicked() && on_sub_val && !ro) {
                             if let Ok(x) = t.trim().parse::<f32>() {
-                                let se = if is_max {
-                                    SubEdit::RangeMax(x)
-                                } else {
-                                    SubEdit::RangeMin(x)
-                                };
+                                let se = if is_max { SubEdit::RangeMax(x) } else { SubEdit::RangeMin(x) };
                                 edits.push(Edit::SubProp(name.to_string(), se));
                             }
                         }
@@ -3345,11 +2867,7 @@ impl Editor {
             // NumberSequence property: inline single/two-number text input plus
             // right-aligned `...` button opening the curve editor.
             Variant::NumberSequence(_) => {
-                let shown = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, &value)
-                };
+                let shown = if mixed { String::new() } else { value_text(&self.game.doc, &value) };
                 let mobile = rustudio_core::rustudio_settings::mobile_ui();
                 let btn_w = if mobile { 32.0 } else { 20.0 };
                 let has_btn = !ro && v.width() > if mobile { 48.0 } else { 36.0 };
@@ -3358,18 +2876,13 @@ impl Editor {
                         Pos2::new(v.max.x - btn_w, v.min.y + 1.0),
                         Pos2::new(v.max.x - 1.0, v.max.y - 1.0),
                     );
-                    let btn_resp = p.ui.interact(
-                        btn_r,
-                        egui::Id::new(("number_seq_editor_btn", name)),
-                        Sense::click(),
-                    );
+                    let btn_resp = p.ui.interact(btn_r, egui::Id::new(("number_seq_editor_btn", name)), Sense::click());
                     let bg = if btn_resp.hovered() || btn_resp.is_pointer_button_down_on() {
                         dropdown_bg(true)
                     } else {
                         dropdown_bg(false)
                     };
-                    p.ui.painter()
-                        .rect_filled(btn_r, if mobile { 4.0 } else { 2.0 }, bg);
+                    p.ui.painter().rect_filled(btn_r, if mobile { 4.0 } else { 2.0 }, bg);
                     p.ui.painter().text(
                         btn_r.center(),
                         egui::Align2::CENTER_CENTER,
@@ -3377,37 +2890,19 @@ impl Editor {
                         FontId::proportional(FONT),
                         text(),
                     );
-                    let clicked = btn_resp
-                        .on_hover_text("Open NumberSequence Editor")
-                        .clicked();
-                    (
-                        Rect::from_min_max(v.min, Pos2::new(btn_r.min.x - 2.0, v.max.y)),
-                        clicked,
-                    )
+                    let clicked = btn_resp.on_hover_text("Open NumberSequence Editor").clicked();
+                    (Rect::from_min_max(v.min, Pos2::new(btn_r.min.x - 2.0, v.max.y)), clicked)
                 } else {
                     (v, false)
                 };
-                let on_btn = has_btn
-                    && resp
-                        .interact_pointer_pos()
-                        .is_some_and(|q| q.x >= text_v.max.x);
+                let on_btn = has_btn && resp.interact_pointer_pos().is_some_and(|q| q.x >= text_v.max.x);
                 if btn_clicked || (clicked_value && on_btn) {
                     crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                     self.open_number_sequence_editor(sel, name);
                 }
-                if let Some(t) = self.text_cell(
-                    p,
-                    name,
-                    text_v,
-                    &shown,
-                    ro,
-                    clicked_value && !btn_clicked && !on_btn && !ro,
-                ) {
+                if let Some(t) = self.text_cell(p, name, text_v, &shown, ro, clicked_value && !btn_clicked && !on_btn && !ro) {
                     if let Some(Variant::NumberSequence(mut ns)) = parse_like(&value, &t) {
-                        let bounds =
-                            crate::number_sequence_editor::NumberSequenceBounds::for_property(
-                                class, name,
-                            );
+                        let bounds = crate::number_sequence_editor::NumberSequenceBounds::for_property(class, name);
                         for kp in &mut ns.keypoints {
                             kp.value = bounds.clamp_value(kp.value);
                             kp.envelope = bounds.clamp_envelope(kp.value, kp.envelope);
@@ -3434,59 +2929,37 @@ impl Editor {
                     let mut picked: Option<String> = None;
                     const ITEM_H: f32 = 19.0;
                     let width = v.width().max(150.0);
-                    egui::Popup::new(
-                        id,
-                        p.ui.ctx().clone(),
-                        egui::PopupAnchor::Position(v.left_bottom()),
-                        p.ui.layer_id(),
-                    )
-                    .kind(egui::PopupKind::Menu)
-                    .open_memory(None)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-                    .width(width)
-                    .frame(
-                        egui::Frame::popup(p.ui.style())
-                            .inner_margin(egui::Margin::same(2))
-                            .corner_radius(0),
-                    )
-                    .show(|ui| {
-                        ui.set_width(width - 4.0);
-                        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                        egui::ScrollArea::vertical()
-                            .max_height(ITEM_H * 12.0)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                for fam in families {
-                                    let (r, resp) = ui.allocate_exact_size(
-                                        egui::vec2(ui.available_width(), ITEM_H),
-                                        Sense::click(),
-                                    );
-                                    let is_sel = !fam_mixed && *fam == cur_fam;
-                                    if is_sel || resp.hovered() {
-                                        let bg = if is_sel {
-                                            row_sel()
-                                        } else {
-                                            rustudio_engine::theme::panel_alt()
-                                        };
-                                        ui.painter().rect_filled(r, 0.0, bg);
+                    egui::Popup::new(id, p.ui.ctx().clone(), egui::PopupAnchor::Position(v.left_bottom()), p.ui.layer_id())
+                        .kind(egui::PopupKind::Menu)
+                        .open_memory(None)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                        .width(width)
+                        .frame(egui::Frame::popup(p.ui.style()).inner_margin(egui::Margin::same(2)).corner_radius(0))
+                        .show(|ui| {
+                            ui.set_width(width - 4.0);
+                            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                            egui::ScrollArea::vertical()
+                                .max_height(ITEM_H * 12.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    for fam in families {
+                                        let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                        let is_sel = !fam_mixed && *fam == cur_fam;
+                                        if is_sel || resp.hovered() {
+                                            let bg = if is_sel { row_sel() } else { rustudio_engine::theme::panel_alt() };
+                                            ui.painter().rect_filled(r, 0.0, bg);
+                                        }
+                                        let fg = if is_sel { row_sel_fg(text()) } else { text() };
+                                        ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, fam, FontId::proportional(FONT), fg);
+                                        if is_sel && clicked_value {
+                                            resp.scroll_to_me(Some(egui::Align::Center));
+                                        }
+                                        if resp.clicked() {
+                                            picked = Some(fam.clone());
+                                        }
                                     }
-                                    let fg = if is_sel { row_sel_fg(text()) } else { text() };
-                                    ui.painter().text(
-                                        Pos2::new(r.min.x + 6.0, r.center().y),
-                                        egui::Align2::LEFT_CENTER,
-                                        fam,
-                                        FontId::proportional(FONT),
-                                        fg,
-                                    );
-                                    if is_sel && clicked_value {
-                                        resp.scroll_to_me(Some(egui::Align::Center));
-                                    }
-                                    if resp.clicked() {
-                                        picked = Some(fam.clone());
-                                    }
-                                }
-                            });
-                    });
+                                });
+                        });
                     if let Some(fam) = picked {
                         let uri = format!("rbxasset://fonts/families/{fam}.json");
                         if fam_mixed || uri != f.family {
@@ -3514,19 +2987,9 @@ impl Editor {
                         ("ExtraBold", FontWeight::ExtraBold),
                         ("Heavy", FontWeight::Heavy),
                     ];
-                    let w_label = if w_mixed {
-                        ""
-                    } else {
-                        WEIGHTS
-                            .iter()
-                            .find(|(_, w)| *w == f.weight)
-                            .map(|(l, _)| *l)
-                            .unwrap_or("Regular")
-                    };
+                    let w_label = if w_mixed { "" } else { WEIGHTS.iter().find(|(_, w)| *w == f.weight).map(|(l, _)| *l).unwrap_or("Regular") };
                     Self::value_label(p, wv, w_label, color);
-                    let on_w_val = wresp
-                        .interact_pointer_pos()
-                        .is_some_and(|q| q.x >= wv.min.x);
+                    let on_w_val = wresp.interact_pointer_pos().is_some_and(|q| q.x >= wv.min.x);
                     if !ro {
                         let wid = egui::Id::new(("font_weight_popup", name));
                         if wresp.clicked() && on_w_val {
@@ -3535,51 +2998,29 @@ impl Editor {
                         let mut picked_w = None;
                         const ITEM_H: f32 = 19.0;
                         let width = wv.width().max(110.0);
-                        egui::Popup::new(
-                            wid,
-                            p.ui.ctx().clone(),
-                            egui::PopupAnchor::Position(wv.left_bottom()),
-                            p.ui.layer_id(),
-                        )
-                        .kind(egui::PopupKind::Menu)
-                        .open_memory(None)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-                        .width(width)
-                        .frame(
-                            egui::Frame::popup(p.ui.style())
-                                .inner_margin(egui::Margin::same(2))
-                                .corner_radius(0),
-                        )
-                        .show(|ui| {
-                            ui.set_width(width - 4.0);
-                            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                            for (lbl, w) in WEIGHTS {
-                                let (r, resp) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width(), ITEM_H),
-                                    Sense::click(),
-                                );
-                                let is_sel = !w_mixed && *w == f.weight;
-                                if is_sel || resp.hovered() {
-                                    let bg = if is_sel {
-                                        row_sel()
-                                    } else {
-                                        rustudio_engine::theme::panel_alt()
-                                    };
-                                    ui.painter().rect_filled(r, 0.0, bg);
+                        egui::Popup::new(wid, p.ui.ctx().clone(), egui::PopupAnchor::Position(wv.left_bottom()), p.ui.layer_id())
+                            .kind(egui::PopupKind::Menu)
+                            .open_memory(None)
+                            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                            .width(width)
+                            .frame(egui::Frame::popup(p.ui.style()).inner_margin(egui::Margin::same(2)).corner_radius(0))
+                            .show(|ui| {
+                                ui.set_width(width - 4.0);
+                                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                                for (lbl, w) in WEIGHTS {
+                                    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                    let is_sel = !w_mixed && *w == f.weight;
+                                    if is_sel || resp.hovered() {
+                                        let bg = if is_sel { row_sel() } else { rustudio_engine::theme::panel_alt() };
+                                        ui.painter().rect_filled(r, 0.0, bg);
+                                    }
+                                    let fg = if is_sel { row_sel_fg(text()) } else { text() };
+                                    ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, *lbl, FontId::proportional(FONT), fg);
+                                    if resp.clicked() {
+                                        picked_w = Some(*w);
+                                    }
                                 }
-                                let fg = if is_sel { row_sel_fg(text()) } else { text() };
-                                ui.painter().text(
-                                    Pos2::new(r.min.x + 6.0, r.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    *lbl,
-                                    FontId::proportional(FONT),
-                                    fg,
-                                );
-                                if resp.clicked() {
-                                    picked_w = Some(*w);
-                                }
-                            }
-                        });
+                            });
                         if let Some(w) = picked_w.filter(|w| w_mixed || *w != f.weight) {
                             edits.push(Edit::SubProp(name.to_string(), SubEdit::FontWeight(w)));
                         }
@@ -3593,21 +3034,10 @@ impl Editor {
                         Some(Variant::Font(other)) => other.style != f.style,
                         _ => true,
                     });
-                    const STYLES: &[(&str, FontStyle)] =
-                        &[("Normal", FontStyle::Normal), ("Italic", FontStyle::Italic)];
-                    let s_label = if s_mixed {
-                        ""
-                    } else {
-                        STYLES
-                            .iter()
-                            .find(|(_, s)| *s == f.style)
-                            .map(|(l, _)| *l)
-                            .unwrap_or("Normal")
-                    };
+                    const STYLES: &[(&str, FontStyle)] = &[("Normal", FontStyle::Normal), ("Italic", FontStyle::Italic)];
+                    let s_label = if s_mixed { "" } else { STYLES.iter().find(|(_, s)| *s == f.style).map(|(l, _)| *l).unwrap_or("Normal") };
                     Self::value_label(p, sv, s_label, color);
-                    let on_s_val = sresp
-                        .interact_pointer_pos()
-                        .is_some_and(|q| q.x >= sv.min.x);
+                    let on_s_val = sresp.interact_pointer_pos().is_some_and(|q| q.x >= sv.min.x);
                     if !ro {
                         let sid = egui::Id::new(("font_style_popup", name));
                         if sresp.clicked() && on_s_val {
@@ -3616,51 +3046,29 @@ impl Editor {
                         let mut picked_s = None;
                         const ITEM_H: f32 = 19.0;
                         let width = sv.width().max(100.0);
-                        egui::Popup::new(
-                            sid,
-                            p.ui.ctx().clone(),
-                            egui::PopupAnchor::Position(sv.left_bottom()),
-                            p.ui.layer_id(),
-                        )
-                        .kind(egui::PopupKind::Menu)
-                        .open_memory(None)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-                        .width(width)
-                        .frame(
-                            egui::Frame::popup(p.ui.style())
-                                .inner_margin(egui::Margin::same(2))
-                                .corner_radius(0),
-                        )
-                        .show(|ui| {
-                            ui.set_width(width - 4.0);
-                            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                            for (lbl, st) in STYLES {
-                                let (r, resp) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width(), ITEM_H),
-                                    Sense::click(),
-                                );
-                                let is_sel = !s_mixed && *st == f.style;
-                                if is_sel || resp.hovered() {
-                                    let bg = if is_sel {
-                                        row_sel()
-                                    } else {
-                                        rustudio_engine::theme::panel_alt()
-                                    };
-                                    ui.painter().rect_filled(r, 0.0, bg);
+                        egui::Popup::new(sid, p.ui.ctx().clone(), egui::PopupAnchor::Position(sv.left_bottom()), p.ui.layer_id())
+                            .kind(egui::PopupKind::Menu)
+                            .open_memory(None)
+                            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                            .width(width)
+                            .frame(egui::Frame::popup(p.ui.style()).inner_margin(egui::Margin::same(2)).corner_radius(0))
+                            .show(|ui| {
+                                ui.set_width(width - 4.0);
+                                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                                for (lbl, st) in STYLES {
+                                    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                    let is_sel = !s_mixed && *st == f.style;
+                                    if is_sel || resp.hovered() {
+                                        let bg = if is_sel { row_sel() } else { rustudio_engine::theme::panel_alt() };
+                                        ui.painter().rect_filled(r, 0.0, bg);
+                                    }
+                                    let fg = if is_sel { row_sel_fg(text()) } else { text() };
+                                    ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, *lbl, FontId::proportional(FONT), fg);
+                                    if resp.clicked() {
+                                        picked_s = Some(*st);
+                                    }
                                 }
-                                let fg = if is_sel { row_sel_fg(text()) } else { text() };
-                                ui.painter().text(
-                                    Pos2::new(r.min.x + 6.0, r.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    *lbl,
-                                    FontId::proportional(FONT),
-                                    fg,
-                                );
-                                if resp.clicked() {
-                                    picked_s = Some(*st);
-                                }
-                            }
-                        });
+                            });
                         if let Some(st) = picked_s.filter(|st| s_mixed || *st != f.style) {
                             edits.push(Edit::SubProp(name.to_string(), SubEdit::FontStyle(st)));
                         }
@@ -3669,11 +3077,7 @@ impl Editor {
             }
             Variant::Tags(_) | Variant::Attributes(_) => {}
             Variant::Ref(cur) => {
-                let picking_this = self
-                    .props
-                    .ref_pick
-                    .as_ref()
-                    .is_some_and(|pk| pk.prop == name);
+                let picking_this = self.props.ref_pick.as_ref().is_some_and(|pk| pk.prop == name);
                 let expected = expected_ref_class(class, name);
                 let dragging_any = egui::DragAndDrop::has_any_payload(p.ui.ctx());
                 let mut dnd_valid: Option<bool> = None;
@@ -3683,8 +3087,7 @@ impl Editor {
                             && self.ref_value_accepts(name, sel, &expected, payload.0[0]);
                         dnd_valid = Some(valid);
                         if valid {
-                            p.ui.painter()
-                                .rect_filled(v, 2.0, rustudio_engine::theme::select_bg());
+                            p.ui.painter().rect_filled(v, 2.0, rustudio_engine::theme::select_bg());
                             p.ui.painter().rect_stroke(
                                 v,
                                 2.0,
@@ -3701,15 +3104,12 @@ impl Editor {
                             );
                             p.ui.ctx().set_cursor_icon(egui::CursorIcon::NotAllowed);
                         }
-                        if let Some(dropped) =
-                            resp.dnd_release_payload::<crate::explorer::DragRefs>()
-                        {
+                        if let Some(dropped) = resp.dnd_release_payload::<crate::explorer::DragRefs>() {
                             if dropped.0.len() == 1
                                 && self.ref_value_accepts(name, sel, &expected, dropped.0[0])
                             {
                                 self.props.ref_pick = None;
-                                edits
-                                    .push(Edit::Prop(name.to_string(), Variant::Ref(dropped.0[0])));
+                                edits.push(Edit::Prop(name.to_string(), Variant::Ref(dropped.0[0])));
                             } else if dropped.0.len() != 1 {
                                 self.warn(format!("{name} expects a single {expected}"));
                             } else {
@@ -3719,9 +3119,7 @@ impl Editor {
                                     .class_of(dropped.0[0])
                                     .unwrap_or_else(|| ustr("Instance"));
                                 if name == "Parent" && doc::is_a(&got, &expected) {
-                                    self.warn(
-                                        "Cannot parent an instance to itself or its descendant",
-                                    );
+                                    self.warn("Cannot parent an instance to itself or its descendant");
                                 } else {
                                     self.warn(format!("{name} expects {expected} (got {got})"));
                                 }
@@ -3730,24 +3128,16 @@ impl Editor {
                     }
                 }
                 if picking_this && dnd_valid.is_none() {
-                    p.ui.painter()
-                        .rect_filled(v, 2.0, rustudio_engine::theme::select_bg());
-                    p.ui.painter().rect_stroke(
-                        v,
-                        2.0,
-                        egui::Stroke::new(1.0, rustudio_engine::theme::select()),
-                        egui::StrokeKind::Inside,
-                    );
+                    p.ui.painter().rect_filled(v, 2.0, rustudio_engine::theme::select_bg());
+                    p.ui.painter().rect_stroke(v, 2.0, egui::Stroke::new(1.0, rustudio_engine::theme::select()), egui::StrokeKind::Inside);
                 }
-                let can_clear =
-                    !ro && !dragging_any && name != "Parent" && (mixed || cur.is_some());
+                let can_clear = !ro && !dragging_any && name != "Parent" && (mixed || cur.is_some());
                 let (label_v, clear_clicked) = if can_clear && v.width() > 36.0 {
                     let btn_r = Rect::from_min_max(
                         Pos2::new(v.max.x - 18.0, v.min.y + 1.0),
                         Pos2::new(v.max.x - 1.0, v.max.y - 1.0),
                     );
-                    let cresp =
-                        p.ui.interact(btn_r, egui::Id::new(("ref_clear", name)), Sense::click());
+                    let cresp = p.ui.interact(btn_r, egui::Id::new(("ref_clear", name)), Sense::click());
                     let fg = if cresp.hovered() { text() } else { read_only() };
                     p.ui.painter().text(
                         btn_r.center(),
@@ -3756,13 +3146,8 @@ impl Editor {
                         FontId::proportional(FONT),
                         fg,
                     );
-                    let clicked = cresp
-                        .on_hover_text("Clear reference (set to nil)")
-                        .clicked();
-                    (
-                        Rect::from_min_max(v.min, Pos2::new(btn_r.min.x - 2.0, v.max.y)),
-                        clicked,
-                    )
+                    let clicked = cresp.on_hover_text("Clear reference (set to nil)").clicked();
+                    (Rect::from_min_max(v.min, Pos2::new(btn_r.min.x - 2.0, v.max.y)), clicked)
                 } else {
                     (v, false)
                 };
@@ -3780,11 +3165,7 @@ impl Editor {
                         value_text(&self.game.doc, &value)
                     };
                     let text_col = if picking_this || dnd_valid == Some(true) {
-                        if is_dark_theme() {
-                            Color32::from_rgb(180, 215, 255)
-                        } else {
-                            rustudio_engine::theme::accent()
-                        }
+                        if is_dark_theme() { Color32::from_rgb(180, 215, 255) } else { rustudio_engine::theme::accent() }
                     } else {
                         color
                     };
@@ -3804,10 +3185,7 @@ impl Editor {
                         if p.ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             self.props.ref_pick = None;
                         } else if name != "Parent"
-                            && p.ui.input(|i| {
-                                i.key_pressed(egui::Key::Backspace)
-                                    || i.key_pressed(egui::Key::Delete)
-                            })
+                            && p.ui.input(|i| i.key_pressed(egui::Key::Backspace) || i.key_pressed(egui::Key::Delete))
                         {
                             self.props.ref_pick = None;
                             edits.push(Edit::Prop(name.to_string(), Variant::Ref(Ref::none())));
@@ -3820,11 +3198,7 @@ impl Editor {
                     && ((name == "MaterialVariant" && doc::is_a(class, "BasePart"))
                         || (class == "MaterialService"
                             && name.ends_with("Name")
-                            && doc::enum_item_value(
-                                "Material",
-                                name.strip_suffix("Name").unwrap_or(""),
-                            )
-                            .is_some())) =>
+                            && doc::enum_item_value("Material", name.strip_suffix("Name").unwrap_or("")).is_some())) =>
             {
                 let is_part_mv = name == "MaterialVariant" && doc::is_a(class, "BasePart");
                 let target_mat: u32 = if is_part_mv {
@@ -3834,8 +3208,7 @@ impl Editor {
                         _ => 256, // Plastic
                     }
                 } else {
-                    doc::enum_item_value("Material", name.strip_suffix("Name").unwrap_or(""))
-                        .unwrap_or(256)
+                    doc::enum_item_value("Material", name.strip_suffix("Name").unwrap_or("")).unwrap_or(256)
                 };
                 let all_variants = material_variants_in_service(&self.game.doc);
                 let matching: Vec<(String, u32)> = all_variants
@@ -3864,161 +3237,81 @@ impl Editor {
                 let mut picked: Option<(String, Option<u32>)> = None;
                 const ITEM_H: f32 = 19.0;
                 let width = v.width().max(160.0);
-                egui::Popup::new(
-                    id,
-                    p.ui.ctx().clone(),
-                    egui::PopupAnchor::Position(v.left_bottom()),
-                    p.ui.layer_id(),
-                )
-                .kind(egui::PopupKind::Menu)
-                .open_memory(None)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-                .width(width)
-                .frame(
-                    egui::Frame::popup(p.ui.style())
-                        .inner_margin(egui::Margin::same(2))
-                        .corner_radius(0),
-                )
-                .show(|ui| {
-                    ui.set_width(width - 4.0);
-                    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                    egui::ScrollArea::vertical()
-                        .max_height(ITEM_H * 12.0)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            // Clear / Default option
-                            let (r, resp) = ui.allocate_exact_size(
-                                egui::vec2(ui.available_width(), ITEM_H),
-                                Sense::click(),
-                            );
-                            let is_sel = !mixed && cur_s.is_empty();
-                            if is_sel || resp.hovered() {
-                                let bg = if is_sel {
-                                    row_sel()
-                                } else {
-                                    rustudio_engine::theme::panel_alt()
-                                };
-                                ui.painter().rect_filled(r, 0.0, bg);
-                            }
-                            let fg = if is_sel {
-                                row_sel_fg(read_only())
-                            } else {
-                                read_only()
-                            };
-                            ui.painter().text(
-                                Pos2::new(r.min.x + 6.0, r.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                "(None)",
-                                FontId::proportional(FONT),
-                                fg,
-                            );
-                            if resp.clicked() {
-                                picked = Some((String::new(), None));
-                            }
-                            for (vname, _) in &matching {
-                                let (r, resp) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width(), ITEM_H),
-                                    Sense::click(),
-                                );
-                                let is_sel = !mixed && cur_s == vname;
+                egui::Popup::new(id, p.ui.ctx().clone(), egui::PopupAnchor::Position(v.left_bottom()), p.ui.layer_id())
+                    .kind(egui::PopupKind::Menu)
+                    .open_memory(None)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                    .width(width)
+                    .frame(egui::Frame::popup(p.ui.style()).inner_margin(egui::Margin::same(2)).corner_radius(0))
+                    .show(|ui| {
+                        ui.set_width(width - 4.0);
+                        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                        egui::ScrollArea::vertical()
+                            .max_height(ITEM_H * 12.0)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                // Clear / Default option
+                                let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                let is_sel = !mixed && cur_s.is_empty();
                                 if is_sel || resp.hovered() {
-                                    let bg = if is_sel {
-                                        row_sel()
-                                    } else {
-                                        rustudio_engine::theme::panel_alt()
-                                    };
+                                    let bg = if is_sel { row_sel() } else { rustudio_engine::theme::panel_alt() };
                                     ui.painter().rect_filled(r, 0.0, bg);
                                 }
-                                let fg = if is_sel { row_sel_fg(text()) } else { text() };
-                                ui.painter().text(
-                                    Pos2::new(r.min.x + 6.0, r.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    vname,
-                                    FontId::proportional(FONT),
-                                    fg,
-                                );
+                                let fg = if is_sel { row_sel_fg(read_only()) } else { read_only() };
+                                ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, "(None)", FontId::proportional(FONT), fg);
                                 if resp.clicked() {
-                                    picked = Some((vname.clone(), None));
+                                    picked = Some((String::new(), None));
                                 }
-                            }
-                            if !others.is_empty() {
-                                ui.separator();
-                                for (vname, bm) in &others {
-                                    let bm_name = doc::enum_item_name("Material", *bm)
-                                        .unwrap_or_else(|| bm.to_string());
-                                    let lbl = format!("{vname} ({bm_name})");
-                                    let (r, resp) = ui.allocate_exact_size(
-                                        egui::vec2(ui.available_width(), ITEM_H),
-                                        Sense::click(),
-                                    );
-                                    if resp.hovered() {
-                                        ui.painter().rect_filled(
-                                            r,
-                                            0.0,
-                                            rustudio_engine::theme::panel_alt(),
-                                        );
+                                for (vname, _) in &matching {
+                                    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                    let is_sel = !mixed && cur_s == vname;
+                                    if is_sel || resp.hovered() {
+                                        let bg = if is_sel { row_sel() } else { rustudio_engine::theme::panel_alt() };
+                                        ui.painter().rect_filled(r, 0.0, bg);
                                     }
-                                    ui.painter().text(
-                                        Pos2::new(r.min.x + 6.0, r.center().y),
-                                        egui::Align2::LEFT_CENTER,
-                                        &lbl,
-                                        FontId::proportional(FONT),
-                                        text(),
-                                    );
+                                    let fg = if is_sel { row_sel_fg(text()) } else { text() };
+                                    ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, vname, FontId::proportional(FONT), fg);
                                     if resp.clicked() {
-                                        picked = Some((vname.clone(), Some(*bm)));
+                                        picked = Some((vname.clone(), None));
                                     }
                                 }
-                            }
-                            if matching.is_empty() && others.is_empty() {
-                                let (r, _) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width(), ITEM_H),
-                                    Sense::hover(),
-                                );
-                                ui.painter().text(
-                                    Pos2::new(r.min.x + 6.0, r.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    "No MaterialVariants in MaterialService",
-                                    FontId::proportional(FONT - 1.0),
-                                    read_only(),
-                                );
-                            }
-                        });
-                });
+                                if !others.is_empty() {
+                                    ui.separator();
+                                    for (vname, bm) in &others {
+                                        let bm_name = doc::enum_item_name("Material", *bm).unwrap_or_else(|| bm.to_string());
+                                        let lbl = format!("{vname} ({bm_name})");
+                                        let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::click());
+                                        if resp.hovered() {
+                                            ui.painter().rect_filled(r, 0.0, rustudio_engine::theme::panel_alt());
+                                        }
+                                        ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, &lbl, FontId::proportional(FONT), text());
+                                        if resp.clicked() {
+                                            picked = Some((vname.clone(), Some(*bm)));
+                                        }
+                                    }
+                                }
+                                if matching.is_empty() && others.is_empty() {
+                                    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ITEM_H), Sense::hover());
+                                    ui.painter().text(Pos2::new(r.min.x + 6.0, r.center().y), egui::Align2::LEFT_CENTER, "No MaterialVariants in MaterialService", FontId::proportional(FONT - 1.0), read_only());
+                                }
+                            });
+                    });
                 if let Some((vname, switch_mat)) = picked {
                     if let Some(bm) = switch_mat {
-                        edits.push(Edit::Prop(
-                            "Material".to_string(),
-                            Variant::Enum(Enum::from_u32(bm)),
-                        ));
+                        edits.push(Edit::Prop("Material".to_string(), Variant::Enum(Enum::from_u32(bm))));
                     }
                     if mixed || vname != *cur_s || switch_mat.is_some() {
                         edits.push(Edit::Prop(name.to_string(), Variant::String(vname)));
                     }
                 }
             }
-            other
-                if !ro
-                    && number_of(other).is_some()
-                    && crate::prop_slider::spec_for(class, name).is_some() =>
-            {
-                let spec = crate::prop_slider::spec_for(class, name).unwrap_or(
-                    crate::prop_slider::SliderSpec {
-                        min: 0.0,
-                        max: 1.0,
-                        ticks: 20.0,
-                        square: false,
-                    },
-                );
+            other if !ro && number_of(other).is_some() && crate::prop_slider::spec_for(class, name).is_some() => {
+                let spec = crate::prop_slider::spec_for(class, name).unwrap_or(crate::prop_slider::SliderSpec { min: 0.0, max: 1.0, ticks: 20.0, square: false });
                 self.slider_cell(p, name, other, mixed, spec, v, &resp, clicked_value, edits);
             }
             other => {
                 // For String properties, preserve full text (including newlines) when editing.
-                let display = if mixed {
-                    String::new()
-                } else {
-                    value_text(&self.game.doc, other)
-                };
+                let display = if mixed { String::new() } else { value_text(&self.game.doc, other) };
                 let edit_initial = if mixed {
                     String::new()
                 } else if let Variant::String(s) = other {
@@ -4026,6 +3319,7 @@ impl Editor {
                 } else {
                     display.clone()
                 };
+                let is_asset_uri = matches!(other, Variant::ContentId(_) | Variant::Content(_));
                 let editable = !ro
                     && matches!(
                         other,
@@ -4040,23 +3334,84 @@ impl Editor {
                             | Variant::Content(_)
                     );
                 let editing = self.props.editing.as_ref().is_some_and(|(k, _)| k == name);
+                let show_mobile_copy = !editing
+                    && is_asset_uri
+                    && !mixed
+                    && !display.trim().is_empty()
+                    && rustudio_core::rustudio_settings::mobile_ui();
+                let mut val_rect = v;
+                let mut clicked_copy = false;
+                if show_mobile_copy && v.width() > 36.0 {
+                    let btn_w = 24.0;
+                    let btn_h = (v.height() - 4.0).clamp(18.0, 24.0);
+                    let copy_rect = Rect::from_min_size(
+                        Pos2::new(v.max.x - btn_w, v.center().y - btn_h * 0.5),
+                        Vec2::new(btn_w, btn_h),
+                    );
+                    val_rect = Rect::from_min_max(
+                        v.min,
+                        Pos2::new((copy_rect.min.x - 4.0).max(v.min.x), v.max.y),
+                    );
+                    let now = p.ui.input(|i| i.time);
+                    let just_copied = self
+                        .props
+                        .copied_prop
+                        .as_ref()
+                        .is_some_and(|(k, until)| k == name && now < *until);
+                    let copy_resp = p
+                        .ui
+                        .interact(copy_rect, p.ui.id().with(("prop_copy_uri", name)), Sense::click())
+                        .on_hover_text(if just_copied { "Copied!" } else { "Copy asset link" });
+                    let on_copy_btn = resp
+                        .interact_pointer_pos()
+                        .is_some_and(|q| copy_rect.contains(q));
+                    let painter = p.ui.painter();
+                    painter.rect_filled(
+                        copy_rect,
+                        egui::CornerRadius::same(4),
+                        dropdown_bg(copy_resp.hovered()),
+                    );
+                    painter.rect_stroke(
+                        copy_rect,
+                        egui::CornerRadius::same(4),
+                        Stroke::new(
+                            1.0,
+                            if just_copied {
+                                rustudio_engine::theme::success()
+                            } else {
+                                grid_line()
+                            },
+                        ),
+                        egui::StrokeKind::Inside,
+                    );
+                    rustudio_engine::ti::paint(
+                        painter,
+                        Rect::from_center_size(copy_rect.center(), Vec2::splat(13.0)),
+                        if just_copied { "check" } else { "copy" },
+                        if just_copied {
+                            rustudio_engine::theme::success()
+                        } else {
+                            text()
+                        },
+                    );
+                    if copy_resp.clicked() || (clicked_value && on_copy_btn) {
+                        clicked_copy = true;
+                        p.ui.ctx().copy_text(display.clone());
+                        self.props.copied_prop = Some((name.to_string(), now + 1.4));
+                        self.info(format!("Copied {display}"));
+                        p.ui.ctx().request_repaint_after(std::time::Duration::from_millis(1450));
+                    }
+                    self.ui_rects.insert("props.copy_uri", copy_rect);
+                }
+                let open_edit = clicked_value && editable && !clicked_copy;
                 if !editing && matches!(other, Variant::String(_)) {
-                    Self::value_label(p, v, &display, if ro { read_only() } else { text() });
-                    if let Some(t) = self.text_cell(
-                        p,
-                        name,
-                        Rect::NOTHING,
-                        &edit_initial,
-                        ro,
-                        clicked_value && editable,
-                    ) {
+                    Self::value_label(p, val_rect, &display, if ro { read_only() } else { text() });
+                    if let Some(t) = self.text_cell(p, name, Rect::NOTHING, &edit_initial, ro, open_edit) {
                         if let Some(nv) = parse_like(other, &t) {
                             edits.push(Edit::Prop(name.to_string(), nv));
                         }
                     }
-                } else if let Some(t) =
-                    self.text_cell(p, name, v, &edit_initial, ro, clicked_value && editable)
-                {
+                } else if let Some(t) = self.text_cell(p, name, val_rect, &edit_initial, ro, open_edit) {
                     if let Some(nv) = parse_like(other, &t) {
                         edits.push(Edit::Prop(name.to_string(), nv));
                     }
@@ -4070,17 +3425,7 @@ impl Editor {
 
     /// A UDim sub-row (`X` / `Y` of a UDim2) that opens to Scale and Offset.
     #[allow(clippy::too_many_arguments)]
-    fn udim_rows(
-        &mut self,
-        p: &mut Painter,
-        key: &str,
-        label: &str,
-        depth: f32,
-        u: UDim,
-        mixed_pair: (bool, bool),
-        ro: bool,
-        color: Color32,
-    ) -> Option<UDimSubEdit> {
+    fn udim_rows(&mut self, p: &mut Painter, key: &str, label: &str, depth: f32, u: UDim, mixed_pair: (bool, bool), ro: bool, color: Color32) -> Option<UDimSubEdit> {
         let open = self.props.open_rows.contains(key);
         let (r, vv, resp) = Self::cells(p, key);
         Self::name_text(p, r, depth, label, color, Some(open));
@@ -4089,11 +3434,7 @@ impl Editor {
             self.props.open_rows.insert(key.to_string());
         }
         let u_mixed = mixed_pair.0 || mixed_pair.1;
-        let shown = if u_mixed {
-            String::new()
-        } else {
-            value_text(&self.game.doc, &Variant::UDim(u))
-        };
+        let shown = if u_mixed { String::new() } else { value_text(&self.game.doc, &Variant::UDim(u)) };
         let mut out = None;
         if let Some(t) = self.text_cell(p, key, vv, &shown, ro, resp.clicked() && !on_name && !ro) {
             if let Some(Variant::UDim(n)) = parse_like(&Variant::UDim(u), &t) {
@@ -4101,25 +3442,14 @@ impl Editor {
             }
         }
         if open {
-            out = self
-                .udim_parts(p, key, depth + 1.0, u, mixed_pair, ro, color)
-                .or(out);
+            out = self.udim_parts(p, key, depth + 1.0, u, mixed_pair, ro, color).or(out);
         }
         out
     }
 
     /// The `Scale` and `Offset` rows under a UDim.
     #[allow(clippy::too_many_arguments)]
-    fn udim_parts(
-        &mut self,
-        p: &mut Painter,
-        key: &str,
-        depth: f32,
-        u: UDim,
-        mixed_pair: (bool, bool),
-        ro: bool,
-        color: Color32,
-    ) -> Option<UDimSubEdit> {
+    fn udim_parts(&mut self, p: &mut Painter, key: &str, depth: f32, u: UDim, mixed_pair: (bool, bool), ro: bool, color: Color32) -> Option<UDimSubEdit> {
         let mut out = None;
         for (i, label) in ["Scale", "Offset"].iter().enumerate() {
             let k = format!("{key}.{label}");
@@ -4134,14 +3464,9 @@ impl Editor {
                 u.offset.to_string()
             };
             let on_val = resp.interact_pointer_pos().is_some_and(|q| q.x >= vv.min.x);
-            if let Some(t) = self.text_cell(p, &k, vv, &shown, ro, resp.clicked() && on_val && !ro)
-            {
+            if let Some(t) = self.text_cell(p, &k, vv, &shown, ro, resp.clicked() && on_val && !ro) {
                 if let Ok(x) = t.trim().parse::<f64>() {
-                    out = Some(if i == 0 {
-                        UDimSubEdit::Scale(x as f32)
-                    } else {
-                        UDimSubEdit::Offset(x.round() as i32)
-                    });
+                    out = Some(if i == 0 { UDimSubEdit::Scale(x as f32) } else { UDimSubEdit::Offset(x.round() as i32) });
                 }
             }
         }
@@ -4159,14 +3484,8 @@ impl Editor {
 
         let edit = self.game.play.is_none();
         let (playing, pos, len) = self.game.edit_audio.preview_state(r);
-        let btn = Rect::from_min_size(
-            Pos2::new(v.min.x + 1.0, v.center().y - 9.0),
-            Vec2::splat(18.0),
-        );
-        let slider = Rect::from_min_max(
-            Pos2::new(btn.max.x + 6.0, v.min.y + 1.0),
-            Pos2::new(v.max.x, v.max.y - 1.0),
-        );
+        let btn = Rect::from_min_size(Pos2::new(v.min.x + 1.0, v.center().y - 9.0), Vec2::splat(18.0));
+        let slider = Rect::from_min_max(Pos2::new(btn.max.x + 6.0, v.min.y + 1.0), Pos2::new(v.max.x, v.max.y - 1.0));
         self.ui_rects.insert("props.audio_preview_btn", btn);
         self.ui_rects.insert("props.audio_preview_slider", slider);
 
@@ -4184,10 +3503,8 @@ impl Editor {
             let yellow = rustudio_engine::theme::warn();
             let edge = Stroke::new(1.0, band());
             let c = btn.center();
-            let left_bar =
-                Rect::from_min_size(Pos2::new(c.x - 4.5, c.y - 5.0), Vec2::new(3.5, 10.0));
-            let right_bar =
-                Rect::from_min_size(Pos2::new(c.x + 1.0, c.y - 5.0), Vec2::new(3.5, 10.0));
+            let left_bar = Rect::from_min_size(Pos2::new(c.x - 4.5, c.y - 5.0), Vec2::new(3.5, 10.0));
+            let right_bar = Rect::from_min_size(Pos2::new(c.x + 1.0, c.y - 5.0), Vec2::new(3.5, 10.0));
             for bar in [left_bar, right_bar] {
                 painter.rect_filled(bar, 0.5, yellow);
                 painter.rect_stroke(bar, 0.5, edge, egui::StrokeKind::Outside);
@@ -4215,20 +3532,12 @@ impl Editor {
         }
 
         if slider.width() > 16.0 {
-            let frac = if len > 0.0 {
-                (pos / len).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let frac = if len > 0.0 { (pos / len).clamp(0.0, 1.0) } else { 0.0 };
             crate::prop_slider::paint_slider(&painter, slider, frac);
             let sresp = p.ui.interact(
                 slider,
                 p.ui.id().with(("audio_preview_slider", r)),
-                if edit && len > 0.0 {
-                    Sense::click_and_drag()
-                } else {
-                    Sense::hover()
-                },
+                if edit && len > 0.0 { Sense::click_and_drag() } else { Sense::hover() },
             );
             if edit && len > 0.0 && (sresp.clicked() || sresp.dragged() || sresp.drag_started()) {
                 if let Some(q) = sresp.interact_pointer_pos() {
@@ -4260,106 +3569,53 @@ impl Editor {
     ) {
         use crate::prop_slider as ps;
         let cur = number_of(value).unwrap_or(0.0);
-        let dragging = self
-            .props
-            .slider_drag
-            .as_ref()
-            .is_some_and(|d| d.prop == name);
+        let dragging = self.props.slider_drag.as_ref().is_some_and(|d| d.prop == name);
         if clicked_value {
             self.props.active_row = Some(name.to_string());
         }
         let editing = self.props.editing.as_ref().is_some_and(|(k, _)| k == name);
         // The pointer over the row (a press on the slider takes the row's
         // own hover away, so ask the pointer), a drag, typing, or picked.
-        let over =
-            p.ui.ctx()
-                .pointer_latest_pos()
-                .is_some_and(|q| resp.rect.contains(q));
-        let held =
-            p.ui.ctx()
-                .is_being_dragged(p.ui.id().with(("slider", name)));
-        let shown =
-            over || held || dragging || editing || self.props.active_row.as_deref() == Some(name);
+        let over = p.ui.ctx().pointer_latest_pos().is_some_and(|q| resp.rect.contains(q));
+        let held = p.ui.ctx().is_being_dragged(p.ui.id().with(("slider", name)));
+        let shown = over || held || dragging || editing || self.props.active_row.as_deref() == Some(name);
         let text_val = if mixed { String::new() } else { fmt_num(cur) };
         if !shown {
             Self::value_label(p, v, &text_val, text());
             return;
         }
         // Studio's editor fills the value cell from the divider.
-        let cell = Rect::from_min_max(
-            Pos2::new(v.min.x - 4.0, v.min.y + 1.0),
-            Pos2::new(v.max.x + 4.0, v.max.y),
-        );
-        let spin = Rect::from_min_size(
-            cell.min,
-            Vec2::new(ps::SPIN_W.min(cell.width() * 0.5), cell.height()),
-        );
+        let cell = Rect::from_min_max(Pos2::new(v.min.x - 4.0, v.min.y + 1.0), Pos2::new(v.max.x + 4.0, v.max.y));
+        let spin = Rect::from_min_size(cell.min, Vec2::new(ps::SPIN_W.min(cell.width() * 0.5), cell.height()));
         let slider = Rect::from_min_max(Pos2::new(spin.max.x + 2.0, cell.min.y), cell.max);
         self.ui_rects.insert("props.slider", slider);
         self.ui_rects.insert("props.spin", spin);
         let painter = p.ui.painter().clone();
-        let spin_bg = if is_dark_theme() {
-            ps::SPIN_BG
-        } else {
-            rustudio_engine::theme::panel_alt()
-        };
+        let spin_bg = if is_dark_theme() { ps::SPIN_BG } else { rustudio_engine::theme::panel_alt() };
         painter.rect_filled(cell, 0.0, spin_bg);
         let arrows = Rect::from_min_max(Pos2::new(spin.max.x - 12.0, spin.min.y), spin.max);
         let up = Rect::from_min_max(arrows.min, Pos2::new(arrows.max.x, arrows.center().y));
         let down = Rect::from_min_max(Pos2::new(arrows.min.x, arrows.center().y), arrows.max);
-        rustudio_engine::ti::paint(
-            &painter,
-            Rect::from_center_size(up.center() + Vec2::new(0.0, 1.5), Vec2::splat(9.0)),
-            "chevron-up",
-            text(),
-        );
-        rustudio_engine::ti::paint(
-            &painter,
-            Rect::from_center_size(down.center() - Vec2::new(0.0, 1.5), Vec2::splat(9.0)),
-            "chevron-down",
-            text(),
-        );
-        let text_rect = Rect::from_min_max(
-            spin.min + Vec2::new(4.0, 0.0),
-            Pos2::new(arrows.min.x - 2.0, spin.max.y),
-        );
-        let on_text = resp
-            .interact_pointer_pos()
-            .is_some_and(|q| text_rect.contains(q));
-        if let Some(t) = self.text_cell(
-            p,
-            name,
-            text_rect,
-            &text_val,
-            false,
-            clicked_value && on_text,
-        ) {
+        rustudio_engine::ti::paint(&painter, Rect::from_center_size(up.center() + Vec2::new(0.0, 1.5), Vec2::splat(9.0)), "chevron-up", text());
+        rustudio_engine::ti::paint(&painter, Rect::from_center_size(down.center() - Vec2::new(0.0, 1.5), Vec2::splat(9.0)), "chevron-down", text());
+        let text_rect = Rect::from_min_max(spin.min + Vec2::new(4.0, 0.0), Pos2::new(arrows.min.x - 2.0, spin.max.y));
+        let on_text = resp.interact_pointer_pos().is_some_and(|q| text_rect.contains(q));
+        if let Some(t) = self.text_cell(p, name, text_rect, &text_val, false, clicked_value && on_text) {
             if let Some(nv) = parse_like(value, &t) {
                 edits.push(Edit::Prop(name.to_string(), nv));
             }
         }
         // Arrows: one step (the slider's tick) up or down.
         for (rect, dir, key) in [(up, 1.0, "up"), (down, -1.0, "down")] {
-            if p.ui
-                .interact(rect, p.ui.id().with(("spin", name, key)), Sense::click())
-                .clicked()
-            {
-                edits.push(Edit::Prop(
-                    name.to_string(),
-                    number_like(value, spec.nudge(cur, dir)),
-                ));
+            if p.ui.interact(rect, p.ui.id().with(("spin", name, key)), Sense::click()).clicked() {
+                edits.push(Edit::Prop(name.to_string(), number_like(value, spec.nudge(cur, dir))));
                 self.props.active_row = Some(name.to_string());
             }
         }
         ps::paint_slider(&painter, slider, spec.fraction(cur));
-        let sresp = p.ui.interact(
-            slider,
-            p.ui.id().with(("slider", name)),
-            Sense::click_and_drag(),
-        );
+        let sresp = p.ui.interact(slider, p.ui.id().with(("slider", name)), Sense::click_and_drag());
         if sresp.drag_started() {
-            let originals = self
-                .game
+            let originals = self.game
                 .doc
                 .selection
                 .iter()
@@ -4371,28 +3627,15 @@ impl Editor {
                     self.prop_value(r, &c, name).map(|v| (r, v))
                 })
                 .collect();
-            self.props.slider_drag = Some(SliderDrag {
-                prop: name.to_string(),
-                originals,
-            });
+            self.props.slider_drag = Some(SliderDrag { prop: name.to_string(), originals });
             self.props.active_row = Some(name.to_string());
         }
-        if let Some(q) = sresp
-            .interact_pointer_pos()
-            .filter(|_| sresp.dragged() || sresp.drag_started())
-        {
+        if let Some(q) = sresp.interact_pointer_pos().filter(|_| sresp.dragged() || sresp.drag_started()) {
             let nv = spec.value_at(ps::fraction_at(slider, q.x));
             if (nv - cur).abs() > 1e-9 {
-                let refs: Vec<Ref> = self
-                    .props
-                    .slider_drag
-                    .as_ref()
-                    .map(|d| d.originals.iter().map(|(r, _)| *r).collect())
-                    .unwrap_or_default();
+                let refs: Vec<Ref> = self.props.slider_drag.as_ref().map(|d| d.originals.iter().map(|(r, _)| *r).collect()).unwrap_or_default();
                 for r in refs {
-                    self.game
-                        .doc
-                        .set_prop_live(r, ustr(name), number_like(value, nv));
+                    self.game.doc.set_prop_live(r, ustr(name), number_like(value, nv));
                 }
             }
         }
@@ -4412,10 +3655,7 @@ impl Editor {
             }
         } else if sresp.clicked() {
             if let Some(q) = sresp.interact_pointer_pos() {
-                edits.push(Edit::Prop(
-                    name.to_string(),
-                    number_like(value, spec.value_at(ps::fraction_at(slider, q.x))),
-                ));
+                edits.push(Edit::Prop(name.to_string(), number_like(value, spec.value_at(ps::fraction_at(slider, q.x)))));
             }
         }
     }
@@ -4435,12 +3675,7 @@ impl Editor {
                 self.prop_value(r, &c, prop).map(|v| (r, v))
             })
             .collect();
-        self.props.color_dialog = Some(crate::color_editors::ColorDialog::new(
-            prop,
-            originals,
-            rgb,
-            self.game.frame_no,
-        ));
+        self.props.color_dialog = Some(crate::color_editors::ColorDialog::new(prop, originals, rgb, self.game.frame_no));
     }
 
     /// Opens the floating `NumberSequence` curve editor for `prop` across all
@@ -4449,22 +3684,12 @@ impl Editor {
         let targets: Vec<Ref> = sel
             .iter()
             .copied()
-            .filter(|&r| {
-                self.game
-                    .doc
-                    .class_of(r)
-                    .is_some_and(|c| has_prop(&c, prop))
-            })
+            .filter(|&r| self.game.doc.class_of(r).is_some_and(|c| has_prop(&c, prop)))
             .collect();
         let Some(&first) = targets.first() else {
             return;
         };
-        let class_name = self
-            .game
-            .doc
-            .class_of(first)
-            .map(|c| c.to_string())
-            .unwrap_or_default();
+        let class_name = self.game.doc.class_of(first).map(|c| c.to_string()).unwrap_or_default();
         let instance_name = self
             .game
             .doc
@@ -4486,17 +3711,16 @@ impl Editor {
             Some(Variant::NumberSequence(s)) => s,
             _ => default_seq.clone(),
         };
-        self.props.number_seq_editor =
-            Some(crate::number_sequence_editor::NumberSequenceEditor::new(
-                targets,
-                class_name,
-                instance_name,
-                prop.to_string(),
-                &current,
-                default_seq,
-                self.game.doc.journal_end(),
-                self.game.frame_no,
-            ));
+        self.props.number_seq_editor = Some(crate::number_sequence_editor::NumberSequenceEditor::new(
+            targets,
+            class_name,
+            instance_name,
+            prop.to_string(),
+            &current,
+            default_seq,
+            self.game.doc.journal_end(),
+            self.game.frame_no,
+        ));
     }
 
     /// Draws the floating `NumberSequence` curve editor window when open,
@@ -4506,8 +3730,7 @@ impl Editor {
         let Some(mut ed) = self.props.number_seq_editor.take() else {
             return;
         };
-        ed.targets
-            .retain(|r| self.game.doc.dom.get_by_ref(*r).is_some());
+        ed.targets.retain(|r| self.game.doc.dom.get_by_ref(*r).is_some());
         let Some(&primary) = ed.targets.first() else {
             return;
         };
@@ -4521,9 +3744,7 @@ impl Editor {
         }
         let cur_journal = self.game.doc.journal_end();
         if cur_journal != ed.last_journal && !ed.is_dragging() {
-            if let Some(Variant::NumberSequence(seq)) =
-                self.prop_value(primary, &ed.class_name, &ed.prop)
-            {
+            if let Some(Variant::NumberSequence(seq)) = self.prop_value(primary, &ed.class_name, &ed.prop) {
                 ed.sync_from_external(&seq);
             }
             ed.last_journal = cur_journal;
@@ -4551,10 +3772,7 @@ impl Editor {
                 }
                 ed.last_journal = self.game.doc.journal_end();
             }
-            EditorAction::CommitDrag {
-                originals,
-                sequence,
-            } => {
+            EditorAction::CommitDrag { originals, sequence } => {
                 let val = Variant::NumberSequence(sequence);
                 let mut changes = Vec::with_capacity(originals.len());
                 for (r, old) in originals {
@@ -4564,9 +3782,7 @@ impl Editor {
                     }
                 }
                 if !changes.is_empty() {
-                    self.game
-                        .doc
-                        .record_props(&format!("Set {}", ed.prop), changes);
+                    self.game.doc.record_props(&format!("Set {}", ed.prop), changes);
                 }
                 ed.last_journal = self.game.doc.journal_end();
             }
@@ -4580,9 +3796,7 @@ impl Editor {
                     .map(|r| (r, prop_ustr, val.clone()))
                     .collect();
                 if !changes.is_empty() {
-                    self.game
-                        .doc
-                        .set_props(&format!("Set {}", ed.prop), changes, None);
+                    self.game.doc.set_props(&format!("Set {}", ed.prop), changes, None);
                 }
                 ed.last_journal = self.game.doc.journal_end();
             }
@@ -4599,22 +3813,12 @@ impl Editor {
         let targets: Vec<Ref> = sel
             .iter()
             .copied()
-            .filter(|&r| {
-                self.game
-                    .doc
-                    .class_of(r)
-                    .is_some_and(|c| has_prop(&c, prop))
-            })
+            .filter(|&r| self.game.doc.class_of(r).is_some_and(|c| has_prop(&c, prop)))
             .collect();
         let Some(&first) = targets.first() else {
             return;
         };
-        let class_name = self
-            .game
-            .doc
-            .class_of(first)
-            .map(|c| c.to_string())
-            .unwrap_or_default();
+        let class_name = self.game.doc.class_of(first).map(|c| c.to_string()).unwrap_or_default();
         let instance_name = self
             .game
             .doc
@@ -4654,8 +3858,7 @@ impl Editor {
         let Some(mut ed) = self.props.color_seq_editor.take() else {
             return;
         };
-        ed.targets
-            .retain(|r| self.game.doc.dom.get_by_ref(*r).is_some());
+        ed.targets.retain(|r| self.game.doc.dom.get_by_ref(*r).is_some());
         let Some(&primary) = ed.targets.first() else {
             return;
         };
@@ -4669,9 +3872,7 @@ impl Editor {
         }
         let cur_journal = self.game.doc.journal_end();
         if cur_journal != ed.last_journal && !ed.is_dragging() {
-            if let Some(Variant::ColorSequence(seq)) =
-                self.prop_value(primary, &ed.class_name, &ed.prop)
-            {
+            if let Some(Variant::ColorSequence(seq)) = self.prop_value(primary, &ed.class_name, &ed.prop) {
                 ed.sync_from_external(&seq);
             }
             ed.last_journal = cur_journal;
@@ -4699,10 +3900,7 @@ impl Editor {
                 }
                 ed.last_journal = self.game.doc.journal_end();
             }
-            EditorAction::CommitDrag {
-                originals,
-                sequence,
-            } => {
+            EditorAction::CommitDrag { originals, sequence } => {
                 let val = Variant::ColorSequence(sequence);
                 let mut changes = Vec::with_capacity(originals.len());
                 for (r, old) in originals {
@@ -4712,9 +3910,7 @@ impl Editor {
                     }
                 }
                 if !changes.is_empty() {
-                    self.game
-                        .doc
-                        .record_props(&format!("Set {}", ed.prop), changes);
+                    self.game.doc.record_props(&format!("Set {}", ed.prop), changes);
                 }
                 ed.last_journal = self.game.doc.journal_end();
             }
@@ -4728,9 +3924,7 @@ impl Editor {
                     .map(|r| (r, prop_ustr, val.clone()))
                     .collect();
                 if !changes.is_empty() {
-                    self.game
-                        .doc
-                        .set_props(&format!("Set {}", ed.prop), changes, None);
+                    self.game.doc.set_props(&format!("Set {}", ed.prop), changes, None);
                 }
                 ed.last_journal = self.game.doc.journal_end();
             }
@@ -4763,32 +3957,15 @@ impl Editor {
                     _ => None,
                 },
             });
-            self.ui_rects.insert(
-                "brick.popup",
-                Rect::from_min_size(
-                    crate::color_editors::popup_origin(ctx, &pop),
-                    crate::color_editors::POPUP_SIZE,
-                ),
-            );
+            self.ui_rects.insert("brick.popup", Rect::from_min_size(crate::color_editors::popup_origin(ctx, &pop), crate::color_editors::POPUP_SIZE));
             match brick_popup_ui(ctx, &mut pop, current, self.game.frame_no) {
                 BrickPick::None => self.props.brick_popup = Some(pop),
                 BrickPick::Close => {}
-                BrickPick::Picked(b) => {
-                    edits.push(Edit::Prop(pop.prop.clone(), Variant::BrickColor(b)))
-                }
+                BrickPick::Picked(b) => edits.push(Edit::Prop(pop.prop.clone(), Variant::BrickColor(b))),
                 BrickPick::MoreColors => {
                     // Studio's More Colors opens the colour dialog on Color.
-                    let rgb = current
-                        .map(rustudio_render::scene::brick_rgb)
-                        .unwrap_or([163, 162, 165]);
-                    let prop = if first
-                        .and_then(|r| self.game.doc.class_of(r))
-                        .is_some_and(|c| doc::is_a(&c, "BasePart"))
-                    {
-                        "Color"
-                    } else {
-                        pop.prop.as_str()
-                    };
+                    let rgb = current.map(rustudio_render::scene::brick_rgb).unwrap_or([163, 162, 165]);
+                    let prop = if first.and_then(|r| self.game.doc.class_of(r)).is_some_and(|c| doc::is_a(&c, "BasePart")) { "Color" } else { pop.prop.as_str() };
                     let prop = prop.to_string();
                     self.open_color_dialog(&prop, rgb);
                 }
@@ -4797,19 +3974,14 @@ impl Editor {
         if let Some(mut d) = self.props.color_dialog.take() {
             let mut custom = self.props.custom_colors;
             let out = color_dialog_ui(ctx, &mut d, &mut custom, self.game.frame_no);
-            self.ui_rects.insert(
-                "color.dialog",
-                Rect::from_min_size(d.origin(ctx), crate::color_editors::DIALOG_SIZE),
-            );
+            self.ui_rects.insert("color.dialog", Rect::from_min_size(d.origin(ctx), crate::color_editors::DIALOG_SIZE));
             self.props.custom_colors = custom;
             match out {
                 DialogOut::None => self.props.color_dialog = Some(d),
                 DialogOut::Changed(c) => {
                     // Live, as Studio: the part changes while the dialog is open.
                     for (r, old) in &d.originals {
-                        self.game
-                            .doc
-                            .set_prop_live(*r, ustr(&d.prop), color_variant(old, c));
+                        self.game.doc.set_prop_live(*r, ustr(&d.prop), color_variant(old, c));
                     }
                     self.props.color_dialog = Some(d);
                 }
@@ -4818,21 +3990,12 @@ impl Editor {
                     let changes: Vec<_> = d
                         .originals
                         .iter()
-                        .map(|(r, old)| {
-                            (
-                                *r,
-                                ustr(&d.prop),
-                                Some(old.clone()),
-                                color_variant(old, d.rgb),
-                            )
-                        })
+                        .map(|(r, old)| (*r, ustr(&d.prop), Some(old.clone()), color_variant(old, d.rgb)))
                         .collect();
                     for (r, n, _, v) in &changes {
                         self.game.doc.set_prop_live(*r, *n, v.clone());
                     }
-                    self.game
-                        .doc
-                        .record_props(&format!("Set {}", d.prop), changes);
+                    self.game.doc.record_props(&format!("Set {}", d.prop), changes);
                 }
                 DialogOut::Cancel => {
                     for (r, old) in &d.originals {
@@ -4844,42 +4007,42 @@ impl Editor {
     }
 
     /// A CFrame row with Position and Orientation under it (Studio's Transform / Pivot rows).
-    fn frame_rows(
-        &mut self,
-        p: &mut Painter,
-        sel: &[Ref],
-        first: Ref,
-        label: &str,
-        f: Frame,
-        edits: &mut Vec<Edit>,
-    ) {
-        let xf = self.frame_value(first, f).unwrap_or(Xform {
-            pos: Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        });
-        let (r, _, resp) = Self::cells(p, label);
+    fn frame_rows(&mut self, p: &mut Painter, sel: &[Ref], first: Ref, label: &str, f: Frame, edits: &mut Vec<Edit>) {
+        let xf = self.frame_value(first, f).unwrap_or(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY });
+        let (r, v, resp) = Self::cells(p, label);
         self.props.row_rects.insert(label.to_string(), r);
         let folded = self.props.open_rows.contains(&format!("fold:{label}"));
         Self::name_text(p, r, 0.0, label, text(), Some(!folded));
         self.props.drawn.push(label.to_string());
-        if resp.clicked() {
+        let other_xfs: Vec<Xform> = sel
+            .iter()
+            .skip(1)
+            .filter_map(|&r| self.frame_value(r, f))
+            .collect();
+        let on_value = resp.interact_pointer_pos().is_some_and(|q| q.x >= v.min.x);
+        if resp.clicked() && (!folded || !on_value) {
             let k = format!("fold:{label}");
             if !self.props.open_rows.remove(&k) {
                 self.props.open_rows.insert(k);
             }
         }
         if folded {
+            // Collapsed CFrame row shows "{px, py, pz}, {rx, ry, rz}" and accepts Studio's CFrame text formats.
+            let mixed = other_xfs.iter().any(|ox| {
+                (ox.pos - xf.pos).abs().max_element() > 1e-4
+                    || (ox.orientation_deg() - xf.orientation_deg()).abs().max_element() > 1e-3
+            });
+            let cf_val = Variant::CFrame(xf.to_cframe());
+            let shown = if mixed { String::new() } else { value_text(&self.game.doc, &cf_val) };
+            if let Some(t) = self.text_cell(p, label, v, &shown, false, resp.clicked() && on_value) {
+                if let Some(Variant::CFrame(parsed)) = parse_like(&cf_val, &t) {
+                    let nxf = Xform::from_cframe(&parsed);
+                    edits.push(Edit::Frame(f, Some(nxf.pos), Some(nxf.orientation_deg())));
+                }
+            }
             return;
         }
-        let other_xfs: Vec<Xform> = sel
-            .iter()
-            .skip(1)
-            .filter_map(|&r| self.frame_value(r, f))
-            .collect();
-        for (is_pos, part, value) in [
-            (true, "Position", xf.pos),
-            (false, "Orientation", xf.orientation_deg()),
-        ] {
+        for (is_pos, part, value) in [(true, "Position", xf.pos), (false, "Orientation", xf.orientation_deg())] {
             let key = format!("{label}.{part}");
             let (r, v, resp) = Self::cells(p, &key);
             self.props.row_rects.insert(key.clone(), r);
@@ -4898,11 +4061,7 @@ impl Editor {
             let shown = if mixed { String::new() } else { fmt_v3(value) };
             if let Some(t) = self.text_cell(p, &key, v, &shown, false, resp.clicked() && on_value) {
                 if let Some(n) = parse_v3(&t) {
-                    let (pos, ori) = if is_pos {
-                        (Some(n), None)
-                    } else {
-                        (None, Some(n))
-                    };
+                    let (pos, ori) = if is_pos { (Some(n), None) } else { (None, Some(n)) };
                     edits.push(Edit::Frame(f, pos, ori));
                 }
             }
@@ -4916,22 +4075,9 @@ impl Editor {
                         let ov = if is_pos { ox.pos } else { ox.orientation_deg() };
                         (ov[i] - value[i]).abs() > 1e-4
                     });
-                    let comp_shown = if comp_mixed {
-                        String::new()
-                    } else {
-                        fmt_num(value[i] as f64)
-                    };
-                    let on_sub_val = aresp
-                        .interact_pointer_pos()
-                        .is_some_and(|q| q.x >= av.min.x);
-                    if let Some(t) = self.text_cell(
-                        p,
-                        &akey,
-                        av,
-                        &comp_shown,
-                        false,
-                        aresp.clicked() && on_sub_val,
-                    ) {
+                    let comp_shown = if comp_mixed { String::new() } else { fmt_num(value[i] as f64) };
+                    let on_sub_val = aresp.interact_pointer_pos().is_some_and(|q| q.x >= av.min.x);
+                    if let Some(t) = self.text_cell(p, &akey, av, &comp_shown, false, aresp.clicked() && on_sub_val) {
                         if let Ok(x) = t.trim().parse::<f32>() {
                             if x.is_finite() {
                                 edits.push(Edit::FrameAxis(f, is_pos, i, x));
@@ -4944,22 +4090,12 @@ impl Editor {
     }
 
     fn frame_value(&self, r: Ref, f: Frame) -> Option<Xform> {
-        let offset = cf_of(self.game.doc.prop(r, "PivotOffset")).unwrap_or(Xform {
-            pos: Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        });
+        let offset = cf_of(self.game.doc.prop(r, "PivotOffset")).unwrap_or(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY });
         match f {
             Frame::PartCFrame => cf_of(self.game.doc.prop(r, "CFrame")),
             Frame::CameraCFrame | Frame::CameraFocus => {
-                let name = if f == Frame::CameraFocus {
-                    "Focus"
-                } else {
-                    "CFrame"
-                };
-                let mut xf = cf_of(self.game.doc.prop(r, name)).unwrap_or(Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                });
+                let name = if f == Frame::CameraFocus { "Focus" } else { "CFrame" };
+                let mut xf = cf_of(self.game.doc.prop(r, name)).unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
                 if self.edit_camera() == Some(r) {
                     let cam = &self.game.cam;
                     if f == Frame::CameraFocus {
@@ -4973,19 +4109,10 @@ impl Editor {
             }
             Frame::PartOrigin => cf_of(self.game.doc.prop(r, "CFrame")).map(|c| mul(&c, &offset)),
             Frame::PivotOffset => Some(offset),
-            Frame::ModelOrigin | Frame::WorldPivot => {
-                crate::part_drag::editor_model_pivot(&self.game.doc, r)
-            }
+            Frame::ModelOrigin | Frame::WorldPivot => crate::part_drag::editor_model_pivot(&self.game.doc, r),
             // An Attachment's CFrame defaults to identity, as Roblox's does.
-            Frame::AttachmentCFrame => {
-                Some(cf_of(self.game.doc.prop(r, "CFrame")).unwrap_or(Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                }))
-            }
-            Frame::AttachmentWorldCFrame => {
-                rustudio_core::attachment::world(&self.game.doc, r, false)
-            }
+            Frame::AttachmentCFrame => Some(cf_of(self.game.doc.prop(r, "CFrame")).unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY })),
+            Frame::AttachmentWorldCFrame => rustudio_core::attachment::world(&self.game.doc, r, false),
         }
     }
 
@@ -5005,12 +4132,7 @@ impl Editor {
             ensure_ime_output(p.ui.ctx(), p.ui.max_rect(), p.ui.clip_rect());
             crate::android_bridge::show_keyboard_now();
         }
-        if self
-            .props
-            .editing
-            .as_ref()
-            .is_some_and(|(k, _)| k == "tag:new")
-        {
+        if self.props.editing.as_ref().is_some_and(|(k, _)| k == "tag:new") {
             let (_, v, _) = Self::cells(p, "tag:new");
             if let Some(t) = self.text_cell(p, "tag:new", v, "", false, false) {
                 if !t.trim().is_empty() {
@@ -5020,24 +4142,15 @@ impl Editor {
         }
         if tags.is_empty() {
             let (r, _, _) = Self::cells(p, "tags:none");
-            let empty_col = if is_dark_theme() {
-                read_only().gamma_multiply(1.6)
-            } else {
-                read_only()
-            };
+            let empty_col = if is_dark_theme() { read_only().gamma_multiply(1.6) } else { read_only() };
             Self::name_text(p, r, -0.5, "No Tags have been added yet", empty_col, None);
         }
         for t in tags {
             let (r, v, resp) = Self::cells(p, &format!("tag:{t}"));
             Self::name_text(p, r, 0.0, &t, text(), None);
-            let x =
-                Rect::from_center_size(Pos2::new(v.max.x - 8.0, v.center().y), Vec2::splat(12.0));
+            let x = Rect::from_center_size(Pos2::new(v.max.x - 8.0, v.center().y), Vec2::splat(12.0));
             rustudio_engine::ti::paint(p.ui.painter(), x, "x", text());
-            if resp.clicked()
-                && resp
-                    .interact_pointer_pos()
-                    .is_some_and(|q| x.expand(3.0).contains(q))
-            {
+            if resp.clicked() && resp.interact_pointer_pos().is_some_and(|q| x.expand(3.0).contains(q)) {
                 edits.push(Edit::RemoveTag(t));
             }
         }
@@ -5060,19 +4173,8 @@ impl Editor {
         };
         if attrs.is_empty() {
             let (r, _, _) = Self::cells(p, "attrs:none");
-            let empty_col = if is_dark_theme() {
-                read_only().gamma_multiply(1.6)
-            } else {
-                read_only()
-            };
-            Self::name_text(
-                p,
-                r,
-                -0.5,
-                "No Attribute has been added yet",
-                empty_col,
-                None,
-            );
+            let empty_col = if is_dark_theme() { read_only().gamma_multiply(1.6) } else { read_only() };
+            Self::name_text(p, r, -0.5, "No Attribute has been added yet", empty_col, None);
         }
         for (k, v) in attrs {
             let (r, vr, _) = Self::cells(p, &format!("attr:{k}"));
@@ -5082,13 +4184,7 @@ impl Editor {
     }
 
     /// Whether `candidate` can be assigned to `prop` on `targets` expecting `expected_class`.
-    pub fn ref_value_accepts(
-        &self,
-        prop: &str,
-        targets: &[Ref],
-        expected_class: &str,
-        candidate: Ref,
-    ) -> bool {
+    pub fn ref_value_accepts(&self, prop: &str, targets: &[Ref], expected_class: &str, candidate: Ref) -> bool {
         ref_value_accepts_in_doc(&self.game.doc, prop, targets, expected_class, candidate)
     }
 
@@ -5117,19 +4213,12 @@ impl Editor {
         }
         let mut changes = Vec::new();
         for &r in &pick.targets {
-            let Some(c) = self.game.doc.class_of(r) else {
-                continue;
-            };
+            let Some(c) = self.game.doc.class_of(r) else { continue };
             if !has_prop(&c, &pick.prop) {
                 continue;
             }
             if c.as_str() == "WeldConstraint" && matches!(pick.prop.as_str(), "Part0" | "Part1") {
-                changes.extend(weld_constraint_part_changes(
-                    &self.game.doc,
-                    r,
-                    &pick.prop,
-                    picked,
-                ));
+                changes.extend(weld_constraint_part_changes(&self.game.doc, r, &pick.prop, picked));
             } else {
                 changes.push((r, ustr(&pick.prop), Variant::Ref(picked)));
             }
@@ -5156,21 +4245,13 @@ impl Editor {
     // Properties and undo/redo must move the viewport even without a plugin
     // tick. Only follow fields actually changed on the active edit camera.
     pub(crate) fn follow_camera_edits(&mut self, since: u64) {
-        let Some(camera) = self.edit_camera() else {
-            return;
-        };
+        let Some(camera) = self.edit_camera() else { return };
         let doc = &self.game.doc;
-        let Some(marks) = doc.marks_since(since) else {
-            return;
-        };
+        let Some(marks) = doc.marks_since(since) else { return };
         let cam = &mut self.game.cam;
         for mark in marks {
-            let doc::Mark::Prop(r, name) = mark else {
-                continue;
-            };
-            if *r != camera {
-                continue;
-            }
+            let doc::Mark::Prop(r, name) = mark else { continue };
+            if *r != camera { continue }
             match name.as_str() {
                 "CFrame" => {
                     if let Some(xf) = cf_of(doc.prop(camera, "CFrame")) {
@@ -5196,9 +4277,7 @@ impl Editor {
     }
 
     fn apply_prop_edits(&mut self, sel: &[Ref], first: Ref, edits: Vec<Edit>) {
-        if edits.is_empty() {
-            return;
-        }
+        if edits.is_empty() { return }
         // Record the actual pre-edit view for undo, including an unsaved camera.
         if self.game.doc.class_of(first).is_some_and(|c| c == "Camera")
             && self.edit_camera().is_some_and(|c| sel.contains(&c))
@@ -5210,9 +4289,7 @@ impl Editor {
             match e {
                 Edit::Prop(name, Variant::Ref(target)) if name == "Parent" => {
                     if target.is_some()
-                        && !sel
-                            .iter()
-                            .any(|&t| t == target || self.game.doc.is_ancestor(t, target))
+                        && !sel.iter().any(|&t| t == target || self.game.doc.is_ancestor(t, target))
                     {
                         if self.game.doc.reparent(sel, target) > 0 {
                             self.explorer.expanded.insert(target);
@@ -5230,67 +4307,29 @@ impl Editor {
                     }
                 }
                 // A part's BrickColor sets its Color (the colour it is drawn with).
-                Edit::Prop(name, Variant::BrickColor(b))
-                    if name == "BrickColor"
-                        && self
-                            .game
-                            .doc
-                            .class_of(first)
-                            .is_some_and(|c| doc::is_a(&c, "BasePart")) =>
-                {
+                Edit::Prop(name, Variant::BrickColor(b)) if name == "BrickColor" && self.game.doc.class_of(first).is_some_and(|c| doc::is_a(&c, "BasePart")) => {
                     let rgb = rustudio_render::scene::brick_rgb(b);
                     let changes = sel
                         .iter()
                         .copied()
-                        .filter(|r| {
-                            self.game
-                                .doc
-                                .class_of(*r)
-                                .is_some_and(|c| doc::is_a(&c, "BasePart"))
-                        })
-                        .map(|r| {
-                            (
-                                r,
-                                ustr("Color"),
-                                Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2])),
-                            )
-                        })
+                        .filter(|r| self.game.doc.class_of(*r).is_some_and(|c| doc::is_a(&c, "BasePart")))
+                        .map(|r| (r, ustr("Color"), Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2]))))
                         .collect();
                     self.game.doc.set_props("Set BrickColor", changes, None);
                 }
                 // A script's Enabled box sets Enabled and clears an old Disabled.
-                Edit::Prop(name, Variant::Bool(on))
-                    if name == "Enabled"
-                        && self
-                            .game
-                            .doc
-                            .class_of(first)
-                            .is_some_and(|c| doc::is_a(&c, "BaseScript")) =>
-                {
+                Edit::Prop(name, Variant::Bool(on)) if name == "Enabled" && self.game.doc.class_of(first).is_some_and(|c| doc::is_a(&c, "BaseScript")) => {
                     let changes = sel
                         .iter()
                         .copied()
-                        .filter(|r| {
-                            self.game
-                                .doc
-                                .class_of(*r)
-                                .is_some_and(|c| doc::is_a(&c, "BaseScript"))
-                        })
-                        .flat_map(|r| {
-                            [
-                                (r, ustr("Enabled"), Variant::Bool(on)),
-                                (r, ustr("Disabled"), Variant::Bool(!on)),
-                            ]
-                        })
+                        .filter(|r| self.game.doc.class_of(*r).is_some_and(|c| doc::is_a(&c, "BaseScript")))
+                        .flat_map(|r| [(r, ustr("Enabled"), Variant::Bool(on)), (r, ustr("Disabled"), Variant::Bool(!on))])
                         .collect();
                     self.game.doc.set_props("Set Enabled", changes, None);
                 }
                 // A WeldConstraint's Enabled box keeps `State` bit 0 in sync so
                 // saving and Team Create replication persist the enabled flag.
-                Edit::Prop(name, Variant::Bool(on))
-                    if name == "Enabled"
-                        && self.game.doc.class_of(first).as_deref() == Some("WeldConstraint") =>
-                {
+                Edit::Prop(name, Variant::Bool(on)) if name == "Enabled" && self.game.doc.class_of(first).as_deref() == Some("WeldConstraint") => {
                     let changes = sel
                         .iter()
                         .copied()
@@ -5301,10 +4340,7 @@ impl Editor {
                                 _ => 3,
                             };
                             let next = if on { prev | 1 } else { prev & !1 };
-                            [
-                                (r, ustr("Enabled"), Variant::Bool(on)),
-                                (r, ustr("State"), Variant::Int32(next)),
-                            ]
+                            [(r, ustr("Enabled"), Variant::Bool(on)), (r, ustr("State"), Variant::Int32(next))]
                         })
                         .collect();
                     self.game.doc.set_props("Set Enabled", changes, None);
@@ -5318,18 +4354,11 @@ impl Editor {
                     let mut changes = Vec::new();
                     for &r in sel {
                         if self.game.doc.class_of(r).as_deref() == Some("WeldConstraint") {
-                            changes.extend(weld_constraint_part_changes(
-                                &self.game.doc,
-                                r,
-                                &name,
-                                target,
-                            ));
+                            changes.extend(weld_constraint_part_changes(&self.game.doc, r, &name, target));
                         }
                     }
                     if !changes.is_empty() {
-                        self.game
-                            .doc
-                            .set_props(&format!("Set {name}"), changes, None);
+                        self.game.doc.set_props(&format!("Set {name}"), changes, None);
                     }
                 }
                 // Changing CollisionFidelity on a MeshPart also recomputes its
@@ -5337,9 +4366,7 @@ impl Editor {
                 // properties when mesh bytes are locally available (or Box).
                 Edit::Prop(name, Variant::Enum(e)) if name == "CollisionFidelity" => {
                     let changes = collision_fidelity_prop_changes(&self.game.doc, sel, e);
-                    self.game
-                        .doc
-                        .set_props("Set CollisionFidelity", changes, None);
+                    self.game.doc.set_props("Set CollisionFidelity", changes, None);
                 }
                 // Ticking CustomPhysicalProperties seeds each part from its
                 // material's physical properties (or resets to Default).
@@ -5347,12 +4374,7 @@ impl Editor {
                     let changes: Vec<_> = sel
                         .iter()
                         .copied()
-                        .filter(|r| {
-                            self.game
-                                .doc
-                                .class_of(*r)
-                                .is_some_and(|c| doc::is_a(&c, "BasePart"))
-                        })
+                        .filter(|r| self.game.doc.class_of(*r).is_some_and(|c| doc::is_a(&c, "BasePart")))
                         .map(|r| {
                             let v = Variant::PhysicalProperties(if on {
                                 let a = part_phys_array(&self.game.doc, r);
@@ -5365,20 +4387,13 @@ impl Editor {
                             (r, ustr("CustomPhysicalProperties"), v)
                         })
                         .collect();
-                    self.game
-                        .doc
-                        .set_props("Set CustomPhysicalProperties", changes, None);
+                    self.game.doc.set_props("Set CustomPhysicalProperties", changes, None);
                 }
                 Edit::CustomPhysField(idx, val) => {
                     let changes: Vec<_> = sel
                         .iter()
                         .copied()
-                        .filter(|r| {
-                            self.game
-                                .doc
-                                .class_of(*r)
-                                .is_some_and(|c| doc::is_a(&c, "BasePart"))
-                        })
+                        .filter(|r| self.game.doc.class_of(*r).is_some_and(|c| doc::is_a(&c, "BasePart")))
                         .map(|r| {
                             let mut a = part_phys_array(&self.game.doc, r);
                             a[idx] = val;
@@ -5389,48 +4404,26 @@ impl Editor {
                         })
                         .collect();
                     if !changes.is_empty() {
-                        self.game
-                            .doc
-                            .set_props("Set CustomPhysicalProperties", changes, None);
+                        self.game.doc.set_props("Set CustomPhysicalProperties", changes, None);
                     }
                 }
                 // Editing AudioContent on Sound / AudioPlayer keeps legacy
                 // SoundId / Asset in sync (Roblox treats the pair as one property).
                 Edit::Prop(name, Variant::Content(c))
                     if name == "AudioContent"
-                        && self
-                            .game
-                            .doc
-                            .class_of(first)
-                            .is_some_and(|cl| matches!(cl.as_str(), "Sound" | "AudioPlayer")) =>
+                        && self.game.doc.class_of(first).is_some_and(|cl| matches!(cl.as_str(), "Sound" | "AudioPlayer")) =>
                 {
                     let uri = c.as_uri().unwrap_or("").to_string();
                     let mut changes = Vec::new();
                     for &r in sel {
                         match self.game.doc.class_of(r).as_deref() {
                             Some("Sound") => {
-                                changes.push((
-                                    r,
-                                    ustr("AudioContent"),
-                                    Variant::Content(c.clone()),
-                                ));
-                                changes.push((
-                                    r,
-                                    ustr("SoundId"),
-                                    Variant::ContentId(uri.clone().into()),
-                                ));
+                                changes.push((r, ustr("AudioContent"), Variant::Content(c.clone())));
+                                changes.push((r, ustr("SoundId"), Variant::ContentId(uri.clone().into())));
                             }
                             Some("AudioPlayer") => {
-                                changes.push((
-                                    r,
-                                    ustr("AudioContent"),
-                                    Variant::Content(c.clone()),
-                                ));
-                                changes.push((
-                                    r,
-                                    ustr("Asset"),
-                                    Variant::ContentId(uri.clone().into()),
-                                ));
+                                changes.push((r, ustr("AudioContent"), Variant::Content(c.clone())));
+                                changes.push((r, ustr("Asset"), Variant::ContentId(uri.clone().into())));
                             }
                             _ => {}
                         }
@@ -5440,9 +4433,7 @@ impl Editor {
                 // Editing Image / ImageContent on ImageLabel / ImageButton keeps the twin in sync.
                 Edit::Prop(name, v)
                     if matches!(name.as_str(), "Image" | "ImageContent")
-                        && self.game.doc.class_of(first).is_some_and(|cl| {
-                            matches!(cl.as_str(), "ImageLabel" | "ImageButton")
-                        }) =>
+                        && self.game.doc.class_of(first).is_some_and(|cl| matches!(cl.as_str(), "ImageLabel" | "ImageButton")) =>
                 {
                     let uri = match &v {
                         Variant::Content(c) => c.as_uri().unwrap_or("").to_string(),
@@ -5451,39 +4442,18 @@ impl Editor {
                     };
                     let mut changes = Vec::new();
                     for &r in sel {
-                        if self
-                            .game
-                            .doc
-                            .class_of(r)
-                            .is_some_and(|cl| matches!(cl.as_str(), "ImageLabel" | "ImageButton"))
-                        {
-                            changes.push((
-                                r,
-                                ustr("Image"),
-                                Variant::ContentId(uri.clone().into()),
-                            ));
-                            changes.push((
-                                r,
-                                ustr("ImageContent"),
-                                Variant::Content(rbx_dom_weak::types::Content::from(uri.clone())),
-                            ));
+                        if self.game.doc.class_of(r).is_some_and(|cl| matches!(cl.as_str(), "ImageLabel" | "ImageButton")) {
+                            changes.push((r, ustr("Image"), Variant::ContentId(uri.clone().into())));
+                            changes.push((r, ustr("ImageContent"), Variant::Content(rbx_dom_weak::types::Content::from(uri.clone()))));
                         }
                     }
-                    self.game
-                        .doc
-                        .set_props(&format!("Set {name}"), changes, None);
+                    self.game.doc.set_props(&format!("Set {name}"), changes, None);
                 }
                 // An Attachment's axes are not stored: setting one turns the
                 // attachment's CFrame (attachment_axis_change).
                 Edit::Prop(name, Variant::Vector3(v))
-                    if matches!(
-                        name.as_str(),
-                        "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis"
-                    ) && self
-                        .game
-                        .doc
-                        .class_of(first)
-                        .is_some_and(|c| doc::is_a(&c, "Attachment")) =>
+                    if matches!(name.as_str(), "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis")
+                        && self.game.doc.class_of(first).is_some_and(|c| doc::is_a(&c, "Attachment")) =>
                 {
                     let v = rustudio_core::math::v3(v);
                     let changes: Vec<_> = sel
@@ -5491,9 +4461,7 @@ impl Editor {
                         .filter_map(|&r| self.attachment_axis_change(r, &name, v))
                         .collect();
                     if !changes.is_empty() {
-                        self.game
-                            .doc
-                            .set_props(&format!("Set {name}"), changes, None);
+                        self.game.doc.set_props(&format!("Set {name}"), changes, None);
                     }
                 }
                 Edit::Prop(name, Variant::Bool(on))
@@ -5508,59 +4476,41 @@ impl Editor {
                         }
                     }
                     if !changes.is_empty() {
-                        self.game
-                            .doc
-                            .set_props("Set Use2022Materials", changes, None);
+                        self.game.doc.set_props("Set Use2022Materials", changes, None);
                     }
                 }
                 Edit::Prop(name, v) => {
                     let targets: Vec<Ref> = sel
                         .iter()
                         .copied()
-                        .filter(|r| {
-                            self.game
-                                .doc
-                                .class_of(*r)
-                                .is_some_and(|c| has_prop(&c, &name))
-                        })
+                        .filter(|r| self.game.doc.class_of(*r).is_some_and(|c| has_prop(&c, &name)))
                         .collect();
                     let changes = targets
                         .iter()
                         .map(|r| {
                             let val = match (&v, self.game.doc.class_of(*r)) {
                                 // Same bounds as the Camera.FieldOfView Luau setter.
-                                (Variant::Float32(f), Some(c))
-                                    if c == "Camera" && name == "FieldOfView" =>
-                                {
+                                (Variant::Float32(f), Some(c)) if c == "Camera" && name == "FieldOfView" => {
                                     Variant::Float32(f.clamp(1.0, 120.0))
                                 }
-                                (Variant::Float32(f), Some(c)) => {
-                                    rustudio_core::mech::setter_clamp(&c, &name, *f)
-                                        .map(Variant::Float32)
-                                        .unwrap_or_else(|| v.clone())
-                                }
+                                (Variant::Float32(f), Some(c)) => rustudio_core::mech::setter_clamp(&c, &name, *f)
+                                    .map(Variant::Float32)
+                                    .unwrap_or_else(|| v.clone()),
+                                (Variant::Int32(i), Some(c)) => rustudio_core::mech::setter_clamp_i32(&c, &name, *i)
+                                    .map(Variant::Int32)
+                                    .unwrap_or_else(|| v.clone()),
                                 _ => v.clone(),
                             };
                             (*r, ustr(&name), val)
                         })
                         .collect();
-                    self.set_props_with_joint_pose(
-                        &format!("Set {name}"),
-                        changes,
-                        Some(format!("prop:{name}:{targets:?}")),
-                    );
+                    self.set_props_with_joint_pose(&format!("Set {name}"), changes, Some(format!("prop:{name}:{targets:?}")));
                 }
                 Edit::SubProp(name, sub) => {
                     // A per-component edit (X / Y / Z under the row) of an
                     // Attachment axis turns the CFrame too, not a stored prop.
-                    let attachment_axis = matches!(
-                        name.as_str(),
-                        "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis"
-                    ) && self
-                        .game
-                        .doc
-                        .class_of(first)
-                        .is_some_and(|c| doc::is_a(&c, "Attachment"));
+                    let attachment_axis = matches!(name.as_str(), "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis")
+                        && self.game.doc.class_of(first).is_some_and(|c| doc::is_a(&c, "Attachment"));
                     if attachment_axis {
                         let changes: Vec<_> = sel
                             .iter()
@@ -5569,27 +4519,20 @@ impl Editor {
                                 if !doc::is_a(&c, "Attachment") {
                                     return None;
                                 }
-                                let Variant::Vector3(nv) = self
-                                    .prop_value(r, &c, &name)
-                                    .and_then(|old| sub.apply(&old))?
-                                else {
+                                let Variant::Vector3(nv) = self.prop_value(r, &c, &name).and_then(|old| sub.apply(&old))? else {
                                     return None;
                                 };
                                 self.attachment_axis_change(r, &name, rustudio_core::math::v3(nv))
                             })
                             .collect();
                         if !changes.is_empty() {
-                            self.game
-                                .doc
-                                .set_props(&format!("Set {name}"), changes, None);
+                            self.game.doc.set_props(&format!("Set {name}"), changes, None);
                         }
                         continue;
                     }
                     let mut changes = Vec::new();
                     for &r in sel {
-                        let Some(c) = self.game.doc.class_of(r).map(|s| s.to_string()) else {
-                            continue;
-                        };
+                        let Some(c) = self.game.doc.class_of(r).map(|s| s.to_string()) else { continue };
                         if !has_prop(&c, &name) {
                             continue;
                         }
@@ -5604,9 +4547,7 @@ impl Editor {
                     }
                 }
                 Edit::Frame(f, pos, ori) => self.set_frame_multi(sel, f, pos, ori),
-                Edit::FrameAxis(f, is_pos, axis, val) => {
-                    self.set_frame_axis_multi(sel, f, is_pos, axis, val)
-                }
+                Edit::FrameAxis(f, is_pos, axis, val) => self.set_frame_axis_multi(sel, f, is_pos, axis, val),
                 Edit::AddTag(t) => self.edit_tags(sel, |tags| {
                     if !tags.contains(&t) {
                         tags.push(t.clone());
@@ -5624,9 +4565,26 @@ impl Editor {
     fn set_props_with_joint_pose(
         &mut self,
         label: &str,
-        changes: Vec<(Ref, rbx_dom_weak::Ustr, Variant)>,
+        mut changes: Vec<(Ref, rbx_dom_weak::Ustr, Variant)>,
         merge_key: Option<String>,
     ) {
+        // Editing Tool.Grip while the tool is equipped keeps the character's
+        // live RightGrip weld's C1 in sync (matching Luau Tool.Grip writes).
+        let grip_welds: Vec<(Ref, rbx_dom_weak::Ustr, Variant)> = changes
+            .iter()
+            .filter_map(|(r, name, val)| {
+                if name.as_str() != "Grip" {
+                    return None;
+                }
+                let Variant::CFrame(cf) = val else { return None };
+                if !self.game.doc.class_of(*r).is_some_and(|c| doc::is_a(&c, "Tool")) {
+                    return None;
+                }
+                let weld = rustudio_engine::tool_grip::right_grip_of(&self.game.doc, *r)?;
+                Some((weld, ustr("C1"), Variant::CFrame(*cf)))
+            })
+            .collect();
+        changes.extend(grip_welds);
         let joint_edits: Vec<(Ref, String, Option<Variant>)> = if self.game.play.is_none() {
             changes
                 .iter()
@@ -5643,28 +4601,18 @@ impl Editor {
         } else {
             Vec::new()
         };
-        let effective_key =
-            if joint_edits.is_empty() {
-                merge_key
-            } else {
-                Some(merge_key.unwrap_or_else(|| {
-                    format!("joint_pose:{label}:{}", self.game.doc.journal_end())
-                }))
-            };
-        self.game
-            .doc
-            .set_props(label, changes, effective_key.clone());
+        let effective_key = if joint_edits.is_empty() {
+            merge_key
+        } else {
+            Some(merge_key.unwrap_or_else(|| format!("joint_pose:{label}:{}", self.game.doc.journal_end())))
+        };
+        self.game.doc.set_props(label, changes, effective_key.clone());
         if joint_edits.is_empty() {
             return;
         }
         let mut pose_changes: Vec<(Ref, rbx_dom_weak::Ustr, Variant)> = Vec::new();
         for (r, name, old) in joint_edits {
-            for (part, xf) in rustudio_engine::runtime::joint_property_moves(
-                &self.game.doc,
-                r,
-                &name,
-                old.as_ref(),
-            ) {
+            for (part, xf) in rustudio_engine::runtime::joint_property_moves(&self.game.doc, r, &name, old.as_ref()) {
                 let cf = Variant::CFrame(xf.to_cframe());
                 if let Some(slot) = pose_changes.iter_mut().find(|(p, _, _)| *p == part) {
                     slot.2 = cf;
@@ -5696,13 +4644,7 @@ impl Editor {
     /// Collects DOM changes for one Transform / Pivot edit on `r`.
     /// Preserves `cur.rot` verbatim when `ori` is `None` (no Euler round-trip
     /// drift when editing Position alone).
-    fn frame_changes_for(
-        &self,
-        r: Ref,
-        f: Frame,
-        pos: Option<Vec3>,
-        ori: Option<Vec3>,
-    ) -> Vec<(Ref, rbx_dom_weak::Ustr, Variant)> {
+    fn frame_changes_for(&self, r: Ref, f: Frame, pos: Option<Vec3>, ori: Option<Vec3>) -> Vec<(Ref, rbx_dom_weak::Ustr, Variant)> {
         let Some(cur) = self.frame_value(r, f) else {
             return Vec::new();
         };
@@ -5712,37 +4654,24 @@ impl Editor {
                 xf.rot = Xform::round_rotation_if_exact(xf.rot);
                 xf
             }
-            None => Xform {
-                pos: pos.unwrap_or(cur.pos),
-                rot: cur.rot,
-            },
+            None => Xform { pos: pos.unwrap_or(cur.pos), rot: cur.rot },
         };
         let cf = |x: &Xform| Variant::CFrame(x.to_cframe());
         match f {
-            Frame::PartCFrame | Frame::AttachmentCFrame | Frame::CameraCFrame => {
-                vec![(r, ustr("CFrame"), cf(&new))]
-            }
+            Frame::PartCFrame | Frame::AttachmentCFrame | Frame::CameraCFrame => vec![(r, ustr("CFrame"), cf(&new))],
             Frame::CameraFocus => vec![(r, ustr("Focus"), cf(&new))],
             Frame::PivotOffset => vec![(r, ustr("PivotOffset"), cf(&new))],
             Frame::PartOrigin => {
-                let offset = cf_of(self.game.doc.prop(r, "PivotOffset")).unwrap_or(Xform {
-                    pos: Vec3::ZERO,
-                    rot: glam::Mat3::IDENTITY,
-                });
+                let offset = cf_of(self.game.doc.prop(r, "PivotOffset")).unwrap_or(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY });
                 let part = mul(&new, &offset.inverse());
                 vec![(r, ustr("CFrame"), cf(&part))]
             }
-            Frame::WorldPivot => vec![(
-                r,
-                ustr("WorldPivotData"),
-                Variant::OptionalCFrame(Some(new.to_cframe())),
-            )],
+            Frame::WorldPivot => vec![(r, ustr("WorldPivotData"), Variant::OptionalCFrame(Some(new.to_cframe())))],
             Frame::ModelOrigin => {
                 // Move every BasePart descendant (including Models outside Workspace)
                 // relative to `cur.pos` -> `new.pos` without world-origin cancellation.
                 let rot = Xform::round_rotation_if_exact(new.rot * cur.rot.transpose());
-                let mut changes: Vec<(Ref, rbx_dom_weak::Ustr, Variant)> = self
-                    .game
+                let mut changes: Vec<(Ref, rbx_dom_weak::Ustr, Variant)> = self.game
                     .doc
                     .dom
                     .descendants_of(r)
@@ -5756,22 +4685,15 @@ impl Editor {
                         })
                     })
                     .collect();
-                changes.push((
-                    r,
-                    ustr("WorldPivotData"),
-                    Variant::OptionalCFrame(Some(new.to_cframe())),
-                ));
+                changes.push((r, ustr("WorldPivotData"), Variant::OptionalCFrame(Some(new.to_cframe()))));
                 changes
             }
             Frame::AttachmentWorldCFrame => {
                 // WorldCFrame is the parent part's frame (with the Bones above
                 // it) × the stored local CFrame; write the local part without
                 // world-origin cancellation.
-                let parent =
-                    rustudio_core::attachment::parent(&self.game.doc, r, true).unwrap_or(Xform {
-                        pos: Vec3::ZERO,
-                        rot: Mat3::IDENTITY,
-                    });
+                let parent = rustudio_core::attachment::parent(&self.game.doc, r, true)
+                    .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
                 let local = parent.to_local(&new);
                 vec![(r, ustr("CFrame"), cf(&local))]
             }
@@ -5795,18 +4717,14 @@ impl Editor {
             changes.extend(self.frame_changes_for(r, f, pos, ori));
         }
         if !changes.is_empty() {
-            self.game
-                .doc
-                .set_props(Self::frame_undo_label(f), changes, None);
+            self.game.doc.set_props(Self::frame_undo_label(f), changes, None);
         }
     }
 
     fn set_frame_axis_multi(&mut self, sel: &[Ref], f: Frame, is_pos: bool, axis: usize, val: f32) {
         let mut changes = Vec::new();
         for &r in sel {
-            let Some(cur) = self.frame_value(r, f) else {
-                continue;
-            };
+            let Some(cur) = self.frame_value(r, f) else { continue };
             let (pos, ori) = if is_pos {
                 let mut v = cur.pos;
                 v[axis] = val;
@@ -5819,9 +4737,7 @@ impl Editor {
             changes.extend(self.frame_changes_for(r, f, pos, ori));
         }
         if !changes.is_empty() {
-            self.game
-                .doc
-                .set_props(Self::frame_undo_label(f), changes, None);
+            self.game.doc.set_props(Self::frame_undo_label(f), changes, None);
         }
     }
 
@@ -5831,41 +4747,17 @@ impl Editor {
     /// the old Y is made perpendicular to it (Z = X × Y); SecondaryAxis
     /// keeps X and takes Y perpendicular to it. A zero vector changes
     /// nothing.
-    fn attachment_axis_change(
-        &self,
-        r: Ref,
-        name: &str,
-        v: Vec3,
-    ) -> Option<(Ref, rbx_dom_weak::Ustr, Variant)> {
+    fn attachment_axis_change(&self, r: Ref, name: &str, v: Vec3) -> Option<(Ref, rbx_dom_weak::Ustr, Variant)> {
         let doc = &self.game.doc;
         if !doc.class_of(r).is_some_and(|c| doc::is_a(&c, "Attachment")) {
             return None;
         }
-        let local_cf = cf_of(doc.prop(r, "CFrame")).unwrap_or(Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-        });
-        let parent = rustudio_core::attachment::parent(doc, r, true).unwrap_or(Xform {
-            pos: Vec3::ZERO,
-            rot: Mat3::IDENTITY,
-        });
-        let v = if name.starts_with("World") {
-            parent.rot.transpose() * v
-        } else {
-            v
-        };
+        let local_cf = cf_of(doc.prop(r, "CFrame")).unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+        let parent = rustudio_core::attachment::parent(doc, r, true)
+            .unwrap_or(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY });
+        let v = if name.starts_with("World") { parent.rot.transpose() * v } else { v };
         let rot = attachment_rot_after_axis(local_cf.rot, v, name.ends_with("SecondaryAxis"));
-        Some((
-            r,
-            ustr("CFrame"),
-            Variant::CFrame(
-                Xform {
-                    pos: local_cf.pos,
-                    rot,
-                }
-                .to_cframe(),
-            ),
-        ))
+        Some((r, ustr("CFrame"), Variant::CFrame(Xform { pos: local_cf.pos, rot }.to_cframe())))
     }
 }
 
@@ -5883,26 +4775,13 @@ fn text_cell_on(
     use egui::text::{CCursor, CCursorRange};
     let eid = egui::Id::new(("prop_edit", key));
     let ctx = p.ui.ctx().clone();
-    let (pressed, down, pos, now, shift) = p.ui.input(|i| {
-        (
-            i.pointer.primary_pressed(),
-            i.pointer.primary_down(),
-            i.pointer.interact_pos(),
-            i.time,
-            i.modifiers.shift,
-        )
-    });
+    let (pressed, down, pos, now, shift) =
+        p.ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.interact_pos(), i.time, i.modifiers.shift));
     // Count quick presses once a frame (1 = caret, 2 = word, 3 = all).
     if pressed && props.press_frame != frame_no {
         props.press_frame = frame_no;
-        let near = pos
-            .zip(props.press_pos)
-            .is_some_and(|(a, b)| a.distance(b) < 6.0);
-        props.press_count = if near && now - props.press_time < 0.4 {
-            props.press_count % 3 + 1
-        } else {
-            1
-        };
+        let near = pos.zip(props.press_pos).is_some_and(|(a, b)| a.distance(b) < 6.0);
+        props.press_count = if near && now - props.press_time < 0.4 { props.press_count % 3 + 1 } else { 1 };
         props.press_time = now;
         props.press_pos = pos;
     }
@@ -5919,10 +4798,7 @@ fn text_cell_on(
             props.press_count = 0;
             props.press_pos = None;
             let mut st = egui::text_edit::TextEditState::default();
-            st.cursor.set_char_range(Some(CCursorRange::two(
-                CCursor::new(0),
-                CCursor::new(shown.chars().count()),
-            )));
+            st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(shown.chars().count()))));
             st.store(&ctx, eid);
             // Request focus immediately so on the next frame `has_focus(eid)`
             // (and `owns_ime_events(eid)`) is already true — egui 0.36
@@ -5939,11 +4815,7 @@ fn text_cell_on(
         }
         return None;
     }
-    let mut text = props
-        .editing
-        .as_ref()
-        .map(|(_, t)| t.clone())
-        .unwrap_or_default();
+    let mut text = props.editing.as_ref().map(|(_, t)| t.clone()).unwrap_or_default();
     let mobile = rustudio_core::rustudio_settings::mobile_ui();
     let cell_hit = |q: Pos2| {
         v.contains(q)
@@ -5951,9 +4823,9 @@ fn text_cell_on(
                 .edit_layout
                 .as_ref()
                 .is_some_and(|l| l.0 == key && l.3.contains(q))
+            || crate::touch_text_menu::overlay_owns_pointer(&ctx, eid, Some(q))
     };
-    let clicked_outside =
-        pressed && frame_no > props.edit_open_frame && pos.is_some_and(|q| !cell_hit(q));
+    let clicked_outside = pressed && frame_no > props.edit_open_frame && pos.is_some_and(|q| !cell_hit(q));
     if clicked_outside {
         props.editing = None;
         props.select_all_pending = false;
@@ -5966,8 +4838,7 @@ fn text_cell_on(
     let n = text.chars().count();
     if props.select_all_pending {
         let mut st = egui::text_edit::TextEditState::load(&ctx, eid).unwrap_or_default();
-        st.cursor
-            .set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(n))));
+        st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(n))));
         st.store(&ctx, eid);
         if ctx.memory(|m| m.has_focus(eid)) {
             props.select_all_pending = false;
@@ -5980,12 +4851,7 @@ fn text_cell_on(
     if !mobile {
         if let Some((_, galley, gpos, rect)) = props.edit_layout.clone().filter(|l| l.0 == key) {
             let char_at = |q: Pos2| {
-                usize::from(
-                    galley
-                        .cursor_from_pos(q - gpos + Vec2::new(galley.rect.left(), 0.0))
-                        .index,
-                )
-                .min(n)
+                usize::from(galley.cursor_from_pos(q - gpos + Vec2::new(galley.rect.left(), 0.0)).index).min(n)
             };
             match (pos, props.drag) {
                 (Some(q), _) if pressed && (rect.contains(q) || v.contains(q)) => {
@@ -6010,11 +4876,7 @@ fn text_cell_on(
                         1 => (a, c),
                         2 => {
                             let (wa, wb) = word_bounds(&text, c);
-                            if wa < a {
-                                (b, wa)
-                            } else {
-                                (a, wb.max(b))
-                            }
+                            if wa < a { (b, wa) } else { (a, wb.max(b)) }
                         }
                         _ => (0, n),
                     });
@@ -6029,8 +4891,7 @@ fn text_cell_on(
     if let Some((a, b)) = sel {
         props.select_all_pending = false;
         let mut st = egui::text_edit::TextEditState::load(&ctx, eid).unwrap_or_default();
-        st.cursor
-            .set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+        st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
         st.store(&ctx, eid);
     }
     // Place the TextEdit in a child Ui over the already-allocated value cell `v`
@@ -6040,9 +4901,7 @@ fn text_cell_on(
         egui::UiBuilder::new()
             .id_salt(("prop_edit_ui", key))
             .max_rect(v)
-            .layout(egui::Layout::centered_and_justified(
-                egui::Direction::TopDown,
-            )),
+            .layout(egui::Layout::centered_and_justified(egui::Direction::TopDown)),
     );
     let out = egui::TextEdit::singleline(&mut text)
         .id(eid)
@@ -6066,8 +4925,7 @@ fn text_cell_on(
             props.drag = Some((props.press_count, a, b));
             props.select_all_pending = false;
             let mut st = egui::text_edit::TextEditState::load(&ctx, eid).unwrap_or_default();
-            st.cursor
-                .set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+            st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
             st.store(&ctx, eid);
             ctx.request_repaint();
         }
@@ -6075,12 +4933,8 @@ fn text_cell_on(
     let mouse_resp = if !mobile {
         // Sits over the edit box so egui's own click handling never runs on desktop.
         Some(
-            p.ui.interact(
-                resp.rect.union(v),
-                eid.with("mouse"),
-                egui::Sense::CLICK | egui::Sense::DRAG,
-            )
-            .on_hover_cursor(egui::CursorIcon::Text),
+            p.ui.interact(resp.rect.union(v), eid.with("mouse"), egui::Sense::CLICK | egui::Sense::DRAG)
+                .on_hover_cursor(egui::CursorIcon::Text),
         )
     } else {
         if clicked_inside || resp.clicked() {
@@ -6088,20 +4942,16 @@ fn text_cell_on(
         }
         None
     };
-    props.edit_layout = Some((
-        key.to_string(),
-        out.galley.clone(),
-        out.galley_pos,
-        resp.rect,
-    ));
-    let mouse_active = mouse_resp.as_ref().is_some_and(|m| {
-        m.clicked() || m.is_pointer_button_down_on() || m.dragged() || m.drag_stopped()
-    });
+    props.edit_layout = Some((key.to_string(), out.galley.clone(), out.galley_pos, resp.rect));
+    let mouse_active = mouse_resp
+        .as_ref()
+        .is_some_and(|m| m.clicked() || m.is_pointer_button_down_on() || m.dragged() || m.drag_stopped());
     let keep_focus = frame_no <= props.edit_open_frame + 1
         || props.select_all_pending
         || clicked_inside
         || was_dragging
-        || mouse_active;
+        || mouse_active
+        || crate::touch_text_menu::overlay_owns_pointer(&ctx, eid, pos);
     if keep_focus {
         let had_focus = ctx.memory(|m| m.has_focus(eid));
         resp.request_focus();
@@ -6109,12 +4959,7 @@ fn text_cell_on(
             ctx.request_repaint();
         }
     }
-    let (enter, esc) = p.ui.input(|i| {
-        (
-            i.key_pressed(egui::Key::Enter),
-            i.key_pressed(egui::Key::Escape),
-        )
-    });
+    let (enter, esc) = p.ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
     if esc {
         props.editing = None;
         props.edit_initial = None;
@@ -6128,8 +4973,7 @@ fn text_cell_on(
         let initial = props.edit_initial.take();
         return (initial.as_deref() != Some(text.as_str())).then_some(text);
     }
-    if mobile
-        && v.is_positive()
+    if mobile && v.is_positive()
         && (frame_no <= props.edit_open_frame + 2
             || props.ime_grew_this_frame
             || (!p.ui.is_rect_visible(v) && resp.changed()))
@@ -6137,15 +4981,7 @@ fn text_cell_on(
         p.ui.scroll_to_rect(v.expand2(Vec2::new(0.0, 28.0)), Some(egui::Align::Center));
     }
     if keep_focus || ctx.memory(|m| m.has_focus(eid)) {
-        ensure_ime_output(
-            &ctx,
-            if resp.rect.is_positive() {
-                resp.rect
-            } else {
-                v
-            },
-            p.ui.clip_rect(),
-        );
+        ensure_ime_output(&ctx, if resp.rect.is_positive() { resp.rect } else { v }, p.ui.clip_rect());
     }
     props.editing = Some((key.to_string(), text));
     None
@@ -6188,30 +5024,16 @@ fn variant_eq(a: &Variant, b: &Variant) -> bool {
         (Variant::Float32(x), Variant::Float32(y)) => (x - y).abs() < EPS,
         (Variant::Float64(x), Variant::Float64(y)) => (x - y).abs() < 1e-5,
         (Variant::String(x), Variant::String(y)) => x == y,
-        (Variant::Vector2(x), Variant::Vector2(y)) => {
-            (x.x - y.x).abs() < EPS && (x.y - y.y).abs() < EPS
-        }
-        (Variant::Vector3(x), Variant::Vector3(y)) => {
-            (x.x - y.x).abs() < EPS && (x.y - y.y).abs() < EPS && (x.z - y.z).abs() < EPS
-        }
-        (Variant::UDim(x), Variant::UDim(y)) => {
-            (x.scale - y.scale).abs() < EPS && x.offset == y.offset
-        }
+        (Variant::Vector2(x), Variant::Vector2(y)) => (x.x - y.x).abs() < EPS && (x.y - y.y).abs() < EPS,
+        (Variant::Vector3(x), Variant::Vector3(y)) => (x.x - y.x).abs() < EPS && (x.y - y.y).abs() < EPS && (x.z - y.z).abs() < EPS,
+        (Variant::UDim(x), Variant::UDim(y)) => (x.scale - y.scale).abs() < EPS && x.offset == y.offset,
         (Variant::UDim2(x), Variant::UDim2(y)) => {
-            (x.x.scale - y.x.scale).abs() < EPS
-                && x.x.offset == y.x.offset
-                && (x.y.scale - y.y.scale).abs() < EPS
-                && x.y.offset == y.y.offset
+            (x.x.scale - y.x.scale).abs() < EPS && x.x.offset == y.x.offset && (x.y.scale - y.y.scale).abs() < EPS && x.y.offset == y.y.offset
         }
         (Variant::Rect(x), Variant::Rect(y)) => {
-            (x.min.x - y.min.x).abs() < EPS
-                && (x.min.y - y.min.y).abs() < EPS
-                && (x.max.x - y.max.x).abs() < EPS
-                && (x.max.y - y.max.y).abs() < EPS
+            (x.min.x - y.min.x).abs() < EPS && (x.min.y - y.min.y).abs() < EPS && (x.max.x - y.max.x).abs() < EPS && (x.max.y - y.max.y).abs() < EPS
         }
-        (Variant::NumberRange(x), Variant::NumberRange(y)) => {
-            (x.min - y.min).abs() < EPS && (x.max - y.max).abs() < EPS
-        }
+        (Variant::NumberRange(x), Variant::NumberRange(y)) => (x.min - y.min).abs() < EPS && (x.max - y.max).abs() < EPS,
         (Variant::NumberSequence(x), Variant::NumberSequence(y)) => {
             x.keypoints.len() == y.keypoints.len()
                 && x.keypoints.iter().zip(y.keypoints.iter()).all(|(a, b)| {
@@ -6220,26 +5042,33 @@ fn variant_eq(a: &Variant, b: &Variant) -> bool {
                         && (a.envelope - b.envelope).abs() < EPS
                 })
         }
-        (Variant::Color3(x), Variant::Color3(y)) => {
-            (x.r - y.r).abs() < 0.002 && (x.g - y.g).abs() < 0.002 && (x.b - y.b).abs() < 0.002
-        }
+        (Variant::Color3(x), Variant::Color3(y)) => (x.r - y.r).abs() < 0.002 && (x.g - y.g).abs() < 0.002 && (x.b - y.b).abs() < 0.002,
         (Variant::Color3uint8(x), Variant::Color3uint8(y)) => x == y,
-        (Variant::Color3(x), Variant::Color3uint8(y))
-        | (Variant::Color3uint8(y), Variant::Color3(x)) => {
-            ((x.r * 255.0).round() as u8) == y.r
-                && ((x.g * 255.0).round() as u8) == y.g
-                && ((x.b * 255.0).round() as u8) == y.b
+        (Variant::Color3(x), Variant::Color3uint8(y)) | (Variant::Color3uint8(y), Variant::Color3(x)) => {
+            ((x.r * 255.0).round() as u8) == y.r && ((x.g * 255.0).round() as u8) == y.g && ((x.b * 255.0).round() as u8) == y.b
         }
         (Variant::BrickColor(x), Variant::BrickColor(y)) => x == y,
         (Variant::Enum(x), Variant::Enum(y)) => x.to_u32() == y.to_u32(),
-        (Variant::Enum(x), Variant::EnumItem(y)) | (Variant::EnumItem(y), Variant::Enum(x)) => {
-            x.to_u32() == y.value
-        }
+        (Variant::Enum(x), Variant::EnumItem(y)) | (Variant::EnumItem(y), Variant::Enum(x)) => x.to_u32() == y.value,
         (Variant::EnumItem(x), Variant::EnumItem(y)) => x.value == y.value,
         (Variant::ContentId(x), Variant::ContentId(y)) => x.as_str() == y.as_str(),
         (Variant::Content(x), Variant::Content(y)) => x.as_uri() == y.as_uri(),
-        (Variant::Font(x), Variant::Font(y)) => {
-            x.family == y.family && x.weight == y.weight && x.style == y.style
+        (Variant::Font(x), Variant::Font(y)) => x.family == y.family && x.weight == y.weight && x.style == y.style,
+        (Variant::CFrame(x), Variant::CFrame(y)) => {
+            let a = Xform::from_cframe(x);
+            let b = Xform::from_cframe(y);
+            (a.pos - b.pos).abs().max_element() < EPS
+                && (a.rot.x_axis - b.rot.x_axis).abs().max_element() < EPS
+                && (a.rot.y_axis - b.rot.y_axis).abs().max_element() < EPS
+                && (a.rot.z_axis - b.rot.z_axis).abs().max_element() < EPS
+        }
+        (Variant::Ray(x), Variant::Ray(y)) => {
+            (x.origin.x - y.origin.x).abs() < EPS
+                && (x.origin.y - y.origin.y).abs() < EPS
+                && (x.origin.z - y.origin.z).abs() < EPS
+                && (x.direction.x - y.direction.x).abs() < EPS
+                && (x.direction.y - y.direction.y).abs() < EPS
+                && (x.direction.z - y.direction.z).abs() < EPS
         }
         (Variant::Ref(x), Variant::Ref(y)) => x == y,
         _ => a == b,
@@ -6267,10 +5096,7 @@ fn typed_empty(class: &str, prop: &str) -> Option<Variant> {
     use rbx_dom_weak::types::VariantType as T;
     let db = doc::db();
     if let Some(desc) = db.classes.get(class) {
-        if let Some(dt) = db
-            .superclasses_iter(desc)
-            .find_map(|c| Some(&c.properties.get(prop)?.data_type))
-        {
+        if let Some(dt) = db.superclasses_iter(desc).find_map(|c| Some(&c.properties.get(prop)?.data_type)) {
             return match dt {
                 rbx_reflection::DataType::Enum(_) => Some(Variant::Enum(Enum::from_u32(0))),
                 rbx_reflection::DataType::Value(ty) => Some(match ty {
@@ -6281,20 +5107,13 @@ fn typed_empty(class: &str, prop: &str) -> Option<Variant> {
                     T::Int64 => Variant::Int64(0),
                     T::String => Variant::String(String::new()),
                     T::Vector2 => Variant::Vector2(Vector2::new(0.0, 0.0)),
-                    T::Vector3 => {
-                        Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0))
-                    }
+                    T::Vector3 => Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0)),
                     T::UDim => Variant::UDim(UDim::new(0.0, 0)),
                     T::UDim2 => Variant::UDim2(UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, 0))),
-                    T::Rect => {
-                        Variant::Rect(RbxRect::new(Vector2::new(0.0, 0.0), Vector2::new(0.0, 0.0)))
-                    }
+                    T::Rect => Variant::Rect(RbxRect::new(Vector2::new(0.0, 0.0), Vector2::new(0.0, 0.0))),
                     T::NumberRange => Variant::NumberRange(NumberRange::new(0.0, 0.0)),
                     T::NumberSequence => Variant::NumberSequence(NumberSequence {
-                        keypoints: vec![
-                            NumberSequenceKeypoint::new(0.0, 0.0, 0.0),
-                            NumberSequenceKeypoint::new(1.0, 0.0, 0.0),
-                        ],
+                        keypoints: vec![NumberSequenceKeypoint::new(0.0, 0.0, 0.0), NumberSequenceKeypoint::new(1.0, 0.0, 0.0)],
                     }),
                     T::ColorSequence => Variant::ColorSequence(ColorSequence {
                         keypoints: vec![
@@ -6303,13 +5122,14 @@ fn typed_empty(class: &str, prop: &str) -> Option<Variant> {
                         ],
                     }),
                     T::Color3 => Variant::Color3(Color3::new(1.0, 1.0, 1.0)),
-                    T::Font => Variant::Font(RbxFont::regular(
-                        "rbxasset://fonts/families/SourceSansPro.json",
-                    )),
+                    T::BrickColor => Variant::BrickColor(BrickColor::MediumStoneGrey),
+                    T::CFrame => Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe()),
+                    T::Faces => Variant::Faces(Faces::all()),
+                    T::Axes => Variant::Axes(Axes::all()),
+                    T::Ray => Variant::Ray(Ray::new(Vector3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 0.0))),
+                    T::Font => Variant::Font(RbxFont::regular("rbxasset://fonts/families/SourceSansPro.json")),
                     T::Ref => Variant::Ref(Ref::none()),
-                    T::Content => {
-                        Variant::Content(rbx_dom_weak::types::Content::from(String::new()))
-                    }
+                    T::Content => Variant::Content(rbx_dom_weak::types::Content::from(String::new())),
                     T::ContentId => Variant::ContentId(String::new().into()),
                     _ => return None,
                 }),
@@ -6323,10 +5143,7 @@ fn typed_empty(class: &str, prop: &str) -> Option<Variant> {
     while let Some(c) = cur {
         let k = api.classes.get(c)?;
         if let Some(m) = k.members.get(prop) {
-            let (cat, ty_name) = m
-                .value_type
-                .as_ref()
-                .map(|(a, b)| (a.as_str(), b.as_str()))?;
+            let (cat, ty_name) = m.value_type.as_ref().map(|(a, b)| (a.as_str(), b.as_str()))?;
             return match (cat, ty_name) {
                 ("Enum", _) => Some(Variant::Enum(Enum::from_u32(0))),
                 ("Class", _) => Some(Variant::Ref(Ref::none())),
@@ -6337,27 +5154,19 @@ fn typed_empty(class: &str, prop: &str) -> Option<Variant> {
                 ("Primitive", "int64") => Some(Variant::Int64(0)),
                 ("Primitive", "string") => Some(Variant::String(String::new())),
                 ("DataType", "Color3") => Some(Variant::Color3(Color3::new(1.0, 1.0, 1.0))),
+                ("DataType", "BrickColor") => Some(Variant::BrickColor(BrickColor::MediumStoneGrey)),
+                ("DataType", "CFrame") => Some(Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+                ("DataType", "Faces") => Some(Variant::Faces(Faces::all())),
+                ("DataType", "Axes") => Some(Variant::Axes(Axes::all())),
+                ("DataType", "Ray") => Some(Variant::Ray(Ray::new(Vector3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 0.0)))),
                 ("DataType", "Vector2") => Some(Variant::Vector2(Vector2::new(0.0, 0.0))),
-                ("DataType", "Vector3") => Some(Variant::Vector3(
-                    rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0),
-                )),
+                ("DataType", "Vector3") => Some(Variant::Vector3(rbx_dom_weak::types::Vector3::new(0.0, 0.0, 0.0))),
                 ("DataType", "UDim") => Some(Variant::UDim(UDim::new(0.0, 0))),
-                ("DataType", "UDim2") => Some(Variant::UDim2(UDim2::new(
-                    UDim::new(0.0, 0),
-                    UDim::new(0.0, 0),
-                ))),
-                ("DataType", "Rect") => Some(Variant::Rect(RbxRect::new(
-                    Vector2::new(0.0, 0.0),
-                    Vector2::new(0.0, 0.0),
-                ))),
-                ("DataType", "NumberRange") => {
-                    Some(Variant::NumberRange(NumberRange::new(0.0, 0.0)))
-                }
+                ("DataType", "UDim2") => Some(Variant::UDim2(UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, 0)))),
+                ("DataType", "Rect") => Some(Variant::Rect(RbxRect::new(Vector2::new(0.0, 0.0), Vector2::new(0.0, 0.0)))),
+                ("DataType", "NumberRange") => Some(Variant::NumberRange(NumberRange::new(0.0, 0.0))),
                 ("DataType", "NumberSequence") => Some(Variant::NumberSequence(NumberSequence {
-                    keypoints: vec![
-                        NumberSequenceKeypoint::new(0.0, 0.0, 0.0),
-                        NumberSequenceKeypoint::new(1.0, 0.0, 0.0),
-                    ],
+                    keypoints: vec![NumberSequenceKeypoint::new(0.0, 0.0, 0.0), NumberSequenceKeypoint::new(1.0, 0.0, 0.0)],
                 })),
                 ("DataType", "ColorSequence") => Some(Variant::ColorSequence(ColorSequence {
                     keypoints: vec![
@@ -6365,12 +5174,8 @@ fn typed_empty(class: &str, prop: &str) -> Option<Variant> {
                         ColorSequenceKeypoint::new(1.0, Color3::new(1.0, 1.0, 1.0)),
                     ],
                 })),
-                ("DataType", "Font") => Some(Variant::Font(RbxFont::regular(
-                    "rbxasset://fonts/families/SourceSansPro.json",
-                ))),
-                ("DataType", "Content") => Some(Variant::Content(
-                    rbx_dom_weak::types::Content::from(String::new()),
-                )),
+                ("DataType", "Font") => Some(Variant::Font(RbxFont::regular("rbxasset://fonts/families/SourceSansPro.json"))),
+                ("DataType", "Content") => Some(Variant::Content(rbx_dom_weak::types::Content::from(String::new()))),
                 ("DataType", "ContentId") => Some(Variant::ContentId(String::new().into())),
                 _ => None,
             };
@@ -6405,11 +5210,10 @@ fn normalize_asset_uri(t: &str) -> String {
 fn enum_type_of(class: &str, prop: &str) -> Option<String> {
     let db = doc::db();
     let desc = db.classes.get(class)?;
-    db.superclasses_iter(desc)
-        .find_map(|c| match &c.properties.get(prop)?.data_type {
-            rbx_reflection::DataType::Enum(e) => Some(e.to_string()),
-            _ => None,
-        })
+    db.superclasses_iter(desc).find_map(|c| match &c.properties.get(prop)?.data_type {
+        rbx_reflection::DataType::Enum(e) => Some(e.to_string()),
+        _ => None,
+    })
 }
 
 /// Parses typed text back into a value of the same kind.
@@ -6420,12 +5224,8 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
     }
     let t = raw.trim();
     Some(match old {
-        Variant::Int32(_) => {
-            Variant::Int32(t.parse::<f64>().ok().filter(|v| v.is_finite())?.round() as i32)
-        }
-        Variant::Int64(_) => {
-            Variant::Int64(t.parse::<f64>().ok().filter(|v| v.is_finite())?.round() as i64)
-        }
+        Variant::Int32(_) => Variant::Int32(t.parse::<f64>().ok().filter(|v| v.is_finite())?.round() as i32),
+        Variant::Int64(_) => Variant::Int64(t.parse::<f64>().ok().filter(|v| v.is_finite())?.round() as i64),
         Variant::Float32(_) => Variant::Float32(t.parse::<f32>().ok().filter(|v| v.is_finite())?),
         Variant::Float64(_) => Variant::Float64(t.parse::<f64>().ok().filter(|v| v.is_finite())?),
         Variant::Vector2(_) => {
@@ -6438,34 +5238,18 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
         }
         Variant::Vector3int16(_) => {
             let p = parse_nums(t, 3)?;
-            Variant::Vector3int16(Vector3int16::new(
-                p[0].round() as i16,
-                p[1].round() as i16,
-                p[2].round() as i16,
-            ))
+            Variant::Vector3int16(Vector3int16::new(p[0].round() as i16, p[1].round() as i16, p[2].round() as i16))
         }
         // Studio UDimComponentItem::parse:
         // 1 number -> Scale if |v| <= 1 or contains '.', else Offset;
         // 2 numbers -> "scale, offset".
         Variant::UDim(_) => {
-            let toks: Vec<&str> = t
-                .split(',')
-                .map(|x| x.trim())
-                .filter(|x| !x.is_empty())
-                .collect();
+            let toks: Vec<&str> = t.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
             match toks.len() {
                 1 => Variant::UDim(parse_udim_single(toks[0])?),
                 2 => {
-                    let s: f32 = toks[0]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
-                    let o: f32 = toks[1]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
+                    let s: f32 = toks[0].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
+                    let o: f32 = toks[1].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
                     Variant::UDim(UDim::new(s, o.round() as i32))
                 }
                 _ => return None,
@@ -6478,40 +5262,22 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
         //   (so "0.5, 10" gives {0.5, 0},{0, 10}; "100, 200" gives {0, 100},{0, 200});
         // 4 numbers -> "{xs, xo},{ys, yo}" (braces optional).
         Variant::UDim2(_) => {
-            let toks: Vec<&str> = t
-                .split(',')
-                .map(|x| x.trim())
-                .filter(|x| !x.is_empty())
-                .collect();
+            let toks: Vec<&str> = t.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
             match toks.len() {
                 1 => {
                     let u = parse_udim_single(toks[0])?;
                     Variant::UDim2(UDim2::new(u, u))
                 }
                 2 if t.starts_with('{') => {
-                    let s: f32 = toks[0]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
-                    let o: f32 = toks[1]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
+                    let s: f32 = toks[0].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
+                    let o: f32 = toks[1].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
                     let u = UDim::new(s, o.round() as i32);
                     Variant::UDim2(UDim2::new(u, u))
                 }
-                2 => Variant::UDim2(UDim2::new(
-                    parse_udim_single(toks[0])?,
-                    parse_udim_single(toks[1])?,
-                )),
+                2 => Variant::UDim2(UDim2::new(parse_udim_single(toks[0])?, parse_udim_single(toks[1])?)),
                 4 => {
                     let p = parse_nums(t, 4)?;
-                    Variant::UDim2(UDim2::new(
-                        UDim::new(p[0], p[1].round() as i32),
-                        UDim::new(p[2], p[3].round() as i32),
-                    ))
+                    Variant::UDim2(UDim2::new(UDim::new(p[0], p[1].round() as i32), UDim::new(p[2], p[3].round() as i32)))
                 }
                 _ => return None,
             }
@@ -6520,31 +5286,15 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
         // 1 number v -> (0, 0, v, v); 2 numbers x, y -> (0, 0, x, y);
         // 4 numbers -> (x0, y0, x1, y1), normalized so min <= max.
         Variant::Rect(_) => {
-            let toks: Vec<&str> = t
-                .split(',')
-                .map(|x| x.trim())
-                .filter(|x| !x.is_empty())
-                .collect();
+            let toks: Vec<&str> = t.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
             let (x0, y0, x1, y1) = match toks.len() {
                 1 => {
-                    let v: f32 = toks[0]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
+                    let v: f32 = toks[0].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
                     (0.0, 0.0, v, v)
                 }
                 2 => {
-                    let x: f32 = toks[0]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
-                    let y: f32 = toks[1]
-                        .trim_matches(['{', '}', '[', ']'])
-                        .trim()
-                        .parse()
-                        .ok()?;
+                    let x: f32 = toks[0].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
+                    let y: f32 = toks[1].trim_matches(['{', '}', '[', ']']).trim().parse().ok()?;
                     (0.0, 0.0, x, y)
                 }
                 4 => {
@@ -6569,10 +5319,7 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
                 .collect::<Option<_>>()?;
             match nums.len() {
                 1 => Variant::NumberRange(NumberRange::new(nums[0], nums[0])),
-                2 => Variant::NumberRange(NumberRange::new(
-                    nums[0].min(nums[1]),
-                    nums[0].max(nums[1]),
-                )),
+                2 => Variant::NumberRange(NumberRange::new(nums[0].min(nums[1]), nums[0].max(nums[1]))),
                 _ => return None,
             }
         }
@@ -6602,21 +5349,50 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
         // ColorSequence: "r, g, b" -> constant 2-stop color sequence.
         Variant::ColorSequence(_) => {
             let n = parse_nums(t, 3)?;
-            let c = [
-                n[0].clamp(0.0, 255.0) as u8,
-                n[1].clamp(0.0, 255.0) as u8,
-                n[2].clamp(0.0, 255.0) as u8,
-            ];
+            let c = [n[0].clamp(0.0, 255.0) as u8, n[1].clamp(0.0, 255.0) as u8, n[2].clamp(0.0, 255.0) as u8];
             color_variant(old, c)
         }
         Variant::ContentId(_) => Variant::ContentId(normalize_asset_uri(t).into()),
-        Variant::Content(_) => {
-            Variant::Content(rbx_dom_weak::types::Content::from(normalize_asset_uri(t)))
-        }
-        // CFrame: "x, y, z" updates Position while preserving orientation;
-        // 12 comma-separated numbers parse a full CFrame matrix (x, y, z, R00..R22).
+        Variant::Content(_) => Variant::Content(rbx_dom_weak::types::Content::from(normalize_asset_uri(t))),
+        // Studio CFrame text input formats:
+        // - "{x, y, z}, {rx, ry, rz}" -> Position + Orientation (deg)
+        // - "{x, y, z}" -> Position only (preserves rotation)
+        // - 12 numbers -> Position + orthonormalized 3×3 matrix
+        // - 6 numbers -> Position + Orientation (deg)
+        // - 3 numbers -> Position only (preserves rotation)
+        // - "0" -> identity CFrame
         Variant::CFrame(old_cf) => {
-            if let Some(n) = parse_nums(t, 12) {
+            let trimmed = t.trim();
+            if trimmed == "0" {
+                Variant::CFrame(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY }.to_cframe())
+            } else if trimmed.contains('{') {
+                let mut groups: Vec<&str> = Vec::new();
+                let mut rest = trimmed;
+                while let Some(a) = rest.find('{') {
+                    let after = &rest[a + 1..];
+                    let Some(b) = after.find('}') else { return None };
+                    groups.push(&after[..b]);
+                    rest = &after[b + 1..];
+                }
+                let cur = Xform::from_cframe(old_cf);
+                match groups.as_slice() {
+                    [g0, g1] => {
+                        let pos = parse_v3(g0).unwrap_or(cur.pos);
+                        let mut xf = if let Some(ori) = parse_v3(g1) {
+                            Xform::from_orientation_deg(pos, ori)
+                        } else {
+                            Xform { pos, rot: cur.rot }
+                        };
+                        xf.rot = Xform::round_rotation_if_exact(xf.rot);
+                        Variant::CFrame(xf.to_cframe())
+                    }
+                    [g0] => {
+                        let pos = parse_v3(g0)?;
+                        Variant::CFrame(Xform { pos, rot: cur.rot }.to_cframe())
+                    }
+                    _ => return None,
+                }
+            } else if let Some(n) = parse_nums(trimmed, 12) {
                 let mut rot = glam::Mat3::from_cols(
                     Vec3::new(n[3], n[6], n[9]),
                     Vec3::new(n[4], n[7], n[10]),
@@ -6625,24 +5401,32 @@ fn parse_like(old: &Variant, raw: &str) -> Option<Variant> {
                 let x = rot.x_axis.normalize_or_zero();
                 let y = (rot.y_axis - x * rot.y_axis.dot(x)).normalize_or_zero();
                 let z = x.cross(y);
-                if x.length_squared() > 0.5 && y.length_squared() > 0.5 && z.length_squared() > 0.5
-                {
+                if x.length_squared() > 0.5 && y.length_squared() > 0.5 && z.length_squared() > 0.5 {
                     rot = glam::Mat3::from_cols(x, y, z);
                 } else {
                     rot = Xform::from_cframe(old_cf).rot;
                 }
-                Variant::CFrame(
-                    Xform {
-                        pos: Vec3::new(n[0], n[1], n[2]),
-                        rot,
-                    }
-                    .to_cframe(),
-                )
+                Variant::CFrame(Xform { pos: Vec3::new(n[0], n[1], n[2]), rot }.to_cframe())
+            } else if let Some(n) = parse_nums(trimmed, 6) {
+                let mut xf = Xform::from_orientation_deg(Vec3::new(n[0], n[1], n[2]), Vec3::new(n[3], n[4], n[5]));
+                xf.rot = Xform::round_rotation_if_exact(xf.rot);
+                Variant::CFrame(xf.to_cframe())
             } else {
-                let pos = parse_v3(t)?;
+                let pos = parse_v3(trimmed)?;
                 let cur = Xform::from_cframe(old_cf);
                 Variant::CFrame(Xform { pos, rot: cur.rot }.to_cframe())
             }
+        }
+        Variant::Faces(_) => Variant::Faces(parse_faces(t)?),
+        Variant::Axes(_) => Variant::Axes(parse_axes(t)?),
+        // Ray: 6 numbers "{ox, oy, oz}, {dx, dy, dz}" (or space/comma separated).
+        Variant::Ray(_) => {
+            let cleaned: String = t
+                .chars()
+                .map(|c| if matches!(c, '{' | '}' | '(' | ')' | '[' | ']') { ' ' } else { c })
+                .collect();
+            let n = parse_nums(&cleaned, 6)?;
+            Variant::Ray(Ray::new(Vector3::new(n[0], n[1], n[2]), Vector3::new(n[3], n[4], n[5])))
         }
         _ => return None,
     })
@@ -6663,10 +5447,7 @@ fn ref_value_accepts_in_doc(
     }
     if prop == "Parent" {
         // Reject reparenting an instance into itself or any of its descendants.
-        if targets
-            .iter()
-            .any(|&t| t == candidate || doc.is_ancestor(t, candidate))
-        {
+        if targets.iter().any(|&t| t == candidate || doc.is_ancestor(t, candidate)) {
             return false;
         }
     }
@@ -6697,22 +5478,16 @@ fn collision_fidelity_prop_changes(
             _ => Vec3::ONE,
         };
         let cfg = if fid == rustudio_physics::physics_mesh::FIDELITY_BOX {
-            Some(rustudio_physics::physics_mesh::build_box_physical_config(
-                size,
-            ))
+            Some(rustudio_physics::physics_mesh::build_box_physical_config(size))
         } else {
             let mesh_id = doc::content_string(doc.prop(r, "MeshId"))
                 .filter(|s| !s.is_empty())
-                .or_else(|| {
-                    doc::content_string(doc.prop(r, "MeshContent")).filter(|s| !s.is_empty())
-                });
+                .or_else(|| doc::content_string(doc.prop(r, "MeshContent")).filter(|s| !s.is_empty()));
             mesh_id
                 .as_deref()
                 .and_then(|id| rustudio_core::assets::cached_bytes(id, doc_dir))
                 .and_then(|bytes| rustudio_core::mesh::parse(&bytes).ok())
-                .map(|m| {
-                    rustudio_physics::physics_mesh::build_physical_config(&m.positions, size, fid)
-                })
+                .map(|m| rustudio_physics::physics_mesh::build_physical_config(&m.positions, size, fid))
         };
         if let Some(cfg) = cfg {
             for (k, v) in cfg.dom_properties() {
@@ -6742,57 +5517,28 @@ mod tests {
         let frame = |ed: &mut crate::app::Editor, events| {
             ed.game.frame_no += 1;
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(400.0, 900.0),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 900.0))),
                 events,
                 ..Default::default()
             };
-            ctx.run_ui(input, |ui| ed.properties_ui(ui))
-                .textures_delta
-                .clear();
+            ctx.run_ui(input, |ui| ed.properties_ui(ui)).textures_delta.clear();
         };
         frame(ed, vec![]);
-        for key in [
-            "CFrame.Position",
-            "CFrame.Orientation",
-            "Focus.Position",
-            "Focus.Orientation",
-        ] {
+        for key in ["CFrame.Position", "CFrame.Orientation", "Focus.Position", "Focus.Orientation"] {
             assert!(ed.props.row_rects.contains_key(key), "missing {key}");
         }
         let row = ed.props.row_rects["CFrame.Position"];
         let pos = egui::pos2(row.right() - 32.0, row.center().y);
         for pressed in [true, false] {
-            frame(
-                ed,
-                vec![
-                    Event::PointerMoved(pos),
-                    Event::PointerButton {
-                        pos,
-                        pressed,
-                        button: egui::PointerButton::Primary,
-                        modifiers: Modifiers::NONE,
-                    },
-                ],
-            );
+            frame(ed, vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, pressed, button: egui::PointerButton::Primary, modifiers: Modifiers::NONE,
+            }]);
         }
         assert!(ed.props.editing_active());
         frame(ed, vec![]);
-        frame(
-            ed,
-            vec![
-                Event::Text("3, 8, -4".into()),
-                Event::Key {
-                    key: Key::Enter,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: Modifiers::NONE,
-                },
-            ],
-        );
+        frame(ed, vec![Event::Text("3, 8, -4".into()), Event::Key {
+            key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE,
+        }]);
         let pos = Vec3::new(3.0, 8.0, -4.0);
         assert_eq!(ed.game.cam.pos, pos);
         ed.undo();
@@ -6801,16 +5547,12 @@ mod tests {
         assert_eq!(ed.game.cam.pos, pos);
 
         let roll = Vec3::new(0.0, 0.0, 90.0);
-        ed.apply_prop_edits(
-            &[camera],
-            camera,
-            vec![
-                Edit::Frame(Frame::CameraCFrame, None, Some(roll)),
-                Edit::FrameAxis(Frame::CameraFocus, true, 1, 12.0),
-                Edit::Frame(Frame::CameraFocus, None, Some(roll)),
-                Edit::Prop("FieldOfView".into(), Variant::Float32(55.0)),
-            ],
-        );
+        ed.apply_prop_edits(&[camera], camera, vec![
+            Edit::Frame(Frame::CameraCFrame, None, Some(roll)),
+            Edit::FrameAxis(Frame::CameraFocus, true, 1, 12.0),
+            Edit::Frame(Frame::CameraFocus, None, Some(roll)),
+            Edit::Prop("FieldOfView".into(), Variant::Float32(55.0)),
+        ]);
         assert!(ed.game.cam.right().abs_diff_eq(Vec3::Y, 1e-5));
         assert_eq!(ed.game.cam.focus.y, 12.0);
         assert_eq!(ed.game.cam.fov_deg, 55.0);
@@ -6819,19 +5561,9 @@ mod tests {
         assert!(focus.rot.x_axis.abs_diff_eq(Vec3::Y, 1e-5));
 
         let ws = ed.game.doc.workspace().unwrap();
-        let other = ed
-            .game
-            .doc
-            .insert(ws, rbx_dom_weak::InstanceBuilder::new("Camera"));
-        ed.apply_prop_edits(
-            &[other],
-            other,
-            vec![Edit::Frame(Frame::CameraCFrame, Some(Vec3::X), None)],
-        );
-        assert_eq!(
-            ed.frame_value(other, Frame::CameraCFrame).unwrap().pos,
-            Vec3::X
-        );
+        let other = ed.game.doc.insert(ws, rbx_dom_weak::InstanceBuilder::new("Camera"));
+        ed.apply_prop_edits(&[other], other, vec![Edit::Frame(Frame::CameraCFrame, Some(Vec3::X), None)]);
+        assert_eq!(ed.frame_value(other, Frame::CameraCFrame).unwrap().pos, Vec3::X);
         assert_eq!(ed.game.cam.pos, pos);
     }
 
@@ -6894,167 +5626,80 @@ mod tests {
     fn udim2_round_trips_studio_text() {
         use rbx_dom_weak::types::{UDim, UDim2, Variant};
         let old = Variant::UDim2(UDim2::new(UDim::new(0.0, 0), UDim::new(0.0, 0)));
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "{0.5, 10},{1, -20}") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.5, 10, 1.0, -20)
-        );
-        assert_eq!(
-            super::value_text(
-                &rustudio_core::doc::Document::new_place(),
-                &Variant::UDim2(u)
-            ),
-            "{0.5, 10},{1, -20}"
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "{0.5, 10}, {1, -20}") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.5, 10, 1.0, -20)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.25,0,0.75,4") else {
-            panic!()
-        };
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "{0.5, 10},{1, -20}") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.5, 10, 1.0, -20));
+        assert_eq!(super::value_text(&rustudio_core::doc::Document::new_place(), &Variant::UDim2(u)), "{0.5, 10},{1, -20}");
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "{0.5, 10}, {1, -20}") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.5, 10, 1.0, -20));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.25,0,0.75,4") else { panic!() };
         assert_eq!((u.x.scale, u.y.scale, u.y.offset), (0.25, 0.75, 4));
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.5") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.5, 0, 0.5, 0)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "1") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (1.0, 0, 1.0, 0)
-        );
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.5") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.5, 0, 0.5, 0));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "1") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (1.0, 0, 1.0, 0));
         // Studio: integer with |v| > 1 is Offset, float with '.' is Scale.
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "100") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.0, 100, 0.0, 100)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "2.5") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (2.5, 0, 2.5, 0)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.5, 10") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.5, 0, 0.0, 10)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "100, 200") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.0, 100, 0.0, 200)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "{0.5, 10}") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.5, 10, 0.5, 10)
-        );
-        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.25, 0.75") else {
-            panic!()
-        };
-        assert_eq!(
-            (u.x.scale, u.x.offset, u.y.scale, u.y.offset),
-            (0.25, 0, 0.75, 0)
-        );
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "100") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.0, 100, 0.0, 100));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "2.5") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (2.5, 0, 2.5, 0));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.5, 10") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.5, 0, 0.0, 10));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "100, 200") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.0, 100, 0.0, 200));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "{0.5, 10}") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.5, 10, 0.5, 10));
+        let Some(Variant::UDim2(u)) = super::parse_like(&old, "0.25, 0.75") else { panic!() };
+        assert_eq!((u.x.scale, u.x.offset, u.y.scale, u.y.offset), (0.25, 0, 0.75, 0));
         assert!(super::parse_like(&old, "1, 2, 3").is_none());
         let u_old = Variant::UDim(UDim::new(0.0, 0));
-        let Some(Variant::UDim(u)) = super::parse_like(&u_old, "0.5") else {
-            panic!()
-        };
+        let Some(Variant::UDim(u)) = super::parse_like(&u_old, "0.5") else { panic!() };
         assert_eq!((u.scale, u.offset), (0.5, 0));
-        let Some(Variant::UDim(u)) = super::parse_like(&u_old, "100") else {
-            panic!()
-        };
+        let Some(Variant::UDim(u)) = super::parse_like(&u_old, "100") else { panic!() };
         assert_eq!((u.scale, u.offset), (0.0, 100));
-        let Some(Variant::UDim(u)) = super::parse_like(&u_old, "0, 8") else {
-            panic!()
-        };
+        let Some(Variant::UDim(u)) = super::parse_like(&u_old, "0, 8") else { panic!() };
         assert_eq!(u.offset, 8);
     }
 
     #[test]
     fn gui_property_parsers_and_subedits_match_studio() {
         use rbx_dom_weak::types::{
-            Color3, ColorSequence, ColorSequenceKeypoint, Font as RbxFont, FontStyle, FontWeight,
-            NumberRange, NumberSequence, NumberSequenceKeypoint, Rect as RbxRect, UDim, UDim2,
-            Variant, Vector2,
+            Color3, ColorSequence, ColorSequenceKeypoint, Font as RbxFont, FontStyle, FontWeight, NumberRange,
+            NumberSequence, NumberSequenceKeypoint, Rect as RbxRect, UDim, UDim2, Variant, Vector2,
         };
         let doc = rustudio_core::doc::Document::new_place();
 
-        // Rect
+        // Rect 
         let r_old = Variant::Rect(RbxRect::new(Vector2::new(0.0, 0.0), Vector2::new(0.0, 0.0)));
-        let Some(Variant::Rect(r)) = super::parse_like(&r_old, "10") else {
-            panic!()
-        };
+        let Some(Variant::Rect(r)) = super::parse_like(&r_old, "10") else { panic!() };
         assert_eq!((r.min.x, r.min.y, r.max.x, r.max.y), (0.0, 0.0, 10.0, 10.0));
-        let Some(Variant::Rect(r)) = super::parse_like(&r_old, "10, 20") else {
-            panic!()
-        };
+        let Some(Variant::Rect(r)) = super::parse_like(&r_old, "10, 20") else { panic!() };
         assert_eq!((r.min.x, r.min.y, r.max.x, r.max.y), (0.0, 0.0, 10.0, 20.0));
-        let Some(Variant::Rect(r)) = super::parse_like(&r_old, "20, 10, 5, 30") else {
-            panic!()
-        };
-        assert_eq!(
-            (r.min.x, r.min.y, r.max.x, r.max.y),
-            (5.0, 10.0, 20.0, 30.0)
-        );
+        let Some(Variant::Rect(r)) = super::parse_like(&r_old, "20, 10, 5, 30") else { panic!() };
+        assert_eq!((r.min.x, r.min.y, r.max.x, r.max.y), (5.0, 10.0, 20.0, 30.0));
         assert_eq!(super::value_text(&doc, &Variant::Rect(r)), "5, 10, 20, 30");
 
-        // NumberRange
+        // NumberRange 
         let nr_old = Variant::NumberRange(NumberRange::new(0.0, 0.0));
-        let Some(Variant::NumberRange(nr)) = super::parse_like(&nr_old, "5") else {
-            panic!()
-        };
+        let Some(Variant::NumberRange(nr)) = super::parse_like(&nr_old, "5") else { panic!() };
         assert_eq!((nr.min, nr.max), (5.0, 5.0));
-        let Some(Variant::NumberRange(nr)) = super::parse_like(&nr_old, "10, 3") else {
-            panic!()
-        };
+        let Some(Variant::NumberRange(nr)) = super::parse_like(&nr_old, "10, 3") else { panic!() };
         assert_eq!((nr.min, nr.max), (3.0, 10.0));
         assert_eq!(super::value_text(&doc, &Variant::NumberRange(nr)), "3, 10");
-        let Some(Variant::NumberRange(nr)) = super::parse_like(&nr_old, "(2, 8)") else {
-            panic!()
-        };
+        let Some(Variant::NumberRange(nr)) = super::parse_like(&nr_old, "(2, 8)") else { panic!() };
         assert_eq!((nr.min, nr.max), (2.0, 8.0));
 
-        // NumberSequence
+        // NumberSequence 
         let ns_old = Variant::NumberSequence(NumberSequence { keypoints: vec![] });
-        let Some(ns) = super::parse_like(&ns_old, "0.5") else {
-            panic!()
-        };
+        let Some(ns) = super::parse_like(&ns_old, "0.5") else { panic!() };
         assert_eq!(super::value_text(&doc, &ns), "0.5");
         let ramp = Variant::NumberSequence(NumberSequence {
-            keypoints: vec![
-                NumberSequenceKeypoint::new(0.0, 0.0, 0.0),
-                NumberSequenceKeypoint::new(1.0, 1.0, 0.0),
-            ],
+            keypoints: vec![NumberSequenceKeypoint::new(0.0, 0.0, 0.0), NumberSequenceKeypoint::new(1.0, 1.0, 0.0)],
         });
         assert_eq!(super::value_text(&doc, &ramp), "<NumberSequence>");
 
-        // ColorSequence
+        // ColorSequence 
         let cs_old = Variant::ColorSequence(ColorSequence { keypoints: vec![] });
-        let Some(cs) = super::parse_like(&cs_old, "255, 0, 128") else {
-            panic!()
-        };
+        let Some(cs) = super::parse_like(&cs_old, "255, 0, 128") else { panic!() };
         assert_eq!(super::value_text(&doc, &cs), "[255, 0, 128]");
         let grad = Variant::ColorSequence(ColorSequence {
             keypoints: vec![
@@ -7066,78 +5711,30 @@ mod tests {
 
         // String preserves leading/trailing whitespace and newlines
         let s_old = Variant::String(String::new());
-        assert_eq!(
-            super::parse_like(&s_old, "  hello\nworld "),
-            Some(Variant::String("  hello\nworld ".into()))
-        );
+        assert_eq!(super::parse_like(&s_old, "  hello\nworld "), Some(Variant::String("  hello\nworld ".into())));
 
         // Content / ContentId auto-prefixes bare numeric asset IDs
         let cid_old = Variant::ContentId(String::new().into());
-        assert_eq!(
-            super::parse_like(&cid_old, "123456"),
-            Some(Variant::ContentId("rbxassetid://123456".into()))
-        );
-        assert_eq!(
-            super::parse_like(&cid_old, ""),
-            Some(Variant::ContentId("".into()))
-        );
+        assert_eq!(super::parse_like(&cid_old, "123456"), Some(Variant::ContentId("rbxassetid://123456".into())));
+        assert_eq!(super::parse_like(&cid_old, ""), Some(Variant::ContentId("".into())));
 
         // Multi-selection SubEdit preserves untouched components
         let u2 = Variant::UDim2(UDim2::new(UDim::new(0.5, 10), UDim::new(1.0, -20)));
-        let Some(Variant::UDim2(u2_next)) = super::SubEdit::UDim2XOffset(42).apply(&u2) else {
-            panic!()
-        };
-        assert_eq!(
-            (
-                u2_next.x.scale,
-                u2_next.x.offset,
-                u2_next.y.scale,
-                u2_next.y.offset
-            ),
-            (0.5, 42, 1.0, -20)
-        );
+        let Some(Variant::UDim2(u2_next)) = super::SubEdit::UDim2XOffset(42).apply(&u2) else { panic!() };
+        assert_eq!((u2_next.x.scale, u2_next.x.offset, u2_next.y.scale, u2_next.y.offset), (0.5, 42, 1.0, -20));
 
         // Font SubEdit
-        let f = Variant::Font(RbxFont::regular(
-            "rbxasset://fonts/families/SourceSansPro.json",
-        ));
-        let Some(Variant::Font(f2)) = super::SubEdit::FontWeight(FontWeight::Bold).apply(&f) else {
-            panic!()
-        };
+        let f = Variant::Font(RbxFont::regular("rbxasset://fonts/families/SourceSansPro.json"));
+        let Some(Variant::Font(f2)) = super::SubEdit::FontWeight(FontWeight::Bold).apply(&f) else { panic!() };
         assert_eq!(f2.weight, FontWeight::Bold);
         assert_eq!(f2.style, FontStyle::Normal);
 
         // Non-default bold detection
-        assert!(!super::is_non_default(
-            "Frame",
-            "BackgroundTransparency",
-            &Variant::Float32(0.0),
-            false
-        ));
-        assert!(super::is_non_default(
-            "Frame",
-            "BackgroundTransparency",
-            &Variant::Float32(0.5),
-            false
-        ));
-        assert!(!super::is_non_default(
-            "Frame",
-            "AbsoluteSize",
-            &Variant::Vector2(Vector2::new(100.0, 100.0)),
-            true
-        ));
-        assert!(!super::is_non_default(
-            "Lighting",
-            "ClockTime",
-            &Variant::Float32(14.0),
-            false
-        ));
-        assert!(super::is_non_default(
-            "Lighting",
-            "ClockTime",
-            &Variant::Float32(9.0),
-            false
-        ));
+        assert!(!super::is_non_default("Frame", "BackgroundTransparency", &Variant::Float32(0.0), false));
+        assert!(super::is_non_default("Frame", "BackgroundTransparency", &Variant::Float32(0.5), false));
+        assert!(!super::is_non_default("Frame", "AbsoluteSize", &Variant::Vector2(Vector2::new(100.0, 100.0)), true));
+        assert!(!super::is_non_default("Lighting", "ClockTime", &Variant::Float32(14.0), false));
+        assert!(super::is_non_default("Lighting", "ClockTime", &Variant::Float32(9.0), false));
     }
 
     /// Regression test: clicking a value cell (e.g. Position) must focus the
@@ -7154,35 +5751,18 @@ mod tests {
 
         // Frame 1: user clicks the value cell.
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            let out =
-                super::text_cell_on(&mut props, 1, &mut p, key, cell_rect, initial, false, true);
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            let out = super::text_cell_on(&mut props, 1, &mut p, key, cell_rect, initial, false, true);
             assert!(out.is_none());
-        })
-        .textures_delta
-        .clear();
+        }).textures_delta.clear();
 
         // Frame 2: TextEdit renders — must already have focus AND select-all range!
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            let out =
-                super::text_cell_on(&mut props, 2, &mut p, key, cell_rect, initial, false, false);
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            let out = super::text_cell_on(&mut props, 2, &mut p, key, cell_rect, initial, false, false);
             assert!(out.is_none());
-        })
-        .textures_delta
-        .clear();
-        assert!(
-            ctx.memory(|m| m.has_focus(eid)),
-            "TextEdit must be focused after clicking cell"
-        );
+        }).textures_delta.clear();
+        assert!(ctx.memory(|m| m.has_focus(eid)), "TextEdit must be focused after clicking cell");
         let range = egui::text_edit::TextEditState::load(&ctx, eid)
             .and_then(|s| s.cursor.char_range())
             .expect("TextEdit must have a cursor range");
@@ -7205,16 +5785,9 @@ mod tests {
         });
         let mut committed = None;
         ctx.run_ui(input, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            committed =
-                super::text_cell_on(&mut props, 3, &mut p, key, cell_rect, initial, false, false);
-        })
-        .textures_delta
-        .clear();
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            committed = super::text_cell_on(&mut props, 3, &mut p, key, cell_rect, initial, false, false);
+        }).textures_delta.clear();
         assert_eq!(committed.as_deref(), Some("1"));
     }
 
@@ -7234,15 +5807,8 @@ mod tests {
         let mut open_input = egui::RawInput::default();
         open_input.time = Some(1.0);
         ctx.run_ui(open_input, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            assert!(super::text_cell_on(
-                &mut props, 1, &mut p, key, cell_rect, initial, false, true
-            )
-            .is_none());
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            assert!(super::text_cell_on(&mut props, 1, &mut p, key, cell_rect, initial, false, true).is_none());
         })
         .textures_delta
         .clear();
@@ -7251,26 +5817,15 @@ mod tests {
         let mut idle = egui::RawInput::default();
         idle.time = Some(1.05);
         ctx.run_ui(idle, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            assert!(super::text_cell_on(
-                &mut props, 2, &mut p, key, cell_rect, initial, false, false
-            )
-            .is_none());
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            assert!(super::text_cell_on(&mut props, 2, &mut p, key, cell_rect, initial, false, false).is_none());
         })
         .textures_delta
         .clear();
         let (_, galley, gpos, _) = props.edit_layout.clone().expect("edit_layout cached");
         // Aim squarely at character index 6 ('P' in "MyLongPartName").
         let target_idx = 6usize;
-        let target_pos = gpos
-            + galley
-                .pos_from_cursor(egui::text::CCursor::new(target_idx))
-                .center()
-                .to_vec2();
+        let target_pos = gpos + galley.pos_from_cursor(egui::text::CCursor::new(target_idx)).center().to_vec2();
 
         // Frame 3: mouse press inside the highlighted box (even within 0.4s of open).
         let mut press = egui::RawInput::default();
@@ -7283,15 +5838,8 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         });
         ctx.run_ui(press, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            assert!(super::text_cell_on(
-                &mut props, 3, &mut p, key, cell_rect, initial, false, false
-            )
-            .is_none());
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            assert!(super::text_cell_on(&mut props, 3, &mut p, key, cell_rect, initial, false, false).is_none());
         })
         .textures_delta
         .clear();
@@ -7307,50 +5855,26 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         });
         ctx.run_ui(release, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            let out =
-                super::text_cell_on(&mut props, 4, &mut p, key, cell_rect, initial, false, false);
-            assert!(
-                out.is_none(),
-                "mouse release inside cell must not commit/close edit"
-            );
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            let out = super::text_cell_on(&mut props, 4, &mut p, key, cell_rect, initial, false, false);
+            assert!(out.is_none(), "mouse release inside cell must not commit/close edit");
         })
         .textures_delta
         .clear();
-        assert!(
-            props.editing.is_some(),
-            "must remain in edit mode after clicking inside box"
-        );
-        assert!(
-            ctx.memory(|m| m.has_focus(eid)),
-            "TextEdit must keep focus after click release"
-        );
+        assert!(props.editing.is_some(), "must remain in edit mode after clicking inside box");
+        assert!(ctx.memory(|m| m.has_focus(eid)), "TextEdit must keep focus after click release");
 
         // Frame 5: subsequent frame must still keep focus and caret at target_idx.
         let mut after = egui::RawInput::default();
         after.time = Some(1.25);
         after.events.push(egui::Event::PointerMoved(target_pos));
         ctx.run_ui(after, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            assert!(super::text_cell_on(
-                &mut props, 5, &mut p, key, cell_rect, initial, false, false
-            )
-            .is_none());
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            assert!(super::text_cell_on(&mut props, 5, &mut p, key, cell_rect, initial, false, false).is_none());
         })
         .textures_delta
         .clear();
-        assert!(
-            ctx.memory(|m| m.has_focus(eid)),
-            "TextEdit must still be focused on following frame"
-        );
+        assert!(ctx.memory(|m| m.has_focus(eid)), "TextEdit must still be focused on following frame");
         let range = egui::text_edit::TextEditState::load(&ctx, eid)
             .and_then(|s| s.cursor.char_range())
             .expect("TextEdit must have a cursor range");
@@ -7379,13 +5903,8 @@ mod tests {
         });
         let mut committed = None;
         ctx.run_ui(type_in, |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            committed =
-                super::text_cell_on(&mut props, 6, &mut p, key, cell_rect, initial, false, false);
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            committed = super::text_cell_on(&mut props, 6, &mut p, key, cell_rect, initial, false, false);
         })
         .textures_delta
         .clear();
@@ -7407,18 +5926,9 @@ mod tests {
     fn expected_ref_class_reads_api_dump() {
         assert_eq!(super::expected_ref_class("Part", "Parent"), "Instance");
         if rustudio_core::api::get().is_some() {
-            assert_eq!(
-                super::expected_ref_class("WeldConstraint", "Part0"),
-                "BasePart"
-            );
-            assert_eq!(
-                super::expected_ref_class("Beam", "Attachment0"),
-                "Attachment"
-            );
-            assert_eq!(
-                super::expected_ref_class("Model", "PrimaryPart"),
-                "BasePart"
-            );
+            assert_eq!(super::expected_ref_class("WeldConstraint", "Part0"), "BasePart");
+            assert_eq!(super::expected_ref_class("Beam", "Attachment0"), "Attachment");
+            assert_eq!(super::expected_ref_class("Model", "PrimaryPart"), "BasePart");
         }
     }
 
@@ -7427,64 +5937,20 @@ mod tests {
         use rbx_dom_weak::InstanceBuilder;
         let mut doc = rustudio_core::doc::Document::new_place();
         let ws = doc.workspace().unwrap();
-        let part = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Part").with_name("P"));
-        let att = doc
-            .dom
-            .insert(part, InstanceBuilder::new("Attachment").with_name("A"));
-        let rope = doc
-            .dom
-            .insert(part, InstanceBuilder::new("RopeConstraint").with_name("R"));
-        let folder = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Folder").with_name("F"));
+        let part = doc.dom.insert(ws, InstanceBuilder::new("Part").with_name("P"));
+        let att = doc.dom.insert(part, InstanceBuilder::new("Attachment").with_name("A"));
+        let rope = doc.dom.insert(part, InstanceBuilder::new("RopeConstraint").with_name("R"));
+        let folder = doc.dom.insert(ws, InstanceBuilder::new("Folder").with_name("F"));
 
         // Attachment1 accepts Attachment, rejects Part/Folder.
-        assert!(super::ref_value_accepts_in_doc(
-            &doc,
-            "Attachment1",
-            &[rope],
-            "Attachment",
-            att
-        ));
-        assert!(!super::ref_value_accepts_in_doc(
-            &doc,
-            "Attachment1",
-            &[rope],
-            "Attachment",
-            part
-        ));
-        assert!(!super::ref_value_accepts_in_doc(
-            &doc,
-            "Attachment1",
-            &[rope],
-            "Attachment",
-            folder
-        ));
+        assert!(super::ref_value_accepts_in_doc(&doc, "Attachment1", &[rope], "Attachment", att));
+        assert!(!super::ref_value_accepts_in_doc(&doc, "Attachment1", &[rope], "Attachment", part));
+        assert!(!super::ref_value_accepts_in_doc(&doc, "Attachment1", &[rope], "Attachment", folder));
 
         // Parent rejects self and descendants, accepts unrelated Folder.
-        assert!(!super::ref_value_accepts_in_doc(
-            &doc,
-            "Parent",
-            &[part],
-            "Instance",
-            part
-        ));
-        assert!(!super::ref_value_accepts_in_doc(
-            &doc,
-            "Parent",
-            &[part],
-            "Instance",
-            att
-        ));
-        assert!(super::ref_value_accepts_in_doc(
-            &doc,
-            "Parent",
-            &[part],
-            "Instance",
-            folder
-        ));
+        assert!(!super::ref_value_accepts_in_doc(&doc, "Parent", &[part], "Instance", part));
+        assert!(!super::ref_value_accepts_in_doc(&doc, "Parent", &[part], "Instance", att));
+        assert!(super::ref_value_accepts_in_doc(&doc, "Parent", &[part], "Instance", folder));
     }
 
     #[test]
@@ -7511,21 +5977,11 @@ mod tests {
                 .with_property("Size", Variant::Vector3(Vector3::new(8.0, 8.0, 8.0))),
         );
 
-        for fid in [
-            FIDELITY_BOX,
-            FIDELITY_HULL,
-            FIDELITY_DEFAULT,
-            FIDELITY_PRECISE,
-        ] {
+        for fid in [FIDELITY_BOX, FIDELITY_HULL, FIDELITY_DEFAULT, FIDELITY_PRECISE] {
             let changes = super::collision_fidelity_prop_changes(&doc, &[mp], Enum::from_u32(fid));
-            let map: std::collections::HashMap<_, _> = changes
-                .into_iter()
-                .map(|(_, k, v)| (k.as_str().to_string(), v))
-                .collect();
-            assert_eq!(
-                map.get("CollisionFidelity"),
-                Some(&Variant::Enum(Enum::from_u32(fid)))
-            );
+            let map: std::collections::HashMap<_, _> =
+                changes.into_iter().map(|(_, k, v)| (k.as_str().to_string(), v)).collect();
+            assert_eq!(map.get("CollisionFidelity"), Some(&Variant::Enum(Enum::from_u32(fid))));
             let Some(Variant::SharedString(ss)) = map.get("PhysicalConfigData") else {
                 panic!("missing PhysicalConfigData for fid={fid}");
             };
@@ -7533,22 +5989,14 @@ mod tests {
             if fid == FIDELITY_BOX {
                 assert!(matches!(decoded, Geometry::Block));
             } else {
-                let Geometry::Pieces(p) = decoded else {
-                    panic!("expected Pieces for fid={fid}")
-                };
+                let Geometry::Pieces(p) = decoded else { panic!("expected Pieces for fid={fid}") };
                 assert_eq!(p.fidelity, fid);
                 assert!(!p.hulls.is_empty());
             }
             assert!(matches!(map.get("UnscaledVolume"), Some(Variant::Float32(v)) if *v > 0.0));
             assert!(matches!(map.get("UnscaledCofm"), Some(Variant::Vector3(_))));
-            assert!(matches!(
-                map.get("UnscaledVolInertiaDiags"),
-                Some(Variant::Vector3(_))
-            ));
-            assert!(matches!(
-                map.get("UnscaledVolInertiaOffDiags"),
-                Some(Variant::Vector3(_))
-            ));
+            assert!(matches!(map.get("UnscaledVolInertiaDiags"), Some(Variant::Vector3(_))));
+            assert!(matches!(map.get("UnscaledVolInertiaOffDiags"), Some(Variant::Vector3(_))));
         }
 
         // Uncached remote mesh: Box still succeeds; Hull skips PhysicalConfigData gracefully.
@@ -7556,22 +6004,12 @@ mod tests {
             ws,
             InstanceBuilder::new("MeshPart")
                 .with_name("Uncached")
-                .with_property(
-                    "MeshId",
-                    Variant::ContentId("rbxassetid://999999999991".into()),
-                )
+                .with_property("MeshId", Variant::ContentId("rbxassetid://999999999991".into()))
                 .with_property("InitialSize", Variant::Vector3(Vector3::new(2.0, 2.0, 2.0))),
         );
-        let changes_box =
-            super::collision_fidelity_prop_changes(&doc, &[uncached], Enum::from_u32(FIDELITY_BOX));
-        assert!(changes_box
-            .iter()
-            .any(|(_, k, _)| k.as_str() == "PhysicalConfigData"));
-        let changes_hull = super::collision_fidelity_prop_changes(
-            &doc,
-            &[uncached],
-            Enum::from_u32(FIDELITY_HULL),
-        );
+        let changes_box = super::collision_fidelity_prop_changes(&doc, &[uncached], Enum::from_u32(FIDELITY_BOX));
+        assert!(changes_box.iter().any(|(_, k, _)| k.as_str() == "PhysicalConfigData"));
+        let changes_hull = super::collision_fidelity_prop_changes(&doc, &[uncached], Enum::from_u32(FIDELITY_HULL));
         assert_eq!(changes_hull.len(), 1);
         assert_eq!(changes_hull[0].1.as_str(), "CollisionFidelity");
     }
@@ -7582,10 +6020,7 @@ mod tests {
         let doc = rustudio_core::doc::Document::new_place();
         let seq = |kps: &[(f32, f32, f32)]| {
             Variant::NumberSequence(NumberSequence {
-                keypoints: kps
-                    .iter()
-                    .map(|&(t, v, e)| NumberSequenceKeypoint::new(t, v, e))
-                    .collect(),
+                keypoints: kps.iter().map(|&(t, v, e)| NumberSequenceKeypoint::new(t, v, e)).collect(),
             })
         };
 
@@ -7601,40 +6036,19 @@ mod tests {
         assert!(!super::variant_eq(&a, &diff_len));
 
         // Formatting: constant 2-point zero-envelope -> number; envelope or ramp or 3+ -> "<NumberSequence>".
+        assert_eq!(super::value_text(&doc, &seq(&[(0.0, 0.25, 0.0), (1.0, 0.25, 0.0)])), "0.25");
+        assert_eq!(super::value_text(&doc, &seq(&[(0.0, 0.25, 0.1), (1.0, 0.25, 0.0)])), "<NumberSequence>");
+        assert_eq!(super::value_text(&doc, &seq(&[(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)])), "<NumberSequence>");
         assert_eq!(
-            super::value_text(&doc, &seq(&[(0.0, 0.25, 0.0), (1.0, 0.25, 0.0)])),
-            "0.25"
-        );
-        assert_eq!(
-            super::value_text(&doc, &seq(&[(0.0, 0.25, 0.1), (1.0, 0.25, 0.0)])),
-            "<NumberSequence>"
-        );
-        assert_eq!(
-            super::value_text(&doc, &seq(&[(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)])),
-            "<NumberSequence>"
-        );
-        assert_eq!(
-            super::value_text(
-                &doc,
-                &seq(&[(0.0, 1.0, 0.0), (0.5, 1.0, 0.0), (1.0, 1.0, 0.0)])
-            ),
+            super::value_text(&doc, &seq(&[(0.0, 1.0, 0.0), (0.5, 1.0, 0.0), (1.0, 1.0, 0.0)])),
             "<NumberSequence>"
         );
 
         // Parsing: 1 number -> constant; 2 numbers -> linear ramp; invalid / NaN / 3+ -> None.
         let ns_old = seq(&[]);
-        assert_eq!(
-            super::parse_like(&ns_old, "2.5"),
-            Some(seq(&[(0.0, 2.5, 0.0), (1.0, 2.5, 0.0)]))
-        );
-        assert_eq!(
-            super::parse_like(&ns_old, "0, 1"),
-            Some(seq(&[(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)]))
-        );
-        assert_eq!(
-            super::parse_like(&ns_old, "0.2 0.8"),
-            Some(seq(&[(0.0, 0.2, 0.0), (1.0, 0.8, 0.0)]))
-        );
+        assert_eq!(super::parse_like(&ns_old, "2.5"), Some(seq(&[(0.0, 2.5, 0.0), (1.0, 2.5, 0.0)])));
+        assert_eq!(super::parse_like(&ns_old, "0, 1"), Some(seq(&[(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)])));
+        assert_eq!(super::parse_like(&ns_old, "0.2 0.8"), Some(seq(&[(0.0, 0.2, 0.0), (1.0, 0.8, 0.0)])));
         assert_eq!(super::parse_like(&ns_old, "1, 2, 3"), None);
         assert_eq!(super::parse_like(&ns_old, "NaN"), None);
         assert_eq!(super::parse_like(&ns_old, "inf"), None);
@@ -7705,18 +6119,9 @@ mod tests {
         assert_eq!(super::text(), egui::Color32::from_rgb(188, 190, 200));
         assert_eq!(super::read_only(), egui::Color32::from_rgb(73, 77, 90));
         assert_eq!(super::band(), rustudio_engine::theme::defaults::PANEL_DARK);
-        assert_eq!(
-            super::box_off(),
-            rustudio_engine::theme::defaults::PANEL_ALT
-        );
-        assert_eq!(
-            super::dropdown_bg(false),
-            rustudio_engine::theme::defaults::PANEL_ALT
-        );
-        assert_eq!(
-            super::dropdown_bg(true),
-            rustudio_engine::theme::defaults::ACTIVE_TAB
-        );
+        assert_eq!(super::box_off(), rustudio_engine::theme::defaults::PANEL_ALT);
+        assert_eq!(super::dropdown_bg(false), rustudio_engine::theme::defaults::PANEL_ALT);
+        assert_eq!(super::dropdown_bg(true), rustudio_engine::theme::defaults::ACTIVE_TAB);
     }
 
     /// Regression test: tapping a property value cell must keep `platform_output.ime`
@@ -7730,20 +6135,12 @@ mod tests {
         let ctx = egui::Context::default();
         let key = "Size";
         let initial = "105.562, 22.928, 104.537";
-        let cell_rect =
-            egui::Rect::from_min_size(egui::pos2(120.0, 280.0), egui::vec2(180.0, 20.0));
+        let cell_rect = egui::Rect::from_min_size(egui::pos2(120.0, 280.0), egui::vec2(180.0, 20.0));
 
         // Frame 1: user taps Size near the bottom of the drawer.
         let mut out1 = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            assert!(super::text_cell_on(
-                &mut props, 1, &mut p, key, cell_rect, initial, false, true
-            )
-            .is_none());
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            assert!(super::text_cell_on(&mut props, 1, &mut p, key, cell_rect, initial, false, true).is_none());
         });
         out1.textures_delta.clear();
         assert!(
@@ -7753,19 +6150,9 @@ mod tests {
 
         // Frame 2: soft keyboard opens and shrinks the drawer's clip rect above `cell_rect`.
         let mut out2 = ctx.run_ui(egui::RawInput::default(), |ui| {
-            ui.set_clip_rect(egui::Rect::from_min_max(
-                egui::pos2(0.0, 0.0),
-                egui::pos2(300.0, 180.0),
-            ));
-            let mut p = super::Painter {
-                ui,
-                width: 300.0,
-                x0: 0.0,
-            };
-            assert!(super::text_cell_on(
-                &mut props, 2, &mut p, key, cell_rect, initial, false, false
-            )
-            .is_none());
+            ui.set_clip_rect(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 180.0)));
+            let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+            assert!(super::text_cell_on(&mut props, 2, &mut p, key, cell_rect, initial, false, false).is_none());
         });
         out2.textures_delta.clear();
         assert!(
@@ -7782,38 +6169,20 @@ mod tests {
         let mut props = super::PropertiesState::default();
         let ctx = egui::Context::default();
 
-        let mut run_frame =
-            |frame: u64, click_color: bool| -> (egui::Rect, egui::Rect, egui::Rect) {
-                let mut rects = (
-                    egui::Rect::NOTHING,
-                    egui::Rect::NOTHING,
-                    egui::Rect::NOTHING,
-                );
-                let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                    ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                    let mut p = super::Painter {
-                        ui,
-                        width: 300.0,
-                        x0: 0.0,
-                    };
-                    let (r_color, v_color, _) = crate::app::Editor::cells(&mut p, "Color");
-                    let _ = super::text_cell_on(
-                        &mut props,
-                        frame,
-                        &mut p,
-                        "Color",
-                        v_color,
-                        "163, 162, 165",
-                        false,
-                        click_color,
-                    );
-                    let (r_mat, _, _) = crate::app::Editor::cells(&mut p, "Material");
-                    let (r_var, _, _) = crate::app::Editor::cells(&mut p, "MaterialVariant");
-                    rects = (r_color, r_mat, r_var);
-                });
-                out.textures_delta.clear();
-                rects
-            };
+        let mut run_frame = |frame: u64, click_color: bool| -> (egui::Rect, egui::Rect, egui::Rect) {
+            let mut rects = (egui::Rect::NOTHING, egui::Rect::NOTHING, egui::Rect::NOTHING);
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
+                let (r_color, v_color, _) = crate::app::Editor::cells(&mut p, "Color");
+                let _ = super::text_cell_on(&mut props, frame, &mut p, "Color", v_color, "163, 162, 165", false, click_color);
+                let (r_mat, _, _) = crate::app::Editor::cells(&mut p, "Material");
+                let (r_var, _, _) = crate::app::Editor::cells(&mut p, "MaterialVariant");
+                rects = (r_color, r_mat, r_var);
+            });
+            out.textures_delta.clear();
+            rects
+        };
 
         let (c0, m0, v0) = run_frame(1, false);
         let (c1, m1, v1) = run_frame(2, true); // click opens Color edit
@@ -7823,14 +6192,8 @@ mod tests {
         assert_eq!(m0, m1);
         assert_eq!(v0, v1);
         assert_eq!(c0, c2, "Color row shifted while editing");
-        assert_eq!(
-            m0, m2,
-            "Material row shifted down while Color was being edited"
-        );
-        assert_eq!(
-            v0, v2,
-            "MaterialVariant row shifted down while Color was being edited"
-        );
+        assert_eq!(m0, m2, "Material row shifted down while Color was being edited");
+        assert_eq!(v0, v2, "MaterialVariant row shifted down while Color was being edited");
     }
 
     /// Regression test: while `Color` is being edited (`text_cell_on` spawns a
@@ -7841,27 +6204,18 @@ mod tests {
         let mut props = super::PropertiesState::default();
         let ctx = egui::Context::default();
 
-        let run_frame = |props: &mut super::PropertiesState,
-                         frame: u64,
-                         input: egui::RawInput|
-         -> (egui::Rect, egui::Rect, bool, bool) {
+        let run_frame = |props: &mut super::PropertiesState, frame: u64, input: egui::RawInput| -> (egui::Rect, egui::Rect, bool, bool) {
             let mut color_v = egui::Rect::NOTHING;
             let mut mat_v = egui::Rect::NOTHING;
             let mut mat_clicked = false;
             let mut var_clicked = false;
             let mut out = ctx.run_ui(input, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                let mut p = super::Painter {
-                    ui,
-                    width: 300.0,
-                    x0: 0.0,
-                };
+                let mut p = super::Painter { ui, width: 300.0, x0: 0.0 };
                 let (_, v_color, resp_color) = crate::app::Editor::cells(&mut p, "Color");
                 color_v = v_color;
                 let clicked_color = resp_color.clicked()
-                    && resp_color
-                        .interact_pointer_pos()
-                        .is_some_and(|q| q.x >= v_color.min.x);
+                    && resp_color.interact_pointer_pos().is_some_and(|q| q.x >= v_color.min.x);
                 let _ = super::text_cell_on(
                     props,
                     frame,
@@ -7900,24 +6254,17 @@ mod tests {
         // Frames 2-3: click Color value cell to enter editing.
         run_frame(&mut props, 2, pointer_event(color_v.center(), true));
         run_frame(&mut props, 3, pointer_event(color_v.center(), false));
-        assert!(
-            props.editing_active(),
-            "clicking Color should open text editing"
-        );
+        assert!(props.editing_active(), "clicking Color should open text editing");
 
         // Frame 4: render active Color TextEdit (which spawns edit_ui child).
         run_frame(&mut props, 4, egui::RawInput::default());
         assert!(props.editing_active());
 
         // Frames 5-6: click Material value cell while Color is being edited.
-        let (_, _, mat_down, var_down) =
-            run_frame(&mut props, 5, pointer_event(mat_v.center(), true));
+        let (_, _, mat_down, var_down) = run_frame(&mut props, 5, pointer_event(mat_v.center(), true));
         let (_, _, mat_up, var_up) = run_frame(&mut props, 6, pointer_event(mat_v.center(), false));
 
-        assert!(
-            !props.editing_active(),
-            "clicking Material should close Color text editing"
-        );
+        assert!(!props.editing_active(), "clicking Material should close Color text editing");
         assert!(
             mat_down || mat_up,
             "clicking Material while Color was edited should click Material (got mat={}, var={})",
@@ -7936,15 +6283,8 @@ mod tests {
         // without starving the value column.
         let r250 = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(250.0, 22.0));
         let div250 = super::divider_x(r250);
-        assert!(
-            div250 >= 134.0,
-            "name column should give MaterialVariant breathing room, got {div250}"
-        );
-        assert!(
-            r250.max.x - div250 >= 104.0,
-            "value column must not be starved, got {}",
-            r250.max.x - div250
-        );
+        assert!(div250 >= 134.0, "name column should give MaterialVariant breathing room, got {div250}");
+        assert!(r250.max.x - div250 >= 104.0, "value column must not be starved, got {}", r250.max.x - div250);
 
         // Wide panel (320px): clean 50/50 split.
         let r320 = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(320.0, 22.0));
@@ -7964,11 +6304,7 @@ mod tests {
                 egui::Color32::WHITE,
                 max_w_250,
             );
-            assert!(
-                !mv.elided,
-                "MaterialVariant should fit cleanly at 250px (max_w={max_w_250}, size={:?})",
-                mv.size()
-            );
+            assert!(!mv.elided, "MaterialVariant should fit cleanly at 250px (max_w={max_w_250}, size={:?})", mv.size());
 
             // Long ScreenGui label at narrow width cleanly elides with '…' instead of hard-clipping.
             let max_w_narrow = 82.0;
@@ -7979,10 +6315,7 @@ mod tests {
                 egui::Color32::WHITE,
                 max_w_narrow,
             );
-            assert!(
-                sac.elided,
-                "SafeAreaCompatibility must elide at narrow width"
-            );
+            assert!(sac.elided, "SafeAreaCompatibility must elide at narrow width");
             assert!(
                 sac.size().x <= max_w_narrow + 1.0,
                 "elided galley must fit within max_width with padding before divider: {} > {}",
@@ -7990,9 +6323,7 @@ mod tests {
                 max_w_narrow
             );
             assert!(
-                sac.rows
-                    .first()
-                    .is_some_and(|row| row.text().ends_with('…')),
+                sac.rows.first().is_some_and(|row| row.text().ends_with('…')),
                 "elided label must end with ellipsis, got {:?}",
                 sac.rows.first().map(|r| r.text())
             );
@@ -8004,23 +6335,13 @@ mod tests {
     fn row_sel_contrast_keeps_labels_legible_in_light_and_dark_themes() {
         let light_sel = egui::Color32::from_rgb(0xcc, 0xe2, 0xff);
         let light_text = egui::Color32::from_rgb(0x1b, 0x1d, 0x22);
-        let fg_light = super::contrast_fg_on(
-            light_sel,
-            egui::Color32::WHITE,
-            light_text,
-            egui::Color32::WHITE,
-        );
+        let fg_light = super::contrast_fg_on(light_sel, egui::Color32::WHITE, light_text, egui::Color32::WHITE);
         assert_eq!(fg_light, light_text);
         assert!(super::contrast_ratio(fg_light, light_sel) >= 7.0);
 
         let dark_sel = egui::Color32::from_rgb(19, 35, 93);
         let dark_ro = egui::Color32::from_rgb(73, 77, 90);
-        let fg_dark_ro = super::contrast_fg_on(
-            dark_sel,
-            dark_ro,
-            egui::Color32::from_rgb(188, 190, 200),
-            egui::Color32::WHITE,
-        );
+        let fg_dark_ro = super::contrast_fg_on(dark_sel, dark_ro, egui::Color32::from_rgb(188, 190, 200), egui::Color32::WHITE);
         assert!(super::contrast_ratio(fg_dark_ro, dark_sel) >= 7.0);
     }
 
@@ -8029,9 +6350,7 @@ mod tests {
         assert!(super::has_prop("Folder", "IconTint"));
         assert_eq!(
             rustudio_core::doc::class_default("Folder", "IconTint"),
-            Some(rbx_types::Variant::Color3(rbx_types::Color3::new(
-                0., 0., 0.
-            ))),
+            Some(rbx_types::Variant::Color3(rbx_types::Color3::new(0., 0., 0.))),
         );
     }
 
@@ -8058,10 +6377,7 @@ mod tests {
                     .with_name(if i < 32 { "Same" } else { "Other" })
                     .with_property("Size", Variant::Vector3(rv3(Vec3::new(2.0, 2.0, 2.0))))
                     .with_property("Anchored", Variant::Bool(true))
-                    .with_property(
-                        "Transparency",
-                        Variant::Float32(if i == 63 { 0.5 } else { 0.0 }),
-                    ),
+                    .with_property("Transparency", Variant::Float32(if i == 63 { 0.5 } else { 0.0 })),
             );
             parts.push(p);
         }
@@ -8098,34 +6414,13 @@ mod tests {
                     let other = ed.prop_value(r, &c, name);
                     !super::opt_variant_eq(first_val.as_ref(), other.as_ref())
                 });
-                assert_eq!(
-                    fast,
-                    slow,
-                    "is_prop_mixed mismatch for `{name}` (len={})",
-                    sel.len()
-                );
+                assert_eq!(fast, slow, "is_prop_mixed mismatch for `{name}` (len={})", sel.len());
             }
         }
-        assert!(!ed.is_prop_mixed(
-            same_slice,
-            ed.prop_value(parts[0], "Part", "Name").as_ref(),
-            "Name"
-        ));
-        assert!(ed.is_prop_mixed(
-            all_slice,
-            ed.prop_value(parts[0], "Part", "Name").as_ref(),
-            "Name"
-        ));
-        assert!(!ed.is_prop_mixed(
-            same_slice,
-            ed.prop_value(parts[0], "Part", "Transparency").as_ref(),
-            "Transparency"
-        ));
-        assert!(ed.is_prop_mixed(
-            all_slice,
-            ed.prop_value(parts[0], "Part", "Transparency").as_ref(),
-            "Transparency"
-        ));
+        assert!(!ed.is_prop_mixed(same_slice, ed.prop_value(parts[0], "Part", "Name").as_ref(), "Name"));
+        assert!(ed.is_prop_mixed(all_slice, ed.prop_value(parts[0], "Part", "Name").as_ref(), "Name"));
+        assert!(!ed.is_prop_mixed(same_slice, ed.prop_value(parts[0], "Part", "Transparency").as_ref(), "Transparency"));
+        assert!(ed.is_prop_mixed(all_slice, ed.prop_value(parts[0], "Part", "Transparency").as_ref(), "Transparency"));
     }
 
     #[test]
@@ -8151,10 +6446,7 @@ mod tests {
         ed.game.doc = rustudio_core::doc::Document::new_place();
         let ws = ed.game.doc.workspace().unwrap();
         let orig_rot = Mat3::from_euler(glam::EulerRot::YXZ, 0.5123, 0.2789, -0.4321);
-        let orig_xf = Xform {
-            pos: Vec3::new(1.23456, 5.0, -2.5),
-            rot: orig_rot,
-        };
+        let orig_xf = Xform { pos: Vec3::new(1.23456, 5.0, -2.5), rot: orig_rot };
         let r = ed.game.doc.insert(
             ws,
             InstanceBuilder::new("Part")
@@ -8163,48 +6455,27 @@ mod tests {
                 .with_property("CFrame", Variant::CFrame(orig_xf.to_cframe())),
         );
         // Position-only edit must keep `rot` bitwise identical (no Euler round-trip drift).
-        ed.set_frame_multi(
-            &[r],
-            super::Frame::PartCFrame,
-            Some(Vec3::new(10.0, 5.0, -2.5)),
-            None,
-        );
+        ed.set_frame_multi(&[r], super::Frame::PartCFrame, Some(Vec3::new(10.0, 5.0, -2.5)), None);
         let after = match ed.game.doc.prop(r, "CFrame") {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
             other => panic!("missing CFrame: {other:?}"),
         };
         assert_eq!(after.pos, Vec3::new(10.0, 5.0, -2.5));
-        assert_eq!(
-            after.rot, orig_rot,
-            "position-only edit drifted rotation matrix"
-        );
+        assert_eq!(after.rot, orig_rot, "position-only edit drifted rotation matrix");
 
         // Whole-vector and component edits use the same limits.
         ed.apply_prop_edits(
             &[r],
             r,
-            vec![super::Edit::Prop(
-                "Size".into(),
-                Variant::Vector3(rv3(Vec3::new(0.0, 3000.0, 0.0001))),
-            )],
+            vec![super::Edit::Prop("Size".into(), Variant::Vector3(rv3(Vec3::new(0.0, 3000.0, 0.0001))))],
         );
         let sz = match ed.game.doc.prop(r, "Size") {
             Some(Variant::Vector3(v)) => rustudio_core::math::v3(v),
             other => panic!("missing Size: {other:?}"),
         };
         assert_eq!(sz, Vec3::new(0.001, 2048.0, 0.001));
-        ed.apply_prop_edits(
-            &[r],
-            r,
-            vec![super::Edit::SubProp(
-                "Size".into(),
-                super::SubEdit::Vec3(2, 8192.0),
-            )],
-        );
-        assert_eq!(
-            ed.game.doc.prop(r, "Size"),
-            Some(Variant::Vector3(rv3(Vec3::new(0.001, 2048.0, 2048.0))))
-        );
+        ed.apply_prop_edits(&[r], r, vec![super::Edit::SubProp("Size".into(), super::SubEdit::Vec3(2, 8192.0))]);
+        assert_eq!(ed.game.doc.prop(r, "Size"), Some(Variant::Vector3(rv3(Vec3::new(0.001, 2048.0, 2048.0)))));
     }
 
     #[test]
@@ -8216,27 +6487,14 @@ mod tests {
 
         // Motor6D must expose writable C0 and C1 rows in Properties layout.
         let cats = crate::props_layout::rows("Motor6D", true);
-        let data_rows = &cats
-            .iter()
-            .find(|c| c.name == "Data")
-            .expect("Motor6D Data category")
-            .rows;
+        let data_rows = &cats.iter().find(|c| c.name == "Data").expect("Motor6D Data category").rows;
         assert!(data_rows.contains(&crate::props_layout::Row::Prop("C0".into(), false)));
         assert!(data_rows.contains(&crate::props_layout::Row::Prop("C1".into(), false)));
 
         // CFrame SubEdits preserve rotation on Position edits and round exact orientations cleanly.
         let orig_rot = Mat3::from_euler(glam::EulerRot::YXZ, 0.4, -0.25, 0.15);
-        let orig_cf = Variant::CFrame(
-            Xform {
-                pos: Vec3::new(1.0, 2.0, 3.0),
-                rot: orig_rot,
-            }
-            .to_cframe(),
-        );
-        let Variant::CFrame(moved_cf) = super::SubEdit::CFramePos(Vec3::new(4.0, 5.0, 6.0))
-            .apply(&orig_cf)
-            .unwrap()
-        else {
+        let orig_cf = Variant::CFrame(Xform { pos: Vec3::new(1.0, 2.0, 3.0), rot: orig_rot }.to_cframe());
+        let Variant::CFrame(moved_cf) = super::SubEdit::CFramePos(Vec3::new(4.0, 5.0, 6.0)).apply(&orig_cf).unwrap() else {
             panic!("expected CFrame");
         };
         let moved_xf = Xform::from_cframe(&moved_cf);
@@ -8246,10 +6504,7 @@ mod tests {
         let Variant::CFrame(parsed_pos) = super::parse_like(&orig_cf, "7, 8, 9").unwrap() else {
             panic!("expected CFrame from 3-number parse");
         };
-        assert_eq!(
-            Xform::from_cframe(&parsed_pos).pos,
-            Vec3::new(7.0, 8.0, 9.0)
-        );
+        assert_eq!(Xform::from_cframe(&parsed_pos).pos, Vec3::new(7.0, 8.0, 9.0));
         assert_eq!(Xform::from_cframe(&parsed_pos).rot, orig_rot);
 
         // Build an Edit-mode rig: Anchored Part0 + unanchored Part1 joined by Motor6D.
@@ -8262,10 +6517,7 @@ mod tests {
         ed.game.doc = rustudio_core::doc::Document::new_place();
         let ws = ed.game.doc.workspace().unwrap();
 
-        let p0_xf = Xform {
-            pos: Vec3::new(10.0, 4.0, 0.0),
-            rot: Mat3::IDENTITY,
-        };
+        let p0_xf = Xform { pos: Vec3::new(10.0, 4.0, 0.0), rot: Mat3::IDENTITY };
         let p0 = ed.game.doc.insert(
             ws,
             InstanceBuilder::new("Part")
@@ -8288,36 +6540,15 @@ mod tests {
                 .with_name("Hip")
                 .with_property("Part0", Variant::Ref(p0))
                 .with_property("Part1", Variant::Ref(p1))
-                .with_property(
-                    "C0",
-                    Variant::CFrame(
-                        Xform {
-                            pos: Vec3::ZERO,
-                            rot: Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-                )
-                .with_property(
-                    "C1",
-                    Variant::CFrame(
-                        Xform {
-                            pos: Vec3::ZERO,
-                            rot: Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-                ),
+                .with_property("C0", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe()))
+                .with_property("C1", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
         );
 
         // Editing C0.Position via SubEdit updates Motor6D.C0 and moves Part1 immediately.
         ed.apply_prop_edits(
             &[motor],
             motor,
-            vec![super::Edit::SubProp(
-                "C0".into(),
-                super::SubEdit::CFramePos(Vec3::new(0.0, 3.0, 0.0)),
-            )],
+            vec![super::Edit::SubProp("C0".into(), super::SubEdit::CFramePos(Vec3::new(0.0, 3.0, 0.0)))],
         );
         let c0_after = match ed.game.doc.prop(motor, "C0") {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
@@ -8338,10 +6569,7 @@ mod tests {
         ed.apply_prop_edits(
             &[motor],
             motor,
-            vec![super::Edit::SubProp(
-                "C1".into(),
-                super::SubEdit::CFramePos(Vec3::new(0.0, 1.0, 0.0)),
-            )],
+            vec![super::Edit::SubProp("C1".into(), super::SubEdit::CFramePos(Vec3::new(0.0, 1.0, 0.0)))],
         );
         let p1_after_c1 = match ed.game.doc.prop(p1, "CFrame") {
             Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
@@ -8364,5 +6592,239 @@ mod tests {
             "Undo should restore Part1 to (10, 7, 0), got {:?}",
             p1_undone.pos
         );
+    }
+
+    #[test]
+    fn typed_empty_and_faces_axes_ray_editors() {
+        use glam::{Mat3, Vec3};
+        use rbx_dom_weak::types::{Axes, Faces, Ray, Variant, Vector3};
+        use rustudio_core::math::Xform;
+
+        // Newer API-dump CFrame / Faces / Axes / Ray / BrickColor properties resolve cleanly.
+        assert!(matches!(super::typed_empty("Tool", "Grip"), Some(Variant::CFrame(_))));
+        assert!(matches!(super::typed_empty("IKControl", "Offset"), Some(Variant::CFrame(_))));
+        assert!(matches!(super::typed_empty("DragDetector", "DragFrame"), Some(Variant::CFrame(_))));
+        assert!(matches!(super::typed_empty("Handles", "Faces"), Some(Variant::Faces(_))));
+        assert!(matches!(super::typed_empty("ArcHandles", "Axes"), Some(Variant::Axes(_))));
+        assert!(matches!(super::typed_empty("RayValue", "Value"), Some(Variant::Ray(_))));
+        assert!(matches!(super::typed_empty("BodyColors", "HeadColor"), Some(Variant::BrickColor(_))));
+
+        // Faces formatting, child order, parse_like & SubEdit.
+        let f = Variant::Faces(Faces::all());
+        let doc = rustudio_core::doc::Document::new_place();
+        assert_eq!(super::value_text(&doc, &f), "Right, Top, Back, Left, Bottom, Front");
+        assert_eq!(
+            super::FACE_CHILD_ITEMS.iter().map(|(l, _)| *l).collect::<Vec<_>>(),
+            vec!["Top", "Bottom", "Back", "Front", "Right", "Left"]
+        );
+        assert_eq!(
+            super::parse_like(&f, "Top, Front"),
+            Some(Variant::Faces(Faces::from_bits(Faces::TOP.bits() | Faces::FRONT.bits()).unwrap()))
+        );
+        assert_eq!(super::parse_like(&f, ""), Some(Variant::Faces(Faces::empty())));
+        let f2 = super::SubEdit::FaceBit(Faces::TOP, false).apply(&f).unwrap();
+        assert_eq!(super::value_text(&doc, &f2), "Right, Back, Left, Bottom, Front");
+        let f3 = super::SubEdit::FaceBit(Faces::TOP, true).apply(&f2).unwrap();
+        assert_eq!(f3, f);
+
+        // Axes formatting, parse_like & SubEdit.
+        let a = Variant::Axes(Axes::all());
+        assert_eq!(super::value_text(&doc, &a), "X, Y, Z");
+        assert_eq!(
+            super::parse_like(&a, "X, Z"),
+            Some(Variant::Axes(Axes::from_bits(Axes::X.bits() | Axes::Z.bits()).unwrap()))
+        );
+        let a2 = super::SubEdit::AxisBit(Axes::Y, false).apply(&a).unwrap();
+        assert_eq!(super::value_text(&doc, &a2), "X, Z");
+
+        // CFrame formatting & text parsing formats.
+        let id_cf = Variant::CFrame(Xform { pos: Vec3::new(1.0, 2.0, 3.0), rot: Mat3::IDENTITY }.to_cframe());
+        assert_eq!(super::value_text(&doc, &id_cf), "{1, 2, 3}, {0, 0, 0}");
+        let Variant::CFrame(parsed_braced) = super::parse_like(&id_cf, "{4, 5, 6}, {0, 90, 0}").unwrap() else {
+            panic!("expected CFrame");
+        };
+        let pxf = Xform::from_cframe(&parsed_braced);
+        assert_eq!(pxf.pos, Vec3::new(4.0, 5.0, 6.0));
+        assert!((pxf.orientation_deg() - Vec3::new(0.0, 90.0, 0.0)).length() < 1e-3);
+        let Variant::CFrame(parsed_zero) = super::parse_like(&Variant::CFrame(parsed_braced), "0").unwrap() else {
+            panic!("expected CFrame");
+        };
+        let zxf = Xform::from_cframe(&parsed_zero);
+        assert_eq!(zxf.pos, Vec3::ZERO);
+        assert_eq!(zxf.rot, Mat3::IDENTITY);
+
+        // Ray formatting, parse_like, and Origin/Direction SubEdits.
+        let r0 = Variant::Ray(Ray::new(Vector3::new(1.0, 2.0, 3.0), Vector3::new(0.0, 1.0, 0.0)));
+        assert_eq!(super::value_text(&doc, &r0), "{1, 2, 3}, {0, 1, 0}");
+        let parsed = super::parse_like(&r0, "{4, 5, 6}, {0, 0, -1}").unwrap();
+        assert_eq!(parsed, Variant::Ray(Ray::new(Vector3::new(4.0, 5.0, 6.0), Vector3::new(0.0, 0.0, -1.0))));
+        let r1 = super::SubEdit::RayOriginAxis(0, 9.0).apply(&parsed).unwrap();
+        let r2 = super::SubEdit::RayDir(Vec3::new(1.0, 0.0, 0.0)).apply(&r1).unwrap();
+        assert_eq!(r2, Variant::Ray(Ray::new(Vector3::new(9.0, 5.0, 6.0), Vector3::new(1.0, 0.0, 0.0))));
+    }
+
+    #[test]
+    fn editing_tool_grip_syncs_live_right_grip_weld_and_poses_handle() {
+        use glam::{Mat3, Vec3};
+        use rbx_dom_weak::types::{Enum, Variant};
+        use rbx_dom_weak::InstanceBuilder;
+        use rustudio_core::math::{rv3, Xform};
+
+        let ctx = egui::Context::default();
+        let mut harness = crate::app::Harness::test_empty();
+        harness.no_plugins = true;
+        harness.no_addons = true;
+        let mut app = crate::app::RustudioApp::new_in(&ctx, None, None, None, harness, false);
+        let ed = &mut app.ed;
+        ed.game.doc = rustudio_core::doc::Document::new_place();
+        let ws = ed.game.doc.workspace().unwrap();
+        let hand_xf = Xform { pos: Vec3::new(4.0, 5.0, 0.0), rot: Mat3::IDENTITY };
+        let char_model = ed.game.doc.insert(ws, InstanceBuilder::new("Model").with_name("Rig"));
+        ed.game.doc.insert(
+            char_model,
+            InstanceBuilder::new("Humanoid")
+                .with_name("Humanoid")
+                .with_property("RigType", Variant::Enum(Enum::from_u32(1))),
+        );
+        let hand = ed.game.doc.insert(
+            char_model,
+            InstanceBuilder::new("Part")
+                .with_name("RightHand")
+                .with_property("Anchored", Variant::Bool(true))
+                .with_property("Size", Variant::Vector3(rv3(Vec3::ONE)))
+                .with_property("CFrame", Variant::CFrame(hand_xf.to_cframe())),
+        );
+        let tool = ed.game.doc.insert(char_model, InstanceBuilder::new("Tool").with_name("Sword"));
+        let handle = ed.game.doc.insert(
+            tool,
+            InstanceBuilder::new("Part")
+                .with_name("Handle")
+                .with_property("Anchored", Variant::Bool(false))
+                .with_property("Size", Variant::Vector3(rv3(Vec3::ONE)))
+                .with_property("CFrame", Variant::CFrame(hand_xf.to_cframe())),
+        );
+        let weld = ed.game.doc.insert(
+            hand,
+            InstanceBuilder::new("Weld")
+                .with_name("RightGrip")
+                .with_property("Part0", Variant::Ref(hand))
+                .with_property("Part1", Variant::Ref(handle))
+                .with_property("C0", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe()))
+                .with_property("C1", Variant::CFrame(Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }.to_cframe())),
+        );
+
+        // Editing Tool.Grip.Position via SubEdit updates Tool.Grip, RightGrip.C1, and Handle's CFrame.
+        ed.apply_prop_edits(
+            &[tool],
+            tool,
+            vec![super::Edit::SubProp("Grip".into(), super::SubEdit::CFramePos(Vec3::new(0.0, 0.0, -2.0)))],
+        );
+        let grip = super::cf_of(ed.game.doc.prop(tool, "Grip")).unwrap();
+        let c1 = super::cf_of(ed.game.doc.prop(weld, "C1")).unwrap();
+        let h_xf = super::cf_of(ed.game.doc.prop(handle, "CFrame")).unwrap();
+        assert!((grip.pos - Vec3::new(0.0, 0.0, -2.0)).length() < 1e-4);
+        assert!((c1.pos - Vec3::new(0.0, 0.0, -2.0)).length() < 1e-4);
+        // Handle = Hand * C0 * C1^-1 = (4, 5, 0) * (0, 0, +2) = (4, 5, 2)
+        assert!((h_xf.pos - Vec3::new(4.0, 5.0, 2.0)).length() < 1e-3, "got {:?}", h_xf.pos);
+
+        // One Undo reverts Tool.Grip, RightGrip.C1, and Handle together.
+        assert!(ed.game.doc.undo().is_some());
+        let c1_undone = super::cf_of(ed.game.doc.prop(weld, "C1")).unwrap();
+        let h_undone = super::cf_of(ed.game.doc.prop(handle, "CFrame")).unwrap();
+        assert!(c1_undone.pos.length() < 1e-4);
+        assert!((h_undone.pos - hand_xf.pos).length() < 1e-3);
+    }
+
+    #[test]
+    fn mobile_asset_uri_copy_button_copies_without_editing_and_hides_on_desktop() {
+        use rbx_dom_weak::types::{ContentId, Variant};
+        use rbx_dom_weak::InstanceBuilder;
+
+        let uri = "rbxtemp://rustudio/import/68e1a9f3b4c2/spin.png";
+        let ctx = egui::Context::default();
+        let mut harness = crate::app::Harness::test_empty();
+        harness.no_plugins = true;
+        harness.no_addons = true;
+        let mut app = crate::app::RustudioApp::new_in(&ctx, None, None, None, harness, false);
+        let ed = &mut app.ed;
+        ed.game.doc = rustudio_core::doc::Document::new_place();
+        let ws = ed.game.doc.workspace().unwrap();
+        let decal = ed.game.doc.insert(
+            ws,
+            InstanceBuilder::new("Decal")
+                .with_name("SpinDecal")
+                .with_property("Texture", Variant::ContentId(ContentId::from(uri))),
+        );
+        ed.game.doc.selection = vec![decal];
+
+        // Desktop: no inline copy button on asset URI rows.
+        {
+            let _desktop = rustudio_core::rustudio_settings::override_ui_mode_for_thread(Some(false), Some(false));
+            ed.ui_rects.clear();
+            let mut edits = Vec::new();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut p = super::Painter { ui, width: 320.0, x0: 0.0 };
+                ed.prop_row(&mut p, &[decal], decal, "Decal", "Texture", false, &mut edits);
+            });
+            out.textures_delta.clear();
+            assert!(
+                !ed.ui_rects.contains_key("props.copy_uri"),
+                "desktop Properties must not show the mobile-only inline copy button"
+            );
+        }
+
+        // Mobile: inline copy button appears, copies full URI, and does not enter text edit mode.
+        {
+            let _mobile = rustudio_core::rustudio_settings::override_ui_mode_for_thread(Some(true), Some(true));
+            ed.ui_rects.clear();
+            let mut edits = Vec::new();
+            let mut out0 = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut p = super::Painter { ui, width: 320.0, x0: 0.0 };
+                ed.prop_row(&mut p, &[decal], decal, "Decal", "Texture", false, &mut edits);
+            });
+            out0.textures_delta.clear();
+            let copy_rect = *ed
+                .ui_rects
+                .get("props.copy_uri")
+                .expect("mobile Properties should draw inline copy button for non-empty Texture");
+            let center = copy_rect.center();
+
+            let mut press = egui::RawInput::default();
+            press.events.push(egui::Event::PointerMoved(center));
+            press.events.push(egui::Event::PointerButton {
+                pos: center,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            let mut out1 = ctx.run_ui(press, |ui| {
+                let mut p = super::Painter { ui, width: 320.0, x0: 0.0 };
+                ed.prop_row(&mut p, &[decal], decal, "Decal", "Texture", false, &mut edits);
+            });
+            out1.textures_delta.clear();
+
+            let mut release = egui::RawInput::default();
+            release.events.push(egui::Event::PointerMoved(center));
+            release.events.push(egui::Event::PointerButton {
+                pos: center,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            let mut out = ctx.run_ui(release, |ui| {
+                let mut p = super::Painter { ui, width: 320.0, x0: 0.0 };
+                ed.prop_row(&mut p, &[decal], decal, "Decal", "Texture", false, &mut edits);
+            });
+            out.textures_delta.clear();
+
+            let copied = out.platform_output.commands.iter().any(|c| {
+                matches!(c, egui::OutputCommand::CopyText(t) if t == uri)
+            });
+            assert!(copied, "tapping mobile copy button should copy full URI; got {:?}", out.platform_output.commands);
+            assert!(
+                !ed.props.editing_active(),
+                "tapping mobile copy button must not open inline text edit / keyboard"
+            );
+        }
     }
 }

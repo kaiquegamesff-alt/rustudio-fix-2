@@ -1,4 +1,4 @@
-//! Places stored on Roblox, the way Studio opens them (docs/MECHANICS.md, round
+//! Places stored on Roblox, the way Studio opens them (, round
 //! 27): finding experiences (owned, group, shared with the account, recent),
 //! resolving a place to its experience and creator, downloading a version,
 //! a local cache so a place reopens offline, the Team Create status, and
@@ -34,6 +34,7 @@ pub struct Endpoints {
     pub publish: String,
     pub economy: String,
     pub badges: String,
+    pub gameinternationalization: String,
 }
 
 impl Default for Endpoints {
@@ -51,6 +52,7 @@ impl Default for Endpoints {
             publish: "https://publish.roblox.com".into(),
             economy: "https://economy.roblox.com".into(),
             badges: "https://badges.roblox.com".into(),
+            gameinternationalization: "https://gameinternationalization.roblox.com".into(),
         }
     }
 }
@@ -72,6 +74,7 @@ impl Endpoints {
             publish: h("publish"),
             economy: h("economy"),
             badges: h("badges"),
+            gameinternationalization: h("gameinternationalization"),
         }
     }
 }
@@ -178,10 +181,7 @@ impl Experience {
             name: s("name"),
             root_place_id: v.get("rootPlaceId").and_then(|x| x.as_u64()),
             creator_type: CreatorKind::parse(&s("creatorType")),
-            creator_id: v
-                .get("creatorTargetId")
-                .and_then(|x| x.as_u64())
-                .unwrap_or(0),
+            creator_id: v.get("creatorTargetId").and_then(|x| x.as_u64()).unwrap_or(0),
             creator_name: s("creatorName"),
             updated: s("updated"),
             team_create: v.get("isTeamCreateEnabled").and_then(|x| x.as_bool()),
@@ -298,14 +298,9 @@ pub fn open_mode(team_create: Option<bool>, as_copy: bool) -> OpenMode {
 /// What saving did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SaveOutcome {
-    Saved {
-        version: u64,
-    },
+    Saved { version: u64 },
     /// Someone saved since the document was opened: nothing was sent.
-    Conflict {
-        opened: u64,
-        server: u64,
-    },
+    Conflict { opened: u64, server: u64 },
 }
 
 /// Calls for cloud places over a session (a downloader copy, so long
@@ -356,11 +351,7 @@ pub(crate) fn create_experience(
     )?;
     let reply = json(&text).unwrap_or_default();
     let universe = created_id(&reply, "universeId", "Create experience")?;
-    let place = created_id(
-        &reply,
-        "rootPlaceId",
-        &format!("Create experience {universe}"),
-    )?;
+    let place = created_id(&reply, "rootPlaceId", &format!("Create experience {universe}"))?;
 
     write_json(
         session,
@@ -435,11 +426,7 @@ fn created_id(reply: &Value, field: &str, action: &str) -> Result<u64> {
         .get(field)
         .and_then(Value::as_u64)
         .filter(|&id| id != 0)
-        .ok_or_else(|| {
-            Error::new(format!(
-                "{action} succeeded but Roblox did not return a valid {field}"
-            ))
-        })
+        .ok_or_else(|| Error::new(format!("{action} succeeded but Roblox did not return a valid {field}")))
 }
 
 fn write_json(
@@ -450,17 +437,10 @@ fn write_json(
     payload: Value,
 ) -> Result<String> {
     let (status, text) = session
-        .send_csrf(
-            method,
-            url,
-            "application/json",
-            payload.to_string().as_bytes(),
-        )
+        .send_csrf(method, url, "application/json", payload.to_string().as_bytes())
         .map_err(|e| Error::new(format!("{action} failed: {e}")))?;
     if !(200..300).contains(&status) {
-        let why = error_message(&text)
-            .map(|m| format!(": {m}"))
-            .unwrap_or_default();
+        let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
         return Err(Error::new(format!("{action} returned HTTP {status}{why}")));
     }
     Ok(text)
@@ -473,8 +453,7 @@ pub const GROUP_FANOUT: usize = 8;
 /// `f` over `items` on up to [`GROUP_FANOUT`] threads, results in order.
 pub fn fan_out<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let out: Vec<std::sync::Mutex<Option<R>>> =
-        items.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    let out: Vec<std::sync::Mutex<Option<R>>> = items.iter().map(|_| std::sync::Mutex::new(None)).collect();
     std::thread::scope(|s| {
         for _ in 0..GROUP_FANOUT.min(items.len()) {
             s.spawn(|| loop {
@@ -486,11 +465,7 @@ pub fn fan_out<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec
         }
     });
     out.into_iter()
-        .map(|m| {
-            m.into_inner()
-                .unwrap_or_else(|e| e.into_inner())
-                .expect("every item ran")
-        })
+        .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).expect("every item ran"))
         .collect()
 }
 
@@ -513,9 +488,7 @@ impl CloudApi {
             wait *= 2;
         };
         if status != 200 {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
             return Err(Error(format!("{what} answered HTTP {status}{why}")));
         }
         json(&text).ok_or_else(|| Error(format!("{what}: unexpected reply")))
@@ -532,12 +505,7 @@ impl CloudApi {
                 url.push_str(&format!("&cursor={cursor}"));
             }
             let v = self.get_json(&url, what)?;
-            out.extend(
-                v.get("data")
-                    .and_then(|d| d.as_array())
-                    .cloned()
-                    .unwrap_or_default(),
-            );
+            out.extend(v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default());
             match v.get("nextPageCursor").and_then(|c| c.as_str()) {
                 Some(c) if !c.is_empty() => cursor = c.to_string(),
                 _ => break,
@@ -550,20 +518,13 @@ impl CloudApi {
     pub fn my_experiences(&self) -> Result<Vec<Experience>> {
         let base = format!("{}/v1/user/universes", self.ep.develop);
         let rows = self.develop_pages(&base, "develop.roblox.com/v1/user/universes")?;
-        Ok(newest_first(
-            rows.iter().filter_map(Experience::from_json).collect(),
-        ))
+        Ok(newest_first(rows.iter().filter_map(Experience::from_json).collect()))
     }
 
     /// One page of a list, most recently updated first, as Studio's Start
     /// Page asks for it (apis `universes/v1/search`, docs/TEAMCREATE.md).
     /// Returns the page and whether Roblox has more after it.
-    pub fn experiences_page(
-        &self,
-        src: ExperienceSource,
-        page: u32,
-        page_size: u32,
-    ) -> Result<(Vec<Experience>, bool)> {
+    pub fn experiences_page(&self, src: ExperienceSource, page: u32, page_size: u32) -> Result<(Vec<Experience>, bool)> {
         let uid = self.session.profile.id;
         let (creator_type, target) = match src {
             ExperienceSource::Mine => ("User", uid),
@@ -605,16 +566,8 @@ impl CloudApi {
             .filter_map(|g| {
                 Some(GroupInfo {
                     id: g.pointer("/group/id")?.as_u64()?,
-                    name: g
-                        .pointer("/group/name")
-                        .and_then(|n| n.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    role: g
-                        .pointer("/role/name")
-                        .and_then(|n| n.as_str())
-                        .unwrap_or("")
-                        .to_string(),
+                    name: g.pointer("/group/name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+                    role: g.pointer("/role/name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
                     can_edit: None,
                 })
             })
@@ -630,13 +583,9 @@ impl CloudApi {
         let mut groups = self.groups()?;
         let flags = fan_out(&groups, |g| {
             let m = self
-                .get_json(
-                    &format!("{}/v1/groups/{}/membership", self.ep.groups, g.id),
-                    "group membership",
-                )
+                .get_json(&format!("{}/v1/groups/{}/membership", self.ep.groups, g.id), "group membership")
                 .ok()?;
-            m.pointer("/permissions/groupEconomyPermissions/manageGroupGames")
-                .and_then(|b| b.as_bool())
+            m.pointer("/permissions/groupEconomyPermissions/manageGroupGames").and_then(|b| b.as_bool())
         });
         for (g, f) in groups.iter_mut().zip(flags) {
             g.can_edit = f;
@@ -657,12 +606,7 @@ impl CloudApi {
                     .experiences_page(ExperienceSource::Group(g.id), 0, 1)
                     .is_ok_and(|(rows, _)| !rows.is_empty())
         });
-        Ok(groups
-            .into_iter()
-            .zip(has)
-            .filter(|(_, h)| *h)
-            .map(|(g, _)| g)
-            .collect())
+        Ok(groups.into_iter().zip(has).filter(|(_, h)| *h).map(|(g, _)| g).collect())
     }
 
     /// Every experience of a group this account can open, most recently
@@ -673,8 +617,7 @@ impl CloudApi {
     pub fn group_search_experiences(&self, group_id: u64) -> Result<Vec<Experience>> {
         let mut out = Vec::new();
         for page in 0..20 {
-            let (rows, more) =
-                self.experiences_page(ExperienceSource::Group(group_id), page, 50)?;
+            let (rows, more) = self.experiences_page(ExperienceSource::Group(group_id), page, 50)?;
             out.extend(rows);
             if !more {
                 break;
@@ -687,9 +630,7 @@ impl CloudApi {
     pub fn group_experiences(&self, group_id: u64) -> Result<Vec<Experience>> {
         let base = format!("{}/v1/groups/{group_id}/universes", self.ep.develop);
         let rows = self.develop_pages(&base, "develop.roblox.com/v1/groups/{id}/universes")?;
-        Ok(newest_first(
-            rows.iter().filter_map(Experience::from_json).collect(),
-        ))
+        Ok(newest_first(rows.iter().filter_map(Experience::from_json).collect()))
     }
 
     /// Shared with me: experiences the account collaborates on, as Studio's
@@ -704,11 +645,7 @@ impl CloudApi {
                 self.ep.apis
             );
             let v = self.get_json(&url, "apis.roblox.com/universes/v1/search (shared)")?;
-            let rows = v
-                .get("data")
-                .and_then(|d| d.as_array())
-                .cloned()
-                .unwrap_or_default();
+            let rows = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
             out.extend(rows.iter().filter_map(Experience::from_json));
             let total = v.get("totalResults").and_then(|t| t.as_u64()).unwrap_or(0);
             if rows.is_empty() || out.len() as u64 >= total {
@@ -728,11 +665,7 @@ impl CloudApi {
                 Some(CloudPlace {
                     id: p.get("id")?.as_u64()?,
                     universe_id,
-                    name: p
-                        .get("name")
-                        .and_then(|n| n.as_str())
-                        .unwrap_or("Place")
-                        .to_string(),
+                    name: p.get("name").and_then(|n| n.as_str()).unwrap_or("Place").to_string(),
                 })
             })
             .collect())
@@ -745,9 +678,7 @@ impl CloudApi {
             &format!("{}/v1/universes/{universe_id}", self.ep.develop),
             "develop.roblox.com/v1/universes/{id}",
         )?;
-        Ok(u.get("rootPlaceId")
-            .and_then(|v| v.as_u64())
-            .filter(|&id| id > 0))
+        Ok(u.get("rootPlaceId").and_then(|v| v.as_u64()).filter(|&id| id > 0))
     }
 
     /// Creates a new sub-place inside `universe_id` and sets its display name.
@@ -773,12 +704,7 @@ impl CloudApi {
                 ),
                 "thumbnails.roblox.com/v1/games/icons",
             )?;
-            for t in v
-                .get("data")
-                .and_then(|d| d.as_array())
-                .into_iter()
-                .flatten()
-            {
+            for t in v.get("data").and_then(|d| d.as_array()).into_iter().flatten() {
                 if let (Some(id), Some(url)) = (
                     t.get("targetId").and_then(|x| x.as_u64()),
                     t.get("imageUrl").and_then(|x| x.as_str()),
@@ -806,10 +732,9 @@ impl CloudApi {
     /// games `v1/games/multiget-place-details` (any place, even private).
     /// `version` is 0 until a download fills it.
     pub fn resolve(&self, place_id: u64) -> Result<CloudOrigin> {
-        let (status, text) = self.session.get(&format!(
-            "{}/universes/v1/places/{place_id}/universe",
-            self.ep.apis
-        ))?;
+        let (status, text) = self
+            .session
+            .get(&format!("{}/universes/v1/places/{place_id}/universe", self.ep.apis))?;
         let universe_id = json(&text)
             .and_then(|v| v.get("universeId").and_then(|u| u.as_u64()))
             .filter(|u| *u > 0 && status == 200)
@@ -818,8 +743,7 @@ impl CloudApi {
             &format!("{}/v1/universes/{universe_id}", self.ep.develop),
             "develop.roblox.com/v1/universes/{id}",
         )?;
-        let exp =
-            Experience::from_json(&u).ok_or_else(|| Error("unexpected universe reply".into()))?;
+        let exp = Experience::from_json(&u).ok_or_else(|| Error("unexpected universe reply".into()))?;
         let mut origin = CloudOrigin {
             universe_id,
             place_id,
@@ -837,11 +761,7 @@ impl CloudApi {
             "{}/v1/games/multiget-place-details?placeIds={place_id}",
             self.ep.games
         )) {
-            if let Some(n) = json(&text).and_then(|v| {
-                v.pointer("/0/name")
-                    .and_then(|n| n.as_str())
-                    .map(str::to_string)
-            }) {
+            if let Some(n) = json(&text).and_then(|v| v.pointer("/0/name").and_then(|n| n.as_str()).map(str::to_string)) {
                 origin.name = n;
             }
         }
@@ -865,29 +785,18 @@ impl CloudApi {
     /// CDN location). Studio-style errors for places the account can't read.
     fn descriptor(&self, place_id: u64, version: Option<u64>) -> Result<(u64, String)> {
         let url = match version {
-            Some(v) => format!(
-                "{}/v2/assetId/{place_id}/version/{v}",
-                self.ep.assetdelivery
-            ),
+            Some(v) => format!("{}/v2/assetId/{place_id}/version/{v}", self.ep.assetdelivery),
             None => format!("{}/v2/assetId/{place_id}", self.ep.assetdelivery),
         };
-        let (status, header, text) = self
-            .session
-            .get_with_header(&url, "roblox-assetversionnumber")?;
-        let v = json(&text).ok_or_else(|| {
-            Error(format!(
-                "place {place_id}: asset delivery answered HTTP {status}"
-            ))
-        })?;
+        let (status, header, text) = self.session.get_with_header(&url, "roblox-assetversionnumber")?;
+        let v = json(&text)
+            .ok_or_else(|| Error(format!("place {place_id}: asset delivery answered HTTP {status}")))?;
         let Some(location) = v.pointer("/locations/0/location").and_then(|l| l.as_str()) else {
             let why = v
                 .pointer("/errors/0/message")
                 .and_then(|m| m.as_str())
                 .unwrap_or("no download location");
-            let code = v
-                .pointer("/errors/0/code")
-                .and_then(|c| c.as_u64())
-                .unwrap_or(status as u64);
+            let code = v.pointer("/errors/0/code").and_then(|c| c.as_u64()).unwrap_or(status as u64);
             let hint = match code {
                 401 | 403 | 409 => ": only the owner, the group's editors and collaborators can open a place that isn't uncopylocked",
                 404 => ": no such place or version",
@@ -917,9 +826,7 @@ impl CloudApi {
         let (number, location) = self.descriptor(place_id, version)?;
         let (status, bytes) = self.session.fetch_bytes(&location, false)?;
         if !(200..300).contains(&status) {
-            return Err(Error(format!(
-                "place {place_id}: download answered HTTP {status}"
-            )));
+            return Err(Error(format!("place {place_id}: download answered HTTP {status}")));
         }
         Ok((bytes, number))
     }
@@ -930,10 +837,7 @@ impl CloudApi {
     /// who can edit the place; any version still opens by number.
     pub fn versions(&self, place_id: u64) -> Result<Vec<VersionInfo>> {
         let first = self.get_json(
-            &format!(
-                "{}/place-version-history-api/v1/{place_id}/history?pageSize=50",
-                self.ep.apis
-            ),
+            &format!("{}/place-version-history-api/v1/{place_id}/history?pageSize=50", self.ep.apis),
             "place version history",
         );
         let rows_of = |v: &serde_json::Value, key: &str| -> Vec<VersionInfo> {
@@ -943,24 +847,15 @@ impl CloudApi {
                 .flatten()
                 .filter_map(|r| {
                     // place-version-history gives the number as a string ("757").
-                    let num = ["version", "assetVersionNumber", "versionNumber"]
-                        .iter()
-                        .find_map(|k| {
-                            let x = r.get(*k)?;
-                            x.as_u64().or_else(|| x.as_str()?.parse().ok())
-                        })?;
+                    let num = ["version", "assetVersionNumber", "versionNumber"].iter().find_map(|k| {
+                        let x = r.get(*k)?;
+                        x.as_u64().or_else(|| x.as_str()?.parse().ok())
+                    })?;
                     let s = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    let created = if r.get("createdTime").is_some() {
-                        s("createdTime")
-                    } else {
-                        s("created")
-                    };
+                    let created = if r.get("createdTime").is_some() { s("createdTime") } else { s("created") };
                     // saveType is a number there (its names aren't known yet).
                     let kind = s("saveType");
-                    let published = r
-                        .get("isPublished")
-                        .and_then(|x| x.as_bool())
-                        .unwrap_or(false);
+                    let published = r.get("isPublished").and_then(|x| x.as_bool()).unwrap_or(false);
                     Some(VersionInfo {
                         version: num,
                         created,
@@ -992,10 +887,7 @@ impl CloudApi {
     pub fn team_create(&self, universe_id: u64) -> TeamCreateStatus {
         let mut st = TeamCreateStatus::default();
         if let Ok(v) = self.get_json(
-            &format!(
-                "{}/v1/universes/multiget/teamcreate?ids={universe_id}",
-                self.ep.develop
-            ),
+            &format!("{}/v1/universes/multiget/teamcreate?ids={universe_id}", self.ep.develop),
             "teamcreate",
         ) {
             st.enabled = v
@@ -1108,22 +1000,11 @@ impl CloudApi {
 
         // Read current universe configuration best-effort so we preserve any
         // existing `engineAvatarSettings` rules and avoid redundant PATCHes.
-        let get_url = format!(
-            "{}/v1/universes/{universe_id}/configuration",
-            self.ep.develop
-        );
-        let current = self
-            .get_json(
-                &get_url,
-                "develop.roblox.com/v1/universes/{id}/configuration",
-            )
-            .ok();
+        let get_url = format!("{}/v1/universes/{universe_id}/configuration", self.ep.develop);
+        let current = self.get_json(&get_url, "develop.roblox.com/v1/universes/{id}/configuration").ok();
 
         let mut payload = serde_json::Map::new();
-        payload.insert(
-            "universeAvatarType".into(),
-            Value::String(target_str.into()),
-        );
+        payload.insert("universeAvatarType".into(), Value::String(target_str.into()));
 
         let mut engine_matches = true;
         if let Some(raw) = current
@@ -1144,10 +1025,7 @@ impl CloudApi {
                     }
                 }
                 if !touched {
-                    map.insert(
-                        "AvatarBodyRules_AvatarType".into(),
-                        Value::String(target_enum.clone()),
-                    );
+                    map.insert("AvatarBodyRules_AvatarType".into(), Value::String(target_enum.clone()));
                     engine_matches = false;
                 }
                 if let Ok(encoded) = serde_json::to_string(&Value::Object(map)) {
@@ -1168,10 +1046,7 @@ impl CloudApi {
         write_json(
             &self.session,
             "PATCH",
-            &format!(
-                "{}/v2/universes/{universe_id}/configuration",
-                self.ep.develop
-            ),
+            &format!("{}/v2/universes/{universe_id}/configuration", self.ep.develop),
             &format!("Update experience {universe_id} avatar type"),
             Value::Object(payload),
         )?;
@@ -1220,11 +1095,7 @@ impl CloudApi {
         self.upload_asset_ex_with_policy(req, false)
     }
 
-    fn upload_asset_ex_with_policy(
-        &self,
-        req: &AssetUploadRequest<'_>,
-        retry: bool,
-    ) -> Result<UploadedAsset> {
+    fn upload_asset_ex_with_policy(&self, req: &AssetUploadRequest<'_>, retry: bool) -> Result<UploadedAsset> {
         let mut out = upload_asset_inner(
             &self.session,
             &self.ep.apis,
@@ -1262,72 +1133,36 @@ impl CloudApi {
     ///
     /// Uses only the documented batch endpoint and requires confirmed results.
     pub fn grant_universe_asset_permissions(
-        &self,
-        universe_id: u64,
-        asset_ids: &[u64],
+        &self, universe_id: u64, asset_ids: &[u64],
     ) -> Result<()> {
-        self.grant_universe_asset_permissions_report(universe_id, asset_ids, None)?
-            .require_all()
+        self.grant_universe_asset_permissions_report(universe_id, asset_ids, None)?.require_all()
     }
 
     /// A grant is permanent; callers must have explicit authorization for these IDs.
     pub fn grant_universe_asset_permissions_report(
-        &self,
-        universe_id: u64,
-        asset_ids: &[u64],
+        &self, universe_id: u64, asset_ids: &[u64],
         cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Result<crate::permissions::GrantReport> {
         use crate::permissions::{self, GrantReport};
         let mut report = GrantReport::new(universe_id, asset_ids)?;
-        let batch_url = format!(
-            "{}/asset-permissions-api/v1/assets/permissions",
-            self.ep.apis
-        );
+        let batch_url = format!("{}/asset-permissions-api/v1/assets/permissions", self.ep.apis);
         for chunk in report.ids().chunks(50) {
-            if permissions::cancelled(cancel) {
-                break;
-            }
+            if permissions::cancelled(cancel) { break; }
             let payload = permissions::payload(universe_id, chunk);
-            let reply =
-                self.session
-                    .send_csrf("PATCH", &batch_url, "application/json", payload.as_bytes());
+            let reply = self.session.send_csrf("PATCH", &batch_url, "application/json", payload.as_bytes());
             // Stop after unknown outcomes, keeping already confirmed results.
-            if !report.apply_batch(chunk, reply) {
-                break;
-            }
+            if !report.apply_batch(chunk, reply) { break; }
         }
         // PublicAssetCannotBeGrantedTo is not proof that delivery works.
         for id in report.public_candidates() {
-            if permissions::cancelled(cancel) {
-                break;
-            }
+            if permissions::cancelled(cancel) { break; }
             let url = format!("{}/v2/assetId/{id}", self.ep.assetdelivery);
-            let Ok((200, descriptor)) = self.session.fetch_bytes(&url, false) else {
-                continue;
-            };
-            let Ok(value) = serde_json::from_slice::<serde_json::Value>(&descriptor) else {
-                continue;
-            };
-            if value
-                .get("errors")
-                .and_then(|v| v.as_array())
-                .is_some_and(|e| !e.is_empty())
-            {
-                continue;
-            }
-            let Some(location) = value
-                .pointer("/locations/0/location")
-                .and_then(|l| l.as_str())
-                .filter(|s| !s.is_empty())
-            else {
-                continue;
-            };
+            let Ok((200, descriptor)) = self.session.fetch_bytes(&url, false) else { continue; };
+            let Ok(value) = serde_json::from_slice::<serde_json::Value>(&descriptor) else { continue; };
+            if value.get("errors").and_then(|v| v.as_array()).is_some_and(|e| !e.is_empty()) { continue; }
+            let Some(location) = value.pointer("/locations/0/location").and_then(|l| l.as_str()).filter(|s| !s.is_empty()) else { continue; };
             if let Ok((200, bytes)) = self.session.fetch_bytes(location, false) {
-                if !bytes.is_empty() {
-                    report
-                        .results
-                        .insert(id, permissions::GrantStatus::PublicAccessVerified);
-                }
+                if !bytes.is_empty() { report.results.insert(id, permissions::GrantStatus::PublicAccessVerified); }
             }
         }
         Ok(report)
@@ -1528,20 +1363,15 @@ fn upload_asset_inner(
             check_reply,
         )?
     } else {
-        let (content_type, body) =
-            asset_upload::multipart(&request, req.filename, req.mime, req.bytes);
+        let (content_type, body) = asset_upload::multipart(&request, req.filename, req.mime, req.bytes);
         let mut attempt = 0;
         loop {
             let (status, text) = session
-                .send_csrf_with_timeout(
-                    method,
-                    &url,
-                    &content_type,
-                    &body,
-                    Some(Duration::from_secs(120)),
-                )
+                .send_csrf_with_timeout(method, &url, &content_type, &body, Some(Duration::from_secs(120)))
                 .map_err(|e| error(e.0))?;
-            if retry && is_transient_upload_status(status) && attempt < MAX_RETRIES {
+            // HTTP 429 is a pre-creation rate-limit rejection, so backing off
+            // and retrying it never duplicates an asset even with retry=false.
+            if ((retry && is_transient_upload_status(status)) || status == 429) && attempt < MAX_RETRIES {
                 std::thread::sleep(upload_retry_delay(attempt));
                 attempt += 1;
                 continue;
@@ -1556,9 +1386,7 @@ fn upload_asset_inner(
             let mut attempt = 0;
             loop {
                 match session.get_with_timeout(poll_url, Some(Duration::from_secs(20))) {
-                    Ok((status, _))
-                        if is_transient_upload_status(status) && attempt < MAX_RETRIES =>
-                    {
+                    Ok((status, _)) if is_transient_upload_status(status) && attempt < MAX_RETRIES => {
                         std::thread::sleep(upload_retry_delay(attempt));
                         attempt += 1;
                     }
@@ -1652,13 +1480,7 @@ pub(crate) fn upload_place(
     } else {
         let (content_type, body) = asset_upload::multipart(&request, filename, mime, bytes);
         let (status, text) = session
-            .send_csrf_with_timeout(
-                "PATCH",
-                &url,
-                &content_type,
-                &body,
-                Some(Duration::from_secs(120)),
-            )
+            .send_csrf_with_timeout("PATCH", &url, &content_type, &body, Some(Duration::from_secs(120)))
             .map_err(|e| error(e.0))?;
         check_reply(status, text)?
     };
@@ -1677,14 +1499,8 @@ pub(crate) fn upload_place(
         .pointer("/response/revisionId")
         .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
         .filter(|v| *v > 0)
-        .ok_or_else(|| {
-            Error::new("Place Publishing: completed operation has no valid revisionId")
-        })?;
-    if operation
-        .pointer("/response/isPublished")
-        .and_then(Value::as_bool)
-        != Some(published)
-    {
+        .ok_or_else(|| Error::new("Place Publishing: completed operation has no valid revisionId"))?;
+    if operation.pointer("/response/isPublished").and_then(Value::as_bool) != Some(published) {
         return Err(Error::new(format!(
             "Place Publishing: revision {version} did not confirm isPublished={published}"
         )));
@@ -1702,9 +1518,7 @@ pub struct PlaceRef {
 /// Reads a bare place id, `roblox.com/games/<id>/…` (any locale prefix,
 /// `games/start?placeId=<id>`), or `create.roblox.com/…/experiences/<u>/places/<id>/…`.
 pub fn parse_place_ref(input: &str) -> std::result::Result<PlaceRef, String> {
-    let s = input
-        .trim()
-        .trim_matches(|c| c == '<' || c == '>' || c == '"');
+    let s = input.trim().trim_matches(|c| c == '<' || c == '>' || c == '"');
     let bad = || {
         format!(
             "{s:?} isn't a place ID or link: paste a roblox.com/games/… or create.roblox.com/…/places/… link, or the number"
@@ -1821,10 +1635,7 @@ impl PlaceCache {
         std::fs::create_dir_all(&dir)?;
         let path = self.file(origin.place_id, origin.version, is_xml(bytes));
         std::fs::write(&path, bytes)?;
-        std::fs::write(
-            dir.join("origin.json"),
-            serde_json::to_string_pretty(origin)?,
-        )?;
+        std::fs::write(dir.join("origin.json"), serde_json::to_string_pretty(origin)?)?;
         let mut vs = self.cached_versions(origin.place_id);
         while vs.len() > KEEP_VERSIONS {
             let old = vs.remove(vs.len() - 1);
@@ -1845,9 +1656,7 @@ impl PlaceCache {
             .flatten()
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().into_owned();
-                let stem = n
-                    .strip_suffix(".rbxl")
-                    .or_else(|| n.strip_suffix(".rbxlx"))?;
+                let stem = n.strip_suffix(".rbxl").or_else(|| n.strip_suffix(".rbxlx"))?;
                 stem.strip_prefix('v')?.parse().ok()
             })
             .collect();
@@ -1858,11 +1667,7 @@ impl PlaceCache {
 
     /// A cached copy: the version asked for, else the newest. The origin
     /// carries the version of the bytes.
-    pub fn load(
-        &self,
-        place_id: u64,
-        version: Option<u64>,
-    ) -> Option<(CloudOrigin, Vec<u8>, PathBuf)> {
+    pub fn load(&self, place_id: u64, version: Option<u64>) -> Option<(CloudOrigin, Vec<u8>, PathBuf)> {
         let text = std::fs::read_to_string(self.dir(place_id).join("origin.json")).ok()?;
         let mut origin: CloudOrigin = serde_json::from_str(&text).ok()?;
         let v = match version {
@@ -1981,27 +1786,25 @@ mod tests {
 
     #[test]
     fn team_create_sends_auth_userid_header_and_detects_non_manager_collaborator() {
-        let server = MockServer::start(Arc::new(|req: &MockRequest| {
-            match (req.method.as_str(), req.path.as_str()) {
-                ("GET", p) if p.starts_with("/develop/v1/universes/multiget/teamcreate") => {
-                    MockReply::json(200, r#"{"data":[]}"#)
-                }
-                ("GET", "/develop/v1/universes/777/teamcreate") => {
-                    MockReply::json(403, r#"{"errors":[{"code":0,"message":"Forbidden"}]}"#)
-                }
-                ("POST", "/apis/team-create-service/v1/GetCanCollaborate") => {
-                    assert_eq!(req.header("robloxctx-authenticated-userid"), Some("1"));
-                    assert_eq!(req.header("user-agent"), Some("RobloxStudio/WinInet"));
-                    if req.header("x-csrf-token").is_none() {
-                        return MockReply::json(403, "{}").with_header("x-csrf-token", "tc-csrf");
-                    }
-                    MockReply::json(200, r#"{"CanCollaborate":true,"Error":"None"}"#)
-                }
-                ("GET", "/develop/v1/universes/777/permissions") => {
-                    MockReply::json(200, r#"{"canManage":false,"canCloudEdit":true}"#)
-                }
-                _ => MockReply::json(404, "{}"),
+        let server = MockServer::start(Arc::new(|req: &MockRequest| match (req.method.as_str(), req.path.as_str()) {
+            ("GET", p) if p.starts_with("/develop/v1/universes/multiget/teamcreate") => {
+                MockReply::json(200, r#"{"data":[]}"#)
             }
+            ("GET", "/develop/v1/universes/777/teamcreate") => {
+                MockReply::json(403, r#"{"errors":[{"code":0,"message":"Forbidden"}]}"#)
+            }
+            ("POST", "/apis/team-create-service/v1/GetCanCollaborate") => {
+                assert_eq!(req.header("robloxctx-authenticated-userid"), Some("1"));
+                assert_eq!(req.header("user-agent"), Some("RobloxStudio/WinInet"));
+                if req.header("x-csrf-token").is_none() {
+                    return MockReply::json(403, "{}").with_header("x-csrf-token", "tc-csrf");
+                }
+                MockReply::json(200, r#"{"CanCollaborate":true,"Error":"None"}"#)
+            }
+            ("GET", "/develop/v1/universes/777/permissions") => {
+                MockReply::json(200, r#"{"canManage":false,"canCloudEdit":true}"#)
+            }
+            _ => MockReply::json(404, "{}"),
         }))
         .unwrap();
         let a = api(&server, None);
@@ -2018,19 +1821,10 @@ mod tests {
         let p = |s: &str| parse_place_ref(s).map(|r| (r.place_id, r.universe_id));
         assert_eq!(p("95206881"), Ok((95206881, None)));
         assert_eq!(p("  95206881 \n"), Ok((95206881, None)));
-        assert_eq!(
-            p("https://www.roblox.com/games/95206881/Baseplate"),
-            Ok((95206881, None))
-        );
+        assert_eq!(p("https://www.roblox.com/games/95206881/Baseplate"), Ok((95206881, None)));
         assert_eq!(p("roblox.com/games/95206881"), Ok((95206881, None)));
-        assert_eq!(
-            p("https://www.roblox.com/de/games/95206881/Baseplate?privateServerLinkCode=1"),
-            Ok((95206881, None))
-        );
-        assert_eq!(
-            p("https://www.roblox.com/games/start?placeId=95206881&launchData=x"),
-            Ok((95206881, None))
-        );
+        assert_eq!(p("https://www.roblox.com/de/games/95206881/Baseplate?privateServerLinkCode=1"), Ok((95206881, None)));
+        assert_eq!(p("https://www.roblox.com/games/start?placeId=95206881&launchData=x"), Ok((95206881, None)));
         assert_eq!(
             p("https://create.roblox.com/dashboard/creations/experiences/28220420/places/95206881/configure"),
             Ok((95206881, Some(28220420)))
@@ -2050,18 +1844,9 @@ mod tests {
     fn place_links_ignore_the_fragment() {
         let p = |s: &str| parse_place_ref(s).map(|r| (r.place_id, r.universe_id));
         // The game page's tabs (About, Store, Servers) put `#!/...` in the URL.
-        assert_eq!(
-            p("https://www.roblox.com/games/95206881#!/about"),
-            Ok((95206881, None))
-        );
-        assert_eq!(
-            p("https://www.roblox.com/games/95206881/Baseplate#!/game-instances"),
-            Ok((95206881, None))
-        );
-        assert_eq!(
-            p("https://www.roblox.com/games/start?placeId=95206881#top"),
-            Ok((95206881, None))
-        );
+        assert_eq!(p("https://www.roblox.com/games/95206881#!/about"), Ok((95206881, None)));
+        assert_eq!(p("https://www.roblox.com/games/95206881/Baseplate#!/game-instances"), Ok((95206881, None)));
+        assert_eq!(p("https://www.roblox.com/games/start?placeId=95206881#top"), Ok((95206881, None)));
         assert_eq!(
             p("https://create.roblox.com/dashboard/creations/experiences/28220420/places/95206881#versions"),
             Ok((95206881, Some(28220420)))
@@ -2069,8 +1854,7 @@ mod tests {
     }
 
     fn tmp(name: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("rustudio-cloud-test-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("rustudio-cloud-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
@@ -2096,8 +1880,7 @@ mod tests {
         let c = PlaceCache { root: root.clone() };
         assert!(c.load(95206881, None).is_none());
         for v in 1..=7 {
-            c.store(&origin(v), format!("<roblox!bytes{v}").as_bytes())
-                .unwrap();
+            c.store(&origin(v), format!("<roblox!bytes{v}").as_bytes()).unwrap();
         }
         assert_eq!(c.cached_versions(95206881), vec![7, 6, 5, 4, 3]);
         let (o, b, path) = c.load(95206881, None).unwrap();
@@ -2106,8 +1889,7 @@ mod tests {
         assert_eq!(c.load(95206881, Some(5)).unwrap().0.version, 5);
         assert!(c.load(95206881, Some(1)).is_none());
         // XML bytes keep their extension.
-        c.store(&origin(8), b"<roblox version=\"4\"></roblox>")
-            .unwrap();
+        c.store(&origin(8), b"<roblox version=\"4\"></roblox>").unwrap();
         assert!(c.load(95206881, Some(8)).unwrap().2.ends_with("v8.rbxlx"));
         let mut other = origin(3);
         other.place_id = 42;
@@ -2228,11 +2010,7 @@ mod tests {
                 display_name: "tester".into(),
             },
         );
-        CloudApi::new(
-            session,
-            Endpoints::mock(&server.base),
-            key.map(str::to_string),
-        )
+        CloudApi::new(session, Endpoints::mock(&server.base), key.map(str::to_string))
     }
 
     #[test]
@@ -2240,23 +2018,15 @@ mod tests {
         let server = MockServer::start(Arc::new(|req: &MockRequest| {
             let body: Value = serde_json::from_slice(&req.body).unwrap();
             match (req.method.as_str(), req.path.as_str()) {
-                (
-                    "POST",
-                    "/apis/universes/v1/universes/create"
-                    | "/apis/universes/v1/universes/create?groupId=314",
-                ) => {
+                ("POST", "/apis/universes/v1/universes/create" | "/apis/universes/v1/universes/create?groupId=314") => {
                     assert_eq!(body, json!({ "templatePlaceId": 95206881 }));
                     if req.header("x-csrf-token").is_none() {
-                        return MockReply::json(403, "{}")
-                            .with_header("x-csrf-token", "mock-token");
+                        return MockReply::json(403, "{}").with_header("x-csrf-token", "mock-token");
                     }
                     MockReply::json(200, r#"{"universeId":42,"rootPlaceId":100}"#)
                 }
                 ("PATCH", "/develop/v2/universes/42/configuration") => {
-                    assert_eq!(
-                        body,
-                        json!({ "name": "New experience", "description": "Test" })
-                    );
+                    assert_eq!(body, json!({ "name": "New experience", "description": "Test" }));
                     MockReply::json(200, "{}")
                 }
                 ("POST", "/apis/universes/v1/user/universes/42/places") => {
@@ -2276,10 +2046,7 @@ mod tests {
             create_experience(&a.session, &a.ep, "New experience", "Test", None).unwrap(),
             (42, 100)
         );
-        assert_eq!(
-            create_experience(&a.session, &a.ep, "New experience", "Test", Some(314)).unwrap(),
-            (42, 100)
-        );
+        assert_eq!(create_experience(&a.session, &a.ep, "New experience", "Test", Some(314)).unwrap(), (42, 100));
         let err = create_place(&a.session, &a.ep, 42, "New place").unwrap_err();
         assert!(err.0.contains("Place 101 was created in experience 42"));
         assert!(err.0.contains("Name rejected"));
@@ -2326,81 +2093,35 @@ mod tests {
         let s = roblox(v.clone());
         let a = api(&s, None);
         let o = a.resolve(95206881).unwrap();
-        assert_eq!(
-            (o.universe_id, o.creator_id, o.creator_type),
-            (28220420, 998796, CreatorKind::User)
-        );
-        assert_eq!(
-            (o.name.as_str(), o.experience.as_str(), o.root_place_id),
-            ("Baseplate", "Baseplate", 95206881)
-        );
-        assert_eq!(
-            a.download(95206881, None).unwrap(),
-            (b"<roblox!v71".to_vec(), 71)
-        );
-        assert_eq!(
-            a.download(95206881, Some(3)).unwrap(),
-            (b"<roblox!v3".to_vec(), 3)
-        );
+        assert_eq!((o.universe_id, o.creator_id, o.creator_type), (28220420, 998796, CreatorKind::User));
+        assert_eq!((o.name.as_str(), o.experience.as_str(), o.root_place_id), ("Baseplate", "Baseplate", 95206881));
+        assert_eq!(a.download(95206881, None).unwrap(), (b"<roblox!v71".to_vec(), 71));
+        assert_eq!(a.download(95206881, Some(3)).unwrap(), (b"<roblox!v3".to_vec(), 3));
         assert_eq!(a.latest_version(95206881).unwrap(), 71);
         let e = a.download(100000005, None).unwrap_err().0;
-        assert!(
-            e.contains("won't give this account place 100000005") && e.contains("not authorized"),
-            "{e}"
-        );
+        assert!(e.contains("won't give this account place 100000005") && e.contains("not authorized"), "{e}");
         assert_eq!(a.team_create(12345).enabled, Some(true));
         let tc = a.team_create(28220420);
-        assert_eq!(
-            (tc.enabled, tc.can_collaborate, tc.can_edit()),
-            (Some(true), Some(true), Some(true))
-        );
+        assert_eq!((tc.enabled, tc.can_collaborate, tc.can_edit()), (Some(true), Some(true), Some(true)));
         assert!(tc.describe().starts_with("Team Create is on."));
         let vs = a.versions(95206881).unwrap();
-        assert_eq!(
-            vs.iter().map(|v| v.version).collect::<Vec<_>>(),
-            vec![72, 71]
-        );
+        assert_eq!(vs.iter().map(|v| v.version).collect::<Vec<_>>(), vec![72, 71]);
         assert!(vs[1].published && !vs[0].published);
         let shared = a.shared_experiences().unwrap();
-        assert_eq!(
-            (shared[0].id, shared[0].name.as_str(), shared[0].team_create),
-            (5, "Shared One", Some(true))
-        );
+        assert_eq!((shared[0].id, shared[0].name.as_str(), shared[0].team_create), (5, "Shared One", Some(true)));
         let groups = a.groups().unwrap();
-        assert_eq!(
-            groups
-                .iter()
-                .map(|g| (g.id, g.can_edit))
-                .collect::<Vec<_>>(),
-            vec![(10, None), (11, None), (12, None)]
-        );
+        assert_eq!(groups.iter().map(|g| (g.id, g.can_edit)).collect::<Vec<_>>(), vec![(10, None), (11, None), (12, None)]);
         let groups = a.groups_with_roles().unwrap();
-        assert_eq!(
-            groups
-                .iter()
-                .map(|g| (g.id, g.can_edit))
-                .collect::<Vec<_>>(),
-            vec![(10, Some(true)), (11, Some(false)), (12, Some(false))]
-        );
+        assert_eq!(groups.iter().map(|g| (g.id, g.can_edit)).collect::<Vec<_>>(), vec![(10, Some(true)), (11, Some(false)), (12, Some(false))]);
         // Group 12's role can't manage games, but the search finds an
         // experience it may edit; group 11 has neither.
         let publish = a.publish_groups().unwrap();
-        assert_eq!(
-            publish.iter().map(|g| g.id).collect::<Vec<_>>(),
-            vec![10, 12]
-        );
+        assert_eq!(publish.iter().map(|g| g.id).collect::<Vec<_>>(), vec![10, 12]);
         let in_group = a.group_search_experiences(12).unwrap();
         assert_eq!(in_group.iter().map(|e| e.id).collect::<Vec<_>>(), vec![5]);
-        assert!(s
-            .requests()
-            .iter()
-            .any(|r| r.path.contains("creatorType=Group&creatorTargetId=12&")
-                && r.path.contains("surface=StudioStartPage")));
+        assert!(s.requests().iter().any(|r| r.path.contains("creatorType=Group&creatorTargetId=12&") && r.path.contains("surface=StudioStartPage")));
         // The shared search asks as Studio's Start Page does.
-        assert!(s
-            .requests()
-            .iter()
-            .any(|r| r.path.contains("creatorType=Team&creatorTargetId=1&")));
+        assert!(s.requests().iter().any(|r| r.path.contains("creatorType=Team&creatorTargetId=1&")));
     }
 
     #[test]
@@ -2410,8 +2131,7 @@ mod tests {
         let (rows, more) = a.experiences_page(ExperienceSource::Mine, 0, 25).unwrap();
         assert_eq!((rows.len(), rows[0].id, more), (1, 5, false));
         a.experiences_page(ExperienceSource::Shared, 0, 25).unwrap();
-        a.experiences_page(ExperienceSource::Group(10), 2, 25)
-            .unwrap();
+        a.experiences_page(ExperienceSource::Group(10), 2, 25).unwrap();
         let paths: Vec<String> = s.requests().into_iter().map(|r| r.path).collect();
         for want in [
             "creatorType=User&creatorTargetId=1&",
@@ -2420,9 +2140,7 @@ mod tests {
         ] {
             assert!(paths.iter().any(|p| p.contains(want) && p.contains("sortParam=LastUpdated&sortOrder=Desc")), "{want}");
         }
-        assert!(paths
-            .iter()
-            .any(|p| p.contains("creatorType=Group") && p.contains("PageIndex=2")));
+        assert!(paths.iter().any(|p| p.contains("creatorType=Group") && p.contains("PageIndex=2")));
     }
 
     fn completed(version: u64, published: bool) -> MockReply {
@@ -2444,67 +2162,27 @@ mod tests {
         let a = api(&server, Some("unused-key"));
         let binary = b"<roblox!\x00\xff";
         let xml = b"<roblox version=\"4\"></roblox>";
-        assert_eq!(
-            a.upload_place(28220420, 95206881, binary, false, VersionType::Saved)
-                .unwrap(),
-            72
-        );
-        assert_eq!(
-            a.upload_place(28220420, 95206881, xml, true, VersionType::Published)
-                .unwrap(),
-            73
-        );
+        assert_eq!(a.upload_place(28220420, 95206881, binary, false, VersionType::Saved).unwrap(), 72);
+        assert_eq!(a.upload_place(28220420, 95206881, xml, true, VersionType::Published).unwrap(), 73);
 
         let requests = server.requests();
-        assert_eq!(
-            requests
-                .iter()
-                .map(|r| (r.method.as_str(), r.path.as_str()))
-                .collect::<Vec<_>>(),
-            [
-                ("PATCH", UPLOAD),
-                ("PATCH", UPLOAD),
-                ("PATCH", UPLOAD),
-                ("GET", POLL)
-            ]
-        );
+        assert_eq!(requests.iter().map(|r| (r.method.as_str(), r.path.as_str())).collect::<Vec<_>>(),
+            [("PATCH", UPLOAD), ("PATCH", UPLOAD), ("PATCH", UPLOAD), ("GET", POLL)]);
         for r in &requests {
-            assert_eq!(
-                r.header("cookie"),
-                Some(".ROBLOSECURITY=mock-session-not-a-real-cookie")
-            );
+            assert_eq!(r.header("cookie"), Some(".ROBLOSECURITY=mock-session-not-a-real-cookie"));
             assert_eq!(r.header("x-api-key"), None);
         }
         assert_eq!(requests[0].header("x-csrf-token"), None);
         assert_eq!(requests[0].body, requests[1].body);
         for (r, published, filename, mime, bytes) in [
-            (
-                &requests[1],
-                false,
-                "place.rbxl",
-                "application/octet-stream",
-                binary.as_slice(),
-            ),
-            (
-                &requests[2],
-                true,
-                "place.rbxlx",
-                "application/xml",
-                xml.as_slice(),
-            ),
+            (&requests[1], false, "place.rbxl", "application/octet-stream", binary.as_slice()),
+            (&requests[2], true, "place.rbxlx", "application/xml", xml.as_slice()),
         ] {
             assert_eq!(r.header("x-csrf-token"), Some("place-csrf"));
-            assert_eq!(
-                multipart_request(r),
-                serde_json::json!({
-                    "assetType": "Place", "assetId": 95206881, "published": published, "creationContext": {}
-                })
-            );
-            let boundary = r
-                .header("content-type")
-                .unwrap()
-                .strip_prefix("multipart/form-data; boundary=")
-                .unwrap();
+            assert_eq!(multipart_request(r), serde_json::json!({
+                "assetType": "Place", "assetId": 95206881, "published": published, "creationContext": {}
+            }));
+            let boundary = r.header("content-type").unwrap().strip_prefix("multipart/form-data; boundary=").unwrap();
             let header = format!("Content-Disposition: form-data; name=\"fileContent\"; filename=\"{filename}\"\r\nContent-Type: {mime}\r\n\r\n");
             let mut suffix = header.into_bytes();
             suffix.extend_from_slice(bytes);
@@ -2518,86 +2196,36 @@ mod tests {
         let v = Arc::new(Mutex::new(71));
         let s = roblox(v.clone());
         let a = api(&s, None);
-        let out = a
-            .save_place(&origin(71), b"<roblox!x", false, VersionType::Saved, false)
-            .unwrap();
+        let out = a.save_place(&origin(71), b"<roblox!x", false, VersionType::Saved, false).unwrap();
         assert_eq!(out, SaveOutcome::Saved { version: 72 });
         assert_eq!(s.requests()[0].method, "GET");
         assert!(s.requests()[0].path.starts_with("/assetdelivery/"));
 
         *v.lock().unwrap() = 73;
         let before_conflict = s.requests().len();
-        let out = a
-            .save_place(&origin(72), b"<roblox!y", false, VersionType::Saved, false)
-            .unwrap();
-        assert_eq!(
-            out,
-            SaveOutcome::Conflict {
-                opened: 72,
-                server: 73
-            }
-        );
+        let out = a.save_place(&origin(72), b"<roblox!y", false, VersionType::Saved, false).unwrap();
+        assert_eq!(out, SaveOutcome::Conflict { opened: 72, server: 73 });
         let requests = s.requests();
         assert_eq!(requests.len(), before_conflict + 1);
-        assert!(requests[before_conflict]
-            .path
-            .starts_with("/assetdelivery/"));
+        assert!(requests[before_conflict].path.starts_with("/assetdelivery/"));
 
-        let out = a
-            .save_place(
-                &origin(72),
-                b"<roblox!y",
-                false,
-                VersionType::Published,
-                true,
-            )
-            .unwrap();
+        let out = a.save_place(&origin(72), b"<roblox!y", false, VersionType::Published, true).unwrap();
         assert_eq!(out, SaveOutcome::Saved { version: 74 });
     }
 
     #[test]
     fn upload_requires_a_successful_operation_with_a_confirmed_revision() {
         for (status, body, expected) in [
-            (
-                409,
-                r#"{"errors":[{"message":"Place is locked"}]}"#,
-                "HTTP 409: Place is locked",
-            ),
-            (
-                200,
-                r#"{"done":true,"error":{"code":7,"message":"Permission denied"}}"#,
-                "Permission denied",
-            ),
-            (
-                200,
-                r#"{"done":true,"response":{"assetId":95206881,"isPublished":true}}"#,
-                "no valid revisionId",
-            ),
-            (
-                200,
-                r#"{"done":true,"response":{"revisionId":"0","isPublished":true}}"#,
-                "no valid revisionId",
-            ),
-            (
-                200,
-                r#"{"done":true,"response":{"revisionId":72,"isPublished":false}}"#,
-                "did not confirm isPublished=true",
-            ),
-            (
-                200,
-                r#"{"done":true,"response":{"revisionId":72}}"#,
-                "did not confirm isPublished=true",
-            ),
-            (
-                200,
-                r#"{"done":false,"response":{"revisionId":"72","isPublished":true}}"#,
-                "missing its operation ID",
-            ),
+            (409, r#"{"errors":[{"message":"Place is locked"}]}"#, "HTTP 409: Place is locked"),
+            (200, r#"{"done":true,"error":{"code":7,"message":"Permission denied"}}"#, "Permission denied"),
+            (200, r#"{"done":true,"response":{"assetId":95206881,"isPublished":true}}"#, "no valid revisionId"),
+            (200, r#"{"done":true,"response":{"revisionId":"0","isPublished":true}}"#, "no valid revisionId"),
+            (200, r#"{"done":true,"response":{"revisionId":72,"isPublished":false}}"#, "did not confirm isPublished=true"),
+            (200, r#"{"done":true,"response":{"revisionId":72}}"#, "did not confirm isPublished=true"),
+            (200, r#"{"done":false,"response":{"revisionId":"72","isPublished":true}}"#, "missing its operation ID"),
         ] {
             let s = MockServer::start(Arc::new(move |_| MockReply::json(status, body))).unwrap();
-            let error = api(&s, None)
-                .upload_place(28220420, 95206881, b"place", false, VersionType::Published)
-                .unwrap_err();
+            let error = api(&s, None).upload_place(28220420, 95206881, b"place", false, VersionType::Published).unwrap_err();
             assert!(error.0.contains(expected), "{error}");
             assert_eq!(s.requests().len(), 1);
         }
@@ -2612,57 +2240,35 @@ mod tests {
                 ("GET", POLL) if polls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 => {
                     MockReply::json(200, r#"{"done":false}"#)
                 }
-                ("GET", POLL) => MockReply::json(
-                    200,
-                    r#"{"done":true,"error":{"code":7,"message":"Permission denied"}}"#,
-                ),
+                ("GET", POLL) => {
+                    MockReply::json(200, r#"{"done":true,"error":{"code":7,"message":"Permission denied"}}"#)
+                }
                 _ => MockReply::json(404, "{}"),
             }
-        }))
-        .unwrap();
+        })).unwrap();
         let error = api(&s, None)
             .upload_place(28220420, 95206881, b"place", false, VersionType::Published)
             .unwrap_err();
         assert!(error.0.contains("Permission denied"), "{error}");
         assert!(error.0.contains(r#""code":7"#), "{error}");
-        assert_eq!(
-            s.requests()
-                .iter()
-                .map(|r| r.path.as_str())
-                .collect::<Vec<_>>(),
-            [UPLOAD, POLL, POLL]
-        );
+        assert_eq!(s.requests().iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), [UPLOAD, POLL, POLL]);
     }
 
     #[test]
     fn upload_does_not_follow_foreign_operation_paths_or_redirects() {
         let foreign = MockServer::start(Arc::new(|_| completed(72, true))).unwrap();
-        let url = format!(
-            "{}/assets/user-auth/v1/operations/place-upload",
-            foreign.base
-        );
+        let url = format!("{}/assets/user-auth/v1/operations/place-upload", foreign.base);
         for redirect in [false, true] {
             let url = url.clone();
             let s = MockServer::start(Arc::new(move |r| {
                 if r.method == "GET" {
                     return MockReply::json(302, "{}").with_header("Location", &url);
                 }
-                let path = if redirect {
-                    "operations/place-upload"
-                } else {
-                    &url
-                };
+                let path = if redirect { "operations/place-upload" } else { &url };
                 MockReply::json(202, &serde_json::json!({"path": path}).to_string())
-            }))
-            .unwrap();
-            let error = api(&s, None)
-                .upload_place(28220420, 95206881, b"place", false, VersionType::Published)
-                .unwrap_err();
-            let expected = if redirect {
-                "HTTP 302"
-            } else {
-                "invalid operation path"
-            };
+            })).unwrap();
+            let error = api(&s, None).upload_place(28220420, 95206881, b"place", false, VersionType::Published).unwrap_err();
+            let expected = if redirect { "HTTP 302" } else { "invalid operation path" };
             assert!(error.0.contains(expected), "{error}");
             assert_eq!(s.requests().len(), if redirect { 2 } else { 1 });
         }
@@ -2709,9 +2315,7 @@ mod tests {
                     .to_string(),
                 )
             }
-            ("PATCH", "/develop/v2/universes/77/configuration") => {
-                MockReply::json(200, r#"{"id":77}"#)
-            }
+            ("PATCH", "/develop/v2/universes/77/configuration") => MockReply::json(200, r#"{"id":77}"#),
             _ => MockReply::json(404, "{}"),
         }))
         .unwrap();
@@ -2720,8 +2324,7 @@ mod tests {
         assert_eq!(reqs2.len(), 2);
         let body2: Value = serde_json::from_slice(&reqs2[1].body).unwrap();
         assert_eq!(body2["universeAvatarType"], "MorphToR6");
-        let engine2: Value =
-            serde_json::from_str(body2["engineAvatarSettings"].as_str().unwrap()).unwrap();
+        let engine2: Value = serde_json::from_str(body2["engineAvatarSettings"].as_str().unwrap()).unwrap();
         assert_eq!(engine2["AvatarBodyRules_AvatarType"], "0");
         assert_eq!(engine2["AvatarBodyRules_ScaleMode"], "1");
         assert_eq!(engine2["AvatarSettings_RulesSchemaVersion"], "3");
@@ -2943,20 +2546,16 @@ mod tests {
                     chunks_ref.lock().unwrap().push((num, r.body.clone()));
                     MockReply::json(200, "{}").with_header("etag", &format!("\"etag-{num}\""))
                 }
-                (
-                    "POST",
-                    "/apis/assets/user-auth/v1/operations/mp-op-1:multipartUploadChunkComplete",
-                ) => {
+                ("POST", "/apis/assets/user-auth/v1/operations/mp-op-1:multipartUploadChunkComplete") => {
                     let body: Value = serde_json::from_slice(&r.body).unwrap();
                     let num = body["chunkNum"].as_u64().unwrap() as usize;
                     let etag = body["etag"].as_str().unwrap().to_string();
                     etags_ref.lock().unwrap().push((num, etag));
                     MockReply::json(200, "{}")
                 }
-                (
-                    "POST",
-                    "/apis/assets/user-auth/v1/operations/mp-op-1:multipartUploadComplete",
-                ) => MockReply::json(202, r#"{"path":"operations/mp-op-1"}"#),
+                ("POST", "/apis/assets/user-auth/v1/operations/mp-op-1:multipartUploadComplete") => {
+                    MockReply::json(202, r#"{"path":"operations/mp-op-1"}"#)
+                }
                 ("GET", "/apis/assets/user-auth/v1/operations/mp-op-1") => MockReply::json(
                     200,
                     r#"{"done":true,"response":{"assetId":"999123","revisionId":"1"}}"#,
@@ -3012,10 +2611,7 @@ mod tests {
     #[test]
     fn upload_asset_rejects_empty_and_scrubs_cookie_on_error() {
         let server = MockServer::start(Arc::new(|_| {
-            MockReply::json(
-                400,
-                r#"{"message":"leaked mock-session-not-a-real-cookie"}"#,
-            )
+            MockReply::json(400, r#"{"message":"leaked mock-session-not-a-real-cookie"}"#)
         }))
         .unwrap();
         let a = api(&server, None);
@@ -3113,9 +2709,7 @@ mod tests {
             MockReply::json(200, r#"{"successAssetIds":[101],"errors":[{"assetId":202,"code":"CannotManageAsset"}]}"#)
         })).unwrap();
         let a = api(&server, None);
-        let report = a
-            .grant_universe_asset_permissions_report(4242, &[101, 202, 101], None)
-            .unwrap();
+        let report = a.grant_universe_asset_permissions_report(4242, &[101,202,101], None).unwrap();
         assert_eq!(report.confirmed_ids(), vec![101]);
         assert!(report.require_all().is_err());
         assert!(a.grant_universe_asset_permissions(0, &[101]).is_err());
@@ -3126,12 +2720,9 @@ mod tests {
     #[test]
     fn grant_universe_asset_permissions_no_undocumented_fallback() {
         for (status, body) in [(200, "{}"), (404, "{}"), (429, "{}"), (200, "invalid")] {
-            let server =
-                MockServer::start(Arc::new(move |_| MockReply::json(status, body))).unwrap();
+            let server = MockServer::start(Arc::new(move |_| MockReply::json(status, body))).unwrap();
             let a = api(&server, None);
-            assert!(a
-                .grant_universe_asset_permissions(4242, &[101, 202])
-                .is_err());
+            assert!(a.grant_universe_asset_permissions(4242, &[101,202]).is_err());
             assert_eq!(server.requests().len(), 1);
         }
     }
@@ -3140,33 +2731,20 @@ mod tests {
     fn grant_universe_asset_permissions_preserves_previous_batch() {
         let server = MockServer::start(Arc::new(|req| {
             let body: Value = serde_json::from_slice(&req.body).unwrap();
-            let ids = body["requests"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|v| v["assetId"].clone())
-                .collect::<Vec<_>>();
+            let ids = body["requests"].as_array().unwrap().iter().map(|v| v["assetId"].clone()).collect::<Vec<_>>();
             if ids.len() == 50 {
                 MockReply::json(200, &json!({"successAssetIds":ids,"errors":[]}).to_string())
-            } else {
-                MockReply::json(503, "{}")
-            }
-        }))
-        .unwrap();
+            } else { MockReply::json(503, "{}") }
+        })).unwrap();
         let a = api(&server, None);
-        let report = a
-            .grant_universe_asset_permissions_report(4242, &(1..=51).collect::<Vec<_>>(), None)
-            .unwrap();
+        let report = a.grant_universe_asset_permissions_report(4242, &(1..=51).collect::<Vec<_>>(), None).unwrap();
         assert_eq!(report.confirmed_ids().len(), 50);
         assert!(report.require_all().is_err());
         let cancel = std::sync::atomic::AtomicBool::new(true);
-        assert!(a
-            .grant_universe_asset_permissions_report(4242, &[1], Some(&cancel))
-            .unwrap()
-            .require_all()
-            .is_err());
+        assert!(a.grant_universe_asset_permissions_report(4242, &[1], Some(&cancel)).unwrap().require_all().is_err());
         assert_eq!(server.requests().len(), 2);
     }
+
 }
 
 #[cfg(test)]
@@ -3188,23 +2766,13 @@ mod live {
         println!("signed in as {} ({})", s.profile.display(), s.profile.id);
         let a = CloudApi::new(s, Endpoints::default(), None);
         let show = |what: &str, r: Result<Vec<Experience>>| match r {
-            Ok(v) => println!(
-                "{what}: {:?}",
-                v.iter()
-                    .map(|e| (e.id, e.name.as_str(), e.root_place_id, e.team_create))
-                    .collect::<Vec<_>>()
-            ),
+            Ok(v) => println!("{what}: {:?}", v.iter().map(|e| (e.id, e.name.as_str(), e.root_place_id, e.team_create)).collect::<Vec<_>>()),
             Err(e) => println!("{what}: {e}"),
         };
         show("my experiences", a.my_experiences());
         match a.groups() {
             Ok(g) => {
-                println!(
-                    "groups: {:?}",
-                    g.iter()
-                        .map(|g| (g.id, &g.name, &g.role, g.can_edit))
-                        .collect::<Vec<_>>()
-                );
+                println!("groups: {:?}", g.iter().map(|g| (g.id, &g.name, &g.role, g.can_edit)).collect::<Vec<_>>());
                 for g in g {
                     show(&format!("group {}", g.id), a.group_experiences(g.id));
                 }
@@ -3214,38 +2782,19 @@ mod live {
         let shared = a.shared_experiences();
         show("shared with me", shared.clone());
         let o = a.resolve(95206881).expect("Baseplate");
-        println!(
-            "Baseplate: {o:?}, latest version {:?}",
-            a.latest_version(95206881)
-        );
-        println!(
-            "Baseplate versions: {:?}",
-            a.versions(95206881).map(|v| v.len())
-        );
-        println!(
-            "Baseplate v1: {:?}",
-            a.download(95206881, Some(1)).map(|(b, v)| (b.len(), v))
-        );
+        println!("Baseplate: {o:?}, latest version {:?}", a.latest_version(95206881));
+        println!("Baseplate versions: {:?}", a.versions(95206881).map(|v| v.len()));
+        println!("Baseplate v1: {:?}", a.download(95206881, Some(1)).map(|(b, v)| (b.len(), v)));
         println!("Baseplate team create: {:?}", a.team_create(28220420));
         println!("icons: {:?}", a.icon_urls(&[28220420]).map(|v| v.len()));
-        println!(
-            "no access: {:?}",
-            a.download(100000005, None).map(|(b, _)| b.len())
-        );
+        println!("no access: {:?}", a.download(100000005, None).map(|(b, _)| b.len()));
         println!("no such place: {:?}", a.resolve(1).map(|o| o.universe_id));
         for e in shared.unwrap_or_default() {
-            let Some(root) = e.root_place_id else {
-                continue;
-            };
+            let Some(root) = e.root_place_id else { continue };
             println!("{} places: {:?}", e.name, a.places(e.id).map(|p| p.len()));
             println!("{} latest version: {:?}", e.name, a.latest_version(root));
             match a.versions(root) {
-                Ok(v) => println!(
-                    "{} versions: {} listed, newest {:?}",
-                    e.name,
-                    v.len(),
-                    v.first()
-                ),
+                Ok(v) => println!("{} versions: {} listed, newest {:?}", e.name, v.len(), v.first()),
                 Err(err) => println!("{} versions: {err}", e.name),
             }
             println!("{} team create: {:?}", e.name, a.team_create(e.id));
@@ -3262,11 +2811,7 @@ mod live {
     fn live_upload_decal_and_model_smoke() {
         let client = crate::Client::open(crate::AccountConfig::load().unwrap())
             .unwrap_or_else(|e| panic!("no signed-in Roblox session: {}", e.describe()));
-        println!(
-            "signed in as {} ({})",
-            client.session.profile.display(),
-            client.session.profile.id
-        );
+        println!("signed in as {} ({})", client.session.profile.display(), client.session.profile.id);
         let a = CloudApi::new(client.session.downloader(), Endpoints::default(), None);
 
         // Minimal valid 1x1 opaque red PNG (69 bytes).
@@ -3398,7 +2943,7 @@ mod live {
         let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
         let mut out = Vec::with_capacity(total_len);
         out.extend_from_slice(&0x46546C67u32.to_le_bytes()); // "glTF"
-        out.extend_from_slice(&2u32.to_le_bytes()); // version 2
+        out.extend_from_slice(&2u32.to_le_bytes());          // version 2
         out.extend_from_slice(&(total_len as u32).to_le_bytes());
         out.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
         out.extend_from_slice(&0x4E4F534Au32.to_le_bytes()); // "JSON"
@@ -3419,17 +2964,12 @@ mod live {
 
         let client = crate::Client::open(crate::AccountConfig::load().unwrap())
             .unwrap_or_else(|e| panic!("no signed-in Roblox session: {}", e.describe()));
-        println!(
-            "signed in as {} ({})",
-            client.session.profile.display(),
-            client.session.profile.id
-        );
+        println!("signed in as {} ({})", client.session.profile.display(), client.session.profile.id);
         let a = CloudApi::new(client.session.downloader(), Endpoints::default(), None);
 
         // Use a real PNG from the repo (24x24 icon) so it's not a trivial 1x1.
         let png_bytes = std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../assets/icons/rustudio-24.png"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/rustudio-24.png"),
         )
         .expect("read rustudio-24.png");
         println!("PNG size: {} bytes", png_bytes.len());
@@ -3450,10 +2990,7 @@ mod live {
                 resolve_image_id: true,
             })
             .expect("cold decal");
-        println!(
-            "Decal 1 (cold + resolve): {:.0} ms -> {d_cold:?}",
-            t0.elapsed().as_secs_f64() * 1000.0
-        );
+        println!("Decal 1 (cold + resolve): {:.0} ms -> {d_cold:?}", t0.elapsed().as_secs_f64() * 1000.0);
 
         // 2. Warm Decal WITH resolve_image_id
         let t0 = Instant::now();
@@ -3471,10 +3008,7 @@ mod live {
                 resolve_image_id: true,
             })
             .expect("warm decal");
-        println!(
-            "Decal 2 (warm + resolve): {:.0} ms -> {d_warm:?}",
-            t0.elapsed().as_secs_f64() * 1000.0
-        );
+        println!("Decal 2 (warm + resolve): {:.0} ms -> {d_warm:?}", t0.elapsed().as_secs_f64() * 1000.0);
 
         // 3. Warm Decal WITHOUT resolve_image_id
         let t0 = Instant::now();
@@ -3492,10 +3026,7 @@ mod live {
                 resolve_image_id: false,
             })
             .expect("warm decal nores");
-        println!(
-            "Decal 3 (warm, no resolve): {:.0} ms -> {d_nores:?}",
-            t0.elapsed().as_secs_f64() * 1000.0
-        );
+        println!("Decal 3 (warm, no resolve): {:.0} ms -> {d_nores:?}", t0.elapsed().as_secs_f64() * 1000.0);
 
         // 4. Parallel batch of 5 Decals (with resolve_image_id)
         let t_batch = Instant::now();
@@ -3527,10 +3058,7 @@ mod live {
             match res {
                 Ok(u) => {
                     ok_decals += 1;
-                    println!(
-                        "  par decal {i}: {ms:.0} ms -> id={} img={:?}",
-                        u.asset_id, u.image_asset_id
-                    );
+                    println!("  par decal {i}: {ms:.0} ms -> id={} img={:?}", u.asset_id, u.image_asset_id);
                 }
                 Err(e) => println!("  par decal {i}: FAILED in {ms:.0} ms -> {e}"),
             }
@@ -3560,10 +3088,7 @@ mod live {
                 resolve_image_id: false,
             })
             .expect("glb mesh upload");
-        println!(
-            "Mesh .glb 1 (warm): {:.0} ms -> {m1:?}",
-            t0.elapsed().as_secs_f64() * 1000.0
-        );
+        println!("Mesh .glb 1 (warm): {:.0} ms -> {m1:?}", t0.elapsed().as_secs_f64() * 1000.0);
 
         // 6. Parallel batch of 3 Meshes (.glb)
         let t_mbatch = Instant::now();
@@ -3595,10 +3120,7 @@ mod live {
             match res {
                 Ok(u) => {
                     ok_meshes += 1;
-                    println!(
-                        "  par mesh {i}: {ms:.0} ms -> id={} rev={:?}",
-                        u.asset_id, u.revision_id
-                    );
+                    println!("  par mesh {i}: {ms:.0} ms -> id={} rev={:?}", u.asset_id, u.revision_id);
                 }
                 Err(e) => println!("  par mesh {i}: FAILED in {ms:.0} ms -> {e}"),
             }
@@ -3623,15 +3145,10 @@ mod live {
 
         let client = crate::Client::open(crate::AccountConfig::load().unwrap())
             .unwrap_or_else(|e| panic!("no signed-in Roblox session: {}", e.describe()));
-        println!(
-            "signed in as {} ({})",
-            client.session.profile.display(),
-            client.session.profile.id
-        );
+        println!("signed in as {} ({})", client.session.profile.display(), client.session.profile.id);
 
         let png_bytes = std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../assets/icons/rustudio-24.png"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/rustudio-24.png"),
         )
         .expect("read rustudio-24.png");
 
@@ -3670,10 +3187,7 @@ mod live {
                 if u.image_asset_id.is_some() {
                     img_count.fetch_add(1, Ordering::Relaxed);
                 }
-                latencies
-                    .lock()
-                    .unwrap()
-                    .push(t0.elapsed().as_secs_f64() * 1000.0);
+                latencies.lock().unwrap().push(t0.elapsed().as_secs_f64() * 1000.0);
             }
             Err(e) => errors.lock().unwrap().push((0, e.0)),
         }

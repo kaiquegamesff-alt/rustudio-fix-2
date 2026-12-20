@@ -34,6 +34,7 @@ pub mod builtin_suite;
 pub mod edit_sync;
 mod glue;
 pub mod native;
+pub mod widgets_ui;
 pub mod permissions;
 pub mod prompts;
 pub mod script_docs;
@@ -42,7 +43,6 @@ pub mod source;
 pub mod ui_ribbon;
 pub mod ui_shortcuts;
 pub mod vm;
-pub mod widgets_ui;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -158,8 +158,7 @@ impl Trigger {
         if let Some(m) = name.strip_prefix("plugin-menu:") {
             return Some(Trigger::Menu(m.to_string()));
         }
-        name.strip_prefix("plugin-action:")
-            .map(|a| Trigger::Action(a.to_string()))
+        name.strip_prefix("plugin-action:").map(|a| Trigger::Action(a.to_string()))
     }
 }
 
@@ -256,9 +255,7 @@ impl PluginHost {
     }
 
     pub fn needs_idle_tick(&self) -> bool {
-        !self.cmds.is_empty()
-            || !self.pending_triggers.is_empty()
-            || self.specs.iter().any(|s| s.running)
+        !self.cmds.is_empty() || !self.pending_triggers.is_empty() || self.specs.iter().any(|s| s.running)
     }
 
     /// True when the user, MCP, or a plugin-driven playtest has queued
@@ -294,10 +291,9 @@ impl PluginHost {
             let stub = s.deferred.as_ref()?;
             let hit = s.name.eq_ignore_ascii_case(name)
                 || stub.manifest.stem.eq_ignore_ascii_case(name)
-                || name.strip_prefix("builtin_").is_some_and(|rest| {
-                    rest.trim_end_matches(".rbxm")
-                        .eq_ignore_ascii_case(stub.manifest.stem)
-                });
+                || name
+                    .strip_prefix("builtin_")
+                    .is_some_and(|rest| rest.trim_end_matches(".rbxm").eq_ignore_ascii_case(stub.manifest.stem));
             hit.then_some(s.id)
         })?;
         self.cmds.push(Cmd::Wake(id));
@@ -385,19 +381,10 @@ impl PluginHost {
             Err(e) => (None, vec![e]),
         };
         let err = errors.first().cloned();
-        self.specs.push(Spec {
-            id,
-            source,
-            name: name.clone(),
-            model,
-            errors,
-            running: false,
-            deferred: None,
-        });
+        self.specs.push(Spec { id, source, name: name.clone(), model, errors, running: false, deferred: None });
         match err {
             Some(e) => {
-                self.log
-                    .push((Level::Error, format!("Plugin {name} failed to load: {e}")));
+                self.log.push((Level::Error, format!("Plugin {name} failed to load: {e}")));
                 Err(e)
             }
             None => {
@@ -412,8 +399,7 @@ impl PluginHost {
         match source::dir_order(dir) {
             Ok(list) => list.into_iter().map(|src| self.load(src)).collect(),
             Err(e) => {
-                self.log
-                    .push((Level::Error, format!("Plugins folder: {e}")));
+                self.log.push((Level::Error, format!("Plugins folder: {e}")));
                 vec![Err(e)]
             }
         }
@@ -423,11 +409,7 @@ impl PluginHost {
     /// Unless an explicit `filter` or `RUSTUDIO_BUILTIN_PLUGINS_EAGER=1` is set,
     /// plugins with a deferred manifest register lightweight ribbon/action stubs
     /// and materialize from disk only on first use.
-    pub fn load_builtin_dir(
-        &mut self,
-        dir: &std::path::Path,
-        filter: Option<&[String]>,
-    ) -> Vec<Result<PluginId, String>> {
+    pub fn load_builtin_dir(&mut self, dir: &std::path::Path, filter: Option<&[String]>) -> Vec<Result<PluginId, String>> {
         self.load_builtin_dir_with_choices(
             dir,
             filter,
@@ -455,19 +437,14 @@ impl PluginHost {
                     if eager {
                         return true;
                     }
-                    let Some(stem) = src
-                        .path()
-                        .and_then(|p| p.file_stem())
-                        .and_then(|s| s.to_str())
-                    else {
+                    let Some(stem) = src.path().and_then(|p| p.file_stem()).and_then(|s| s.to_str()) else {
                         return true;
                     };
                     choices.should_load_builtin_stem(stem)
                 })
                 .map(|src| {
                     if !eager {
-                        if let Some(manifest) = src.path().and_then(builtin_lazy::manifest_for_path)
-                        {
+                        if let Some(manifest) = src.path().and_then(builtin_lazy::manifest_for_path) {
                             return self.register_deferred(src, manifest);
                         }
                     }
@@ -475,8 +452,7 @@ impl PluginHost {
                 })
                 .collect(),
             Err(e) => {
-                self.log
-                    .push((Level::Error, format!("Built-in plugins folder: {e}")));
+                self.log.push((Level::Error, format!("Built-in plugins folder: {e}")));
                 vec![Err(e)]
             }
         }
@@ -486,9 +462,7 @@ impl PluginHost {
     /// `RUSTUDIO_BUILTIN_PLUGINS_DIR`, `RUSTUDIO_BUILTIN_PLUGINS` filter, and
     /// per-tool native/Roblox choices).
     pub fn load_builtins(&mut self) -> Vec<Result<PluginId, String>> {
-        self.load_builtins_with_choices(
-            rustudio_core::rustudio_settings::BuiltinToolChoices::from_settings(),
-        )
+        self.load_builtins_with_choices(rustudio_core::rustudio_settings::BuiltinToolChoices::from_settings())
     }
 
     /// Loads Studio's built-in plugins using an explicit `BuiltinToolChoices`
@@ -517,10 +491,7 @@ impl PluginHost {
     /// Replaces the currently registered built-in plugins when a new place
     /// opens (so changes to `builtin_plugins` or per-tool choices apply on
     /// place reopen without restarting).
-    pub fn replace_builtins(
-        &mut self,
-        choices: rustudio_core::rustudio_settings::BuiltinToolChoices,
-    ) {
+    pub fn replace_builtins(&mut self, choices: rustudio_core::rustudio_settings::BuiltinToolChoices) {
         let builtin_ids: std::collections::HashSet<PluginId> = self
             .specs
             .iter()
@@ -529,12 +500,9 @@ impl PluginHost {
             .collect();
         if !builtin_ids.is_empty() {
             self.specs.retain(|s| !builtin_ids.contains(&s.id));
-            self.pending_triggers
-                .retain(|p| !builtin_ids.contains(&p.plugin()));
+            self.pending_triggers.retain(|p| !builtin_ids.contains(&p.plugin()));
             self.cmds.retain(|c| match c {
-                Cmd::Load(id) | Cmd::Wake(id) | Cmd::Unload(id) | Cmd::Reload(id) => {
-                    !builtin_ids.contains(id)
-                }
+                Cmd::Load(id) | Cmd::Wake(id) | Cmd::Unload(id) | Cmd::Reload(id) => !builtin_ids.contains(id),
                 Cmd::Trigger(Trigger::Deactivate(id)) => !builtin_ids.contains(id),
                 Cmd::Trigger(_) => true,
             });
@@ -621,8 +589,7 @@ impl PluginHost {
                 out
             }
             Err(e) => {
-                self.log
-                    .push((Level::Error, format!("Bundled plugins folder: {e}")));
+                self.log.push((Level::Error, format!("Bundled plugins folder: {e}")));
                 vec![Err(e)]
             }
         }
@@ -642,9 +609,7 @@ impl PluginHost {
 
     /// Snapshot of all discovered bundled Luau plugins in `rustudio_suite_plugins_dir()`,
     /// paired with their live host state (used by Manage Plugins → Built-in Suite).
-    pub fn bundled_suite_entries(
-        &self,
-    ) -> Vec<(String, String, std::path::PathBuf, bool, Vec<String>)> {
+    pub fn bundled_suite_entries(&self) -> Vec<(String, String, std::path::PathBuf, bool, Vec<String>)> {
         let Some(dir) = source::rustudio_suite_plugins_dir() else {
             return Vec::new();
         };
@@ -737,11 +702,7 @@ impl PluginHost {
     }
 
     /// Unloads a running modular native Rust plugin by its stable `native_id`.
-    pub fn unload_native(
-        &mut self,
-        native_id: &str,
-        ctx: Option<&mut native::NativeHostCtx<'_>>,
-    ) -> bool {
+    pub fn unload_native(&mut self, native_id: &str, ctx: Option<&mut native::NativeHostCtx<'_>>) -> bool {
         self.native.unload(native_id, ctx)
     }
 
@@ -769,10 +730,7 @@ impl PluginHost {
     }
 
     /// Typed mutable access to a loaded native plugin.
-    pub fn native_plugin_mut<T: native::NativePlugin>(
-        &mut self,
-        native_id: &str,
-    ) -> Option<&mut T> {
+    pub fn native_plugin_mut<T: native::NativePlugin>(&mut self, native_id: &str) -> Option<&mut T> {
         self.native.get_mut::<T>(native_id)
     }
 
@@ -804,12 +762,7 @@ impl PluginHost {
         for (_, gs) in live_groups {
             groups.extend(gs);
         }
-        ui_ribbon::UiModel {
-            at: live.at,
-            groups,
-            actions,
-            menus: live.menus,
-        }
+        ui_ribbon::UiModel { at: live.at, groups, actions, menus: live.menus }
     }
 
     /// Fires a toolbar button's Click or a PluginAction's Triggered by name
@@ -841,10 +794,7 @@ impl PluginHost {
     }
 
     pub fn edit_lua_for_document(&self, doc: &Document) -> Option<&mlua::Lua> {
-        self.edit
-            .as_ref()
-            .filter(|e| e.doc_id == doc.id)
-            .map(|e| &e.rt.lua)
+        self.edit.as_ref().filter(|e| e.doc_id == doc.id).map(|e| &e.rt.lua)
     }
 
     /// Mirrors `EditAudio`'s loaded asset lengths into the edit VM's
@@ -947,12 +897,8 @@ impl PluginHost {
     /// True when an activated non-builtin (user/cloud) plugin currently holds
     /// the exclusive viewport mouse (`plugin:Activate(true)`).
     pub fn has_exclusive_user_plugin(&self) -> bool {
-        let Some(e) = self.edit.as_ref() else {
-            return false;
-        };
-        let Some(v) = e.rt.lua.app_data_ref::<vm::PluginVm>() else {
-            return false;
-        };
+        let Some(e) = self.edit.as_ref() else { return false };
+        let Some(v) = e.rt.lua.app_data_ref::<vm::PluginVm>() else { return false };
         let Some(active) = v.active else { return false };
         v.plugins
             .iter()
@@ -965,11 +911,7 @@ impl PluginHost {
     pub fn ui_items(&self) -> Vec<UiItem> {
         self.edit
             .as_ref()
-            .and_then(|e| {
-                e.rt.lua
-                    .app_data_ref::<vm::PluginVm>()
-                    .map(|v| v.ui.clone())
-            })
+            .and_then(|e| e.rt.lua.app_data_ref::<vm::PluginVm>().map(|v| v.ui.clone()))
             .unwrap_or_default()
     }
 
@@ -1036,11 +978,7 @@ impl PluginHost {
     /// `with_edit`, starting the edit VM first when no plugin has (the MCP
     /// server's Luau in the edit DataModel). Once started it ticks with the
     /// editor like a plugin's, so a chunk that yields resumes.
-    pub fn with_edit_vm<R>(
-        &mut self,
-        doc: &mut Document,
-        f: impl FnOnce(&Runtime) -> R,
-    ) -> Result<R, String> {
+    pub fn with_edit_vm<R>(&mut self, doc: &mut Document, f: impl FnOnce(&Runtime) -> R) -> Result<R, String> {
         if self.edit.as_ref().is_some_and(|e| e.doc_id != doc.id) {
             return Err("The open place just changed; call again".into());
         }
@@ -1049,30 +987,19 @@ impl PluginHost {
             if let Some(ctx) = &self.repaint_context {
                 rt.lua.set_app_data(ctx.clone());
             }
-            self.edit = Some(EditVm {
-                rt,
-                world: Some(world),
-                doc_id: doc.id,
-                bound: false,
-                gc_t: 0.0,
-            });
+            self.edit = Some(EditVm { rt, world: Some(world), doc_id: doc.id, bound: false, gc_t: 0.0 });
         }
         if self.edit.as_ref().is_some_and(|e| !e.bound) {
             studio_place_name(doc);
             let bound = self
-                .with_edit(doc, |rt| {
-                    rt.bind_globals()
-                        .and_then(|_| edit_loadstring(rt))
-                        .map_err(|e| rustudio_engine::runtime::describe_error(&e))
-                })
+                .with_edit(doc, |rt| rt.bind_globals().and_then(|_| edit_loadstring(rt)).map_err(|e| rustudio_engine::runtime::describe_error(&e)))
                 .ok_or("The edit DataModel's runtime is busy")?;
             bound?;
             if let Some(e) = self.edit.as_mut() {
                 e.bound = true;
             }
         }
-        self.with_edit(doc, f)
-            .ok_or_else(|| "The edit DataModel's runtime is busy".into())
+        self.with_edit(doc, f).ok_or_else(|| "The edit DataModel's runtime is busy".into())
     }
 
     /// One edit frame: pending loads / unloads, edits made outside the VM
@@ -1105,10 +1032,10 @@ impl PluginHost {
             for s in &self.specs {
                 let Some(stub) = &s.deferred else { continue };
                 let hit = stub.manifest.wake.iter().any(|w| match w {
-                    builtin_lazy::WakeOn::SelectionClass(cls) => doc.selection.iter().any(|r| {
-                        doc.class_of(*r)
-                            .is_some_and(|c| rustudio_core::doc::is_a(&c, cls))
-                    }),
+                    builtin_lazy::WakeOn::SelectionClass(cls) => doc
+                        .selection
+                        .iter()
+                        .any(|r| doc.class_of(*r).is_some_and(|c| rustudio_core::doc::is_a(&c, cls))),
                     _ => false,
                 });
                 if hit {
@@ -1119,10 +1046,7 @@ impl PluginHost {
                 self.cmds.push(Cmd::Wake(id));
             }
         }
-        if self.edit.is_none()
-            && self.cmds.is_empty()
-            && self.specs.iter().all(|s| s.deferred.is_some())
-        {
+        if self.edit.is_none() && self.cmds.is_empty() && self.specs.iter().all(|s| s.deferred.is_some()) {
             return;
         }
         let was_clean = !doc.dirty();
@@ -1149,12 +1073,8 @@ impl PluginHost {
                     _ => None,
                 })
                 .collect();
-            let ids: Vec<PluginId> = self
-                .specs
-                .iter()
-                .filter(|s| s.deferred.is_none() && !queued.contains(&s.id))
-                .map(|s| s.id)
-                .collect();
+            let ids: Vec<PluginId> =
+                self.specs.iter().filter(|s| s.deferred.is_none() && !queued.contains(&s.id)).map(|s| s.id).collect();
             let mut cmds: Vec<Cmd> = ids.into_iter().map(Cmd::Load).collect();
             cmds.append(&mut self.cmds);
             self.cmds = cmds;
@@ -1172,19 +1092,10 @@ impl PluginHost {
                     if let Some(ctx) = &self.repaint_context {
                         rt.lua.set_app_data(ctx.clone());
                     }
-                    self.edit = Some(EditVm {
-                        rt,
-                        world: Some(world),
-                        doc_id: doc.id,
-                        bound: false,
-                        gc_t: 0.0,
-                    })
+                    self.edit = Some(EditVm { rt, world: Some(world), doc_id: doc.id, bound: false, gc_t: 0.0 })
                 }
                 Err(e) => {
-                    self.log.push((
-                        Level::Error,
-                        format!("Could not start the plugin runtime: {e}"),
-                    ));
+                    self.log.push((Level::Error, format!("Could not start the plugin runtime: {e}")));
                     self.cmds.clear();
                     return;
                 }
@@ -1243,10 +1154,7 @@ impl PluginHost {
                         match s.source.read() {
                             Ok(m) => s.model = Some(m),
                             Err(err) => {
-                                log.push((
-                                    Level::Error,
-                                    format!("Plugin {} failed to load: {err}", s.name),
-                                ));
+                                log.push((Level::Error, format!("Plugin {} failed to load: {err}", s.name)));
                                 s.errors.push(err);
                                 s.model = None;
                             }
@@ -1268,12 +1176,7 @@ impl PluginHost {
                         if run_load(&e.rt, specs, pid, log) {
                             loaded_any = true;
                             match target {
-                                builtin_lazy::DeferredTarget::Button {
-                                    plugin,
-                                    toolbar,
-                                    id,
-                                    event,
-                                } => {
+                                builtin_lazy::DeferredTarget::Button { plugin, toolbar, id, event } => {
                                     pending_triggers.push(PendingTrigger::Button {
                                         plugin,
                                         toolbar,
@@ -1315,12 +1218,7 @@ impl PluginHost {
         if let Ok(mut w) = rustudio_engine::runtime::world(&e.rt.lua) {
             let d = w.d();
             let root = d.dom.root_ref();
-            let keep: Vec<_> = d
-                .selection
-                .iter()
-                .copied()
-                .filter(|r| d.is_ancestor(root, *r))
-                .collect();
+            let keep: Vec<_> = d.selection.iter().copied().filter(|r| d.is_ancestor(root, *r)).collect();
             if keep.len() != d.selection.len() {
                 w.dm().selection = keep;
                 let seq = w.conn_seq();
@@ -1331,16 +1229,12 @@ impl PluginHost {
             }
         }
         // Selection:Set / Add / Remove of this frame, after the callers yielded.
-        let fires = vm::vm(&e.rt.lua)
-            .map(|mut v| std::mem::take(&mut v.selection_fires))
-            .unwrap_or_default();
+        let fires = vm::vm(&e.rt.lua).map(|mut v| std::mem::take(&mut v.selection_fires)).unwrap_or_default();
         if !fires.is_empty() {
-            let sel = rustudio_engine::runtime::world(&e.rt.lua)
-                .ok()
-                .and_then(|w| {
-                    let d = w.d();
-                    d.find_child(d.dom.root_ref(), "Selection")
-                });
+            let sel = rustudio_engine::runtime::world(&e.rt.lua).ok().and_then(|w| {
+                let d = w.d();
+                d.find_child(d.dom.root_ref(), "Selection")
+            });
             if let Some(sel) = sel {
                 for seq in fires {
                     e.rt.fire_at_seq(sel, "SelectionChanged", vec![], seq);
@@ -1380,10 +1274,7 @@ impl PluginHost {
         // parentless): Studio's deleted instances are still there for a
         // plugin holding them (Parent nil, properties readable); undo / redo
         // take them from there (doc.rs), and the change history pins them.
-        let lent: Vec<_> = lent
-            .into_iter()
-            .chain(crate::plugin_host::api::history::take_lent(&e.rt.lua))
-            .collect();
+        let lent: Vec<_> = lent.into_iter().chain(crate::plugin_host::api::history::take_lent(&e.rt.lua)).collect();
         if let Ok(mut w) = rustudio_engine::runtime::world(&e.rt.lua) {
             for r in lent {
                 w.orphans.remove(&r);
@@ -1461,22 +1352,15 @@ impl PluginHost {
             .filter(|s| self.enabled && s.running && !s.source.is_builtin())
             .filter_map(Spec::load_spec)
             .collect();
-        PlayPlugins {
-            specs,
-            ui: self.play_ui.clone(),
-        }
+        PlayPlugins { specs, ui: self.play_ui.clone() }
     }
 
     pub(crate) fn play_widgets(&self, side: Side) -> Vec<UiItem> {
-        self.play_ui.lock().unwrap_or_else(|e| e.into_inner())[play_side_index(side)]
-            .widgets
-            .clone()
+        self.play_ui.lock().unwrap_or_else(|e| e.into_inner())[play_side_index(side)].widgets.clone()
     }
 
     pub(crate) fn play_ribbon(&self, side: Side) -> ui_ribbon::UiModel {
-        self.play_ui.lock().unwrap_or_else(|e| e.into_inner())[play_side_index(side)]
-            .ribbon
-            .clone()
+        self.play_ui.lock().unwrap_or_else(|e| e.into_inner())[play_side_index(side)].ribbon.clone()
     }
 }
 
@@ -1485,10 +1369,7 @@ fn load_play_plugins(rt: &Runtime, specs: impl IntoIterator<Item = vm::LoadSpec>
     for spec in specs {
         if let Err(e) = vm::load(rt, &spec) {
             if let Ok(mut w) = rustudio_engine::runtime::world(&rt.lua) {
-                w.output.push((
-                    Level::Error,
-                    format!("Plugin {} failed to load: {e}", spec.name),
-                ));
+                w.output.push((Level::Error, format!("Plugin {} failed to load: {e}", spec.name)));
             }
         }
         any = true;
@@ -1500,14 +1381,14 @@ fn load_play_plugins(rt: &Runtime, specs: impl IntoIterator<Item = vm::LoadSpec>
 }
 
 fn unload_play_plugins(rt: &Runtime) {
-    let ids: Vec<PluginId> = rt
-        .lua
-        .app_data_ref::<vm::PluginVm>()
-        .map(|v| v.plugins.iter().map(|p| p.id).collect())
-        .unwrap_or_default();
-    for id in ids {
-        vm::unload(rt, id);
-    }
+        let ids: Vec<PluginId> = rt
+            .lua
+            .app_data_ref::<vm::PluginVm>()
+            .map(|v| v.plugins.iter().map(|p| p.id).collect())
+            .unwrap_or_default();
+        for id in ids {
+            vm::unload(rt, id);
+        }
 }
 
 impl crate::game::GameHost for PlayPlugins {
@@ -1531,33 +1412,22 @@ impl crate::game::GameHost for PlayPlugins {
         widgets_ui::keep_play_layout(old, new);
     }
 
-    fn capture_play_ui(
-        &mut self,
-        game: &mut crate::game::Game,
-    ) -> Option<Box<dyn FnOnce() + Send>> {
+    fn capture_play_ui(&mut self, game: &mut crate::game::Game) -> Option<Box<dyn FnOnce() + Send>> {
         if self.specs.is_empty() {
             return None;
         }
         let mut all = <[PlayUi; 2]>::default();
         for side in game.play_sides() {
-            all[play_side_index(side)] = game
-                .with_play_side(side, |rt, _, _| {
-                    let widgets = rt
-                        .lua
-                        .app_data_ref::<vm::PluginVm>()
-                        .map(|v| v.ui.clone())
-                        .unwrap_or_default();
-                    let ribbon = rustudio_engine::runtime::world(&rt.lua)
-                        .map(|w| ui_ribbon::snapshot(&rt.lua, w.d()))
-                        .unwrap_or_default();
-                    PlayUi { widgets, ribbon }
-                })
-                .unwrap_or_default();
+            all[play_side_index(side)] = game.with_play_side(side, |rt, _, _| {
+                let widgets = rt.lua.app_data_ref::<vm::PluginVm>()
+                    .map(|v| v.ui.clone()).unwrap_or_default();
+                let ribbon = rustudio_engine::runtime::world(&rt.lua)
+                    .map(|w| ui_ribbon::snapshot(&rt.lua, w.d())).unwrap_or_default();
+                PlayUi { widgets, ribbon }
+            }).unwrap_or_default();
         }
         let ui = self.ui.clone();
-        Some(Box::new(move || {
-            *ui.lock().unwrap_or_else(|e| e.into_inner()) = all
-        }))
+        Some(Box::new(move || *ui.lock().unwrap_or_else(|e| e.into_inner()) = all))
     }
 }
 
@@ -1576,11 +1446,7 @@ fn studio_place_name(doc: &mut Document) {
         (None, None) => std::borrow::Cow::Borrowed("Place1"),
     };
     let root = doc.dom.root_ref();
-    if doc
-        .dom
-        .get_by_ref(root)
-        .is_some_and(|i| i.name == want.as_ref())
-    {
+    if doc.dom.get_by_ref(root).is_some_and(|i| i.name == want.as_ref()) {
         return;
     }
     let name = want.into_owned();
@@ -1596,23 +1462,16 @@ fn edit_loadstring(rt: &Runtime) -> mlua::Result<()> {
     let f = lua.create_function(|lua, (src, name): (mlua::String, Option<String>)| {
         if !matches!(
             rustudio_engine::runtime::security::current(lua),
-            rustudio_engine::runtime::security::PLUGIN_IDENT
-                | rustudio_engine::runtime::security::BUILTIN_PLUGIN
+            rustudio_engine::runtime::security::PLUGIN_IDENT | rustudio_engine::runtime::security::BUILTIN_PLUGIN
         ) {
             return Err(mlua::Error::runtime("loadstring() is not available"));
         }
         let src = src.to_str()?.to_string();
         let env = rustudio_engine::globals_parity::new_privileged_env(lua, None)?;
-        let chunk = lua
-            .load(&src)
-            .set_name(name.unwrap_or_else(|| src.clone()))
-            .set_environment(env);
+        let chunk = lua.load(&src).set_name(name.unwrap_or_else(|| src.clone())).set_environment(env);
         match chunk.into_function() {
             Ok(f) => Ok((Value::Function(f), Value::Nil)),
-            Err(e) => Ok((
-                Value::Nil,
-                Value::String(lua.create_string(rustudio_engine::runtime::describe_error(&e))?),
-            )),
+            Err(e) => Ok((Value::Nil, Value::String(lua.create_string(rustudio_engine::runtime::describe_error(&e))?))),
         }
     })?;
     let shared: mlua::Table = lua.named_registry_value("rustudio_shared")?;
@@ -1623,8 +1482,7 @@ fn edit_loadstring(rt: &Runtime) -> mlua::Result<()> {
 
 fn new_vm(mode: RunMode) -> Result<(Runtime, World), String> {
     let rt = crate::studio_hooks::new_runtime()?;
-    rt.install_side()
-        .map_err(|e| rustudio_engine::runtime::describe_error(&e))?;
+    rt.install_side().map_err(|e| rustudio_engine::runtime::describe_error(&e))?;
     vm::install(&rt.lua);
     let mut w = World::new(Document::empty(), mode);
     w.doc = None;
@@ -1632,15 +1490,8 @@ fn new_vm(mode: RunMode) -> Result<(Runtime, World), String> {
 }
 
 /// Loads one spec into the entered edit VM; true when it started.
-fn run_load(
-    rt: &Runtime,
-    specs: &mut [Spec],
-    id: PluginId,
-    log: &mut Vec<(Level, String)>,
-) -> bool {
-    let Some(s) = specs.iter_mut().find(|s| s.id == id) else {
-        return false;
-    };
+fn run_load(rt: &Runtime, specs: &mut [Spec], id: PluginId, log: &mut Vec<(Level, String)>) -> bool {
+    let Some(s) = specs.iter_mut().find(|s| s.id == id) else { return false };
     let res = if s.source.is_builtin() {
         // Move built-in plugin DOMs straight into the edit document rather than
         // cloning 170k+ instances and retaining a second copy in `Spec.model`.
@@ -1650,10 +1501,7 @@ fn run_load(
             None => match s.source.read() {
                 Ok(m) => m,
                 Err(e) => {
-                    log.push((
-                        Level::Error,
-                        format!("Plugin {} failed to load: {e}", s.name),
-                    ));
+                    log.push((Level::Error, format!("Plugin {} failed to load: {e}", s.name)));
                     s.errors.push(e);
                     return false;
                 }
@@ -1663,17 +1511,9 @@ fn run_load(
         let settings_key = s.source.settings_key();
         let identity = rustudio_engine::runtime::security::BUILTIN_PLUGIN;
         match (Arc::try_unwrap(model.dom), Arc::try_unwrap(model.bytecode)) {
-            (Ok(dom), Ok(bytecode)) => vm::load_owned(
-                rt,
-                s.id,
-                &s.name,
-                asset_id,
-                &settings_key,
-                identity,
-                true,
-                dom,
-                bytecode,
-            ),
+            (Ok(dom), Ok(bytecode)) => {
+                vm::load_owned(rt, s.id, &s.name, asset_id, &settings_key, identity, true, dom, bytecode)
+            }
             (dom_res, bc_res) => {
                 let dom = match dom_res {
                     Ok(d) => Arc::new(d),
@@ -1697,9 +1537,7 @@ fn run_load(
             }
         }
     } else {
-        let Some(spec) = s.load_spec() else {
-            return false;
-        };
+        let Some(spec) = s.load_spec() else { return false };
         vm::load(rt, &spec)
     };
     match res {
@@ -1709,10 +1547,7 @@ fn run_load(
             true
         }
         Err(e) => {
-            log.push((
-                Level::Error,
-                format!("Plugin {} failed to load: {e}", s.name),
-            ));
+            log.push((Level::Error, format!("Plugin {} failed to load: {e}", s.name)));
             s.errors.push(e);
             false
         }
@@ -1731,20 +1566,14 @@ fn attribute_errors(specs: &mut [Spec], out: &[(Level, String)]) {
         let msg = t.split("  —").next().unwrap_or(t).to_string();
         if *level == Level::Error {
             pending = None;
-            match specs
-                .iter()
-                .position(|s| t.starts_with(&format!("{}.", s.name)))
-            {
+            match specs.iter().position(|s| t.starts_with(&format!("{}.", s.name))) {
                 Some(i) => specs[i].errors.push(msg),
                 None => pending = Some(msg),
             }
         } else if let Some(rest) = t.strip_prefix("Script '") {
             if let Some(m) = pending.take() {
                 let rest = rest.strip_prefix("PluginDebugService.").unwrap_or(rest);
-                if let Some(i) = specs
-                    .iter()
-                    .position(|s| rest.starts_with(&format!("{}.", s.name)))
-                {
+                if let Some(i) = specs.iter().position(|s| rest.starts_with(&format!("{}.", s.name))) {
                     specs[i].errors.push(m);
                 }
             }
@@ -1757,9 +1586,7 @@ fn attribute_errors(specs: &mut [Spec], out: &[(Level, String)]) {
 impl PendingTrigger {
     fn plugin(&self) -> PluginId {
         match self {
-            PendingTrigger::Button { plugin, .. } | PendingTrigger::Action { plugin, .. } => {
-                *plugin
-            }
+            PendingTrigger::Button { plugin, .. } | PendingTrigger::Action { plugin, .. } => *plugin,
         }
     }
 }
@@ -1779,9 +1606,7 @@ fn resolve_deferred_trigger(
         Trigger::Button(tb, b) => {
             let items = vm::vm(&rt.lua).map(|v| v.ui.clone()).unwrap_or_default();
             let live_hit = items.iter().any(|u| match &u.kind {
-                UiKind::Button {
-                    toolbar, id, text, ..
-                } => {
+                UiKind::Button { toolbar, id, text, .. } => {
                     let tb_name = items.iter().find_map(|x| match &x.kind {
                         UiKind::Toolbar { name } if x.r == *toolbar => Some(name.as_str()),
                         _ => None,
@@ -1795,12 +1620,7 @@ fn resolve_deferred_trigger(
             }
             specs.iter().find_map(|s| {
                 let (toolbar, id) = s.deferred.as_ref()?.matches_button(tb, b)?;
-                Some(builtin_lazy::DeferredTarget::Button {
-                    plugin: s.id,
-                    toolbar,
-                    id,
-                    event: "Click",
-                })
+                Some(builtin_lazy::DeferredTarget::Button { plugin: s.id, toolbar, id, event: "Click" })
             })
         }
         Trigger::Action(a) => {
@@ -1846,13 +1666,7 @@ fn flush_pending_triggers(
     let mut keep = Vec::new();
     for mut p in pending.drain(..) {
         let done = match &mut p {
-            PendingTrigger::Button {
-                plugin,
-                toolbar,
-                id,
-                event,
-                frames_left,
-            } => {
+            PendingTrigger::Button { plugin, toolbar, id, event, frames_left } => {
                 // If loading already opened a widget for this plugin, don't
                 // toggle it back off with a second Click.
                 let already_open = rustudio_engine::runtime::world(&rt.lua).is_ok_and(|w| {
@@ -1860,10 +1674,7 @@ fn flush_pending_triggers(
                     items.iter().any(|u| {
                         u.plugin == *plugin
                             && matches!(u.kind, UiKind::DockWidget { .. } | UiKind::QWidget { .. })
-                            && matches!(
-                                d.prop(u.r, "Enabled"),
-                                Some(rbx_dom_weak::types::Variant::Bool(true))
-                            )
+                            && matches!(d.prop(u.r, "Enabled"), Some(rbx_dom_weak::types::Variant::Bool(true)))
                     })
                 });
                 if already_open {
@@ -1883,8 +1694,8 @@ fn flush_pending_triggers(
                         .map(|u| u.r);
                     match btn_ref {
                         Some(r) => {
-                            let listening = rustudio_engine::runtime::world(&rt.lua)
-                                .is_ok_and(|w| w.listening.contains(&r));
+                            let listening =
+                                rustudio_engine::runtime::world(&rt.lua).is_ok_and(|w| w.listening.contains(&r));
                             if listening || *frames_left == 0 {
                                 rt.fire(r, event, vec![]);
                                 rt.dispatch();
@@ -1908,11 +1719,7 @@ fn flush_pending_triggers(
                     }
                 }
             }
-            PendingTrigger::Action {
-                plugin,
-                id,
-                frames_left,
-            } => {
+            PendingTrigger::Action { plugin, id, frames_left } => {
                 let act_ref = items
                     .iter()
                     .find(|u| {
@@ -1928,8 +1735,8 @@ fn flush_pending_triggers(
                     .map(|u| u.r);
                 match act_ref {
                     Some(r) => {
-                        let listening = rustudio_engine::runtime::world(&rt.lua)
-                            .is_ok_and(|w| w.listening.contains(&r));
+                        let listening =
+                            rustudio_engine::runtime::world(&rt.lua).is_ok_and(|w| w.listening.contains(&r));
                         if listening || *frames_left == 0 {
                             rt.fire(r, "Triggered", vec![]);
                             rt.dispatch();
@@ -1975,10 +1782,7 @@ fn fire_trigger(rt: &Runtime, t: &Trigger, log: &mut Vec<(Level, String)>) {
             Err(_) => false,
         };
         if !answered {
-            log.push((
-                Level::Warn,
-                format!("--action: no plugin menu is open to answer {choice:?}"),
-            ));
+            log.push((Level::Warn, format!("--action: no plugin menu is open to answer {choice:?}")));
         }
         return;
     }
@@ -1996,12 +1800,8 @@ fn fire_trigger(rt: &Runtime, t: &Trigger, log: &mut Vec<(Level, String)>) {
         // RUSTUDIO_PLUGIN_TRACE: each UI fire and whether anything listens
         // on the object (checks/plugins/ui/check.py's corpus clicks).
         if std::env::var_os("RUSTUDIO_PLUGIN_TRACE").is_some() {
-            let listening =
-                rustudio_engine::runtime::world(&rt.lua).is_ok_and(|w| w.listening.contains(r));
-            log.push((
-                Level::Info,
-                format!("plugin-ui: {ev} {r:?} listening {listening}"),
-            ));
+            let listening = rustudio_engine::runtime::world(&rt.lua).is_ok_and(|w| w.listening.contains(r));
+            log.push((Level::Info, format!("plugin-ui: {ev} {r:?} listening {listening}")));
         }
         rt.fire(*r, ev, vec![]);
         rt.dispatch();
@@ -2041,10 +1841,10 @@ fn fire_trigger(rt: &Runtime, t: &Trigger, log: &mut Vec<(Level, String)>) {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod ui_tests;
+#[cfg(test)]
 #[path = "tests_services.rs"]
 mod tests_services;
 #[cfg(test)]
 #[path = "tests_webstream.rs"]
 mod tests_webstream;
-#[cfg(test)]
-mod ui_tests;

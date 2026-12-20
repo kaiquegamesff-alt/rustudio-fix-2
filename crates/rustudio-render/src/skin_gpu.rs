@@ -18,8 +18,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use egui_wgpu::wgpu;
 use glam::Vec3;
+use egui_wgpu::wgpu;
 use wgpu::util::DeviceExt;
 
 use rustudio_core::math::Xform;
@@ -142,13 +142,7 @@ impl SkinGpu {
 
     pub fn new(device: &wgpu::Device, compute: bool) -> Self {
         if !compute {
-            return SkinGpu {
-                pipeline: None,
-                sources: HashMap::new(),
-                jobs: HashMap::new(),
-                due: Vec::new(),
-                bytes: 0,
-            };
+            return SkinGpu { pipeline: None, sources: HashMap::new(), jobs: HashMap::new(), due: Vec::new(), bytes: 0 };
         }
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("skinning"),
@@ -162,21 +156,10 @@ impl SkinGpu {
             compilation_options: Default::default(),
             cache: crate::pipeline_cache::current(),
         });
-        SkinGpu {
-            pipeline: Some(pipeline),
-            sources: HashMap::new(),
-            jobs: HashMap::new(),
-            due: Vec::new(),
-            bytes: 0,
-        }
+        SkinGpu { pipeline: Some(pipeline), sources: HashMap::new(), jobs: HashMap::new(), due: Vec::new(), bytes: 0 }
     }
 
-    fn source(
-        &mut self,
-        device: &wgpu::Device,
-        key: &str,
-        base: &crate::skin::Base,
-    ) -> Arc<Source> {
+    fn source(&mut self, device: &wgpu::Device, key: &str, base: &crate::skin::Base) -> Arc<Source> {
         if let Some(s) = self.sources.get(key) {
             return s.clone();
         }
@@ -199,10 +182,7 @@ impl SkinGpu {
         });
         self.bytes += (data.len() * 16) as u64;
         rustudio_core::bench::add("skin_upload_bytes", 0.0, (data.len() * 16) as u64);
-        let s = Arc::new(Source {
-            buf,
-            corners: n as u32,
-        });
+        let s = Arc::new(Source { buf, corners: n as u32 });
         self.sources.insert(key.to_string(), s.clone());
         s
     }
@@ -217,15 +197,14 @@ impl SkinGpu {
         vbuf: &wgpu::Buffer,
         req: &Request,
     ) {
-        let Some(pipeline) = self.pipeline.clone() else {
-            return;
-        };
+        let Some(pipeline) = self.pipeline.clone() else { return };
         let src = self.source(device, req.key, req.base);
         let bones = req.palette.len().max(1) as u32;
         let vbuf_id = vbuf as *const wgpu::Buffer as usize;
-        let stale = self.jobs.get(&slot).is_none_or(|j| {
-            j.bones != bones || j.corners != src.corners || j.vbuf_id != vbuf_id || j.slot != slot
-        });
+        let stale = self
+            .jobs
+            .get(&slot)
+            .is_none_or(|j| j.bones != bones || j.corners != src.corners || j.vbuf_id != vbuf_id || j.slot != slot);
         if stale {
             let palette = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("skin palette"),
@@ -243,36 +222,13 @@ impl SkinGpu {
                 label: Some("skinning"),
                 layout: &pipeline.get_bind_group_layout(0),
                 entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: params.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: src.buf.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: palette.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: vbuf.as_entire_binding(),
-                    },
+                    wgpu::BindGroupEntry { binding: 0, resource: params.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: src.buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 2, resource: palette.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 3, resource: vbuf.as_entire_binding() },
                 ],
             });
-            self.jobs.insert(
-                slot,
-                Job {
-                    palette,
-                    params,
-                    bind,
-                    bones,
-                    corners: src.corners,
-                    slot,
-                    vbuf_id,
-                },
-            );
+            self.jobs.insert(slot, Job { palette, params, bind, bones, corners: src.corners, slot, vbuf_id });
         }
         let job = &self.jobs[&slot];
         let rows: Vec<[f32; 4]> = req
@@ -299,12 +255,7 @@ impl SkinGpu {
             [to_part.x, to_part.y, to_part.z, 0.0],
             [from_part.x, from_part.y, from_part.z, 0.0],
             [e.x, e.y, e.z, 0.0],
-            [
-                f32::from_bits(src.corners),
-                f32::from_bits(req.palette.len() as u32),
-                0.0,
-                0.0,
-            ],
+            [f32::from_bits(src.corners), f32::from_bits(req.palette.len() as u32), 0.0, 0.0],
             [o.x, o.y, o.z, 0.0],
         ];
         queue.write_buffer(&job.params, 0, bytemuck::cast_slice(&params));
@@ -343,10 +294,7 @@ impl SkinGpu {
             self.due.clear();
             return;
         };
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("skinning"),
-            timestamp_writes: None,
-        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("skinning"), timestamp_writes: None });
         pass.set_pipeline(pipeline);
         for slot in self.due.drain(..) {
             if let Some(j) = self.jobs.get(&slot) {

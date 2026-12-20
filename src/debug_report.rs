@@ -19,9 +19,9 @@ use rustudio_core::ios_dialog as rfd;
 use egui::{Align2, Color32, RichText, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use egui::{CornerRadius, Margin, Stroke};
+use rustudio_core::log::{self as core_log, LogLine};
 #[cfg(not(target_arch = "wasm32"))]
 use rustudio_core::log::Level;
-use rustudio_core::log::{self as core_log, LogLine};
 use rustudio_core::time::Instant;
 use rustudio_engine::theme;
 
@@ -84,15 +84,11 @@ mod web_bridge {
     }
 
     pub fn get_tag() -> String {
-        call0("getTag")
-            .and_then(|v| v.as_string())
-            .unwrap_or_default()
+        call0("getTag").and_then(|v| v.as_string()).unwrap_or_default()
     }
 
     pub fn get_sid() -> String {
-        call0("getSid")
-            .and_then(|v| v.as_string())
-            .unwrap_or_default()
+        call0("getSid").and_then(|v| v.as_string()).unwrap_or_default()
     }
 
     pub fn set_config(enabled: bool, tag: &str) {
@@ -213,14 +209,15 @@ fn read_diagnostics_tail(verbose: bool) -> String {
     let Some(path) = rustudio_core::diagnostics::path() else {
         return String::new();
     };
+    read_diag_file_tail(path, verbose)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_diag_file_tail(path: &std::path::Path, verbose: bool) -> String {
     let Ok(text) = std::fs::read_to_string(path) else {
         return String::new();
     };
-    let limit = if verbose {
-        DIAG_TAIL_LINES_VERBOSE
-    } else {
-        DIAG_TAIL_LINES_NORMAL
-    };
+    let limit = if verbose { DIAG_TAIL_LINES_VERBOSE } else { DIAG_TAIL_LINES_NORMAL };
     let filtered: Vec<&str> = text
         .lines()
         .filter(|l| {
@@ -228,6 +225,8 @@ fn read_diagnostics_tail(verbose: bool) -> String {
                 || l.contains(" WARN ")
                 || l.contains(" ERROR ")
                 || l.contains("rustudio::crash")
+                || l.contains("rustudio::gpu")
+                || l.contains("rustudio::mem")
         })
         .collect();
     let start = filtered.len().saturating_sub(limit);
@@ -235,12 +234,85 @@ fn read_diagnostics_tail(verbose: bool) -> String {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn format_output_tail(output: &[LogLine], verbose: bool) -> String {
-    let limit = if verbose {
-        OUTPUT_TAIL_LINES_VERBOSE
+fn crash_pid_from_name(crash_name: &str) -> Option<&str> {
+    let stem = crash_name.strip_suffix(".txt")?;
+    let (_, pid) = stem.rsplit_once('-')?;
+    (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())).then_some(pid)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_previous_session_diag_tail_in(
+    diag_dir: &std::path::Path,
+    current_log: Option<&std::path::Path>,
+    crash_name: Option<&str>,
+    verbose: bool,
+) -> String {
+    let entries = std::fs::read_dir(diag_dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path());
+
+    let chosen = if let Some(name) = crash_name {
+        let Some(pid) = crash_pid_from_name(name) else {
+            return String::new();
+        };
+        let suffix = format!("-{pid}.log");
+        entries
+            .filter(|p| {
+                current_log != Some(p.as_path())
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("rustudio-") && n.ends_with(&suffix))
+            })
+            .max()
     } else {
-        OUTPUT_TAIL_LINES_NORMAL
+        // OS OOM kills (e.g. iOS Jetsam / Android LMK SIGKILL) terminate the
+        // process before a crash `.txt` can be written. Fall back to the most
+        // recent prior session log when it contains warnings, errors, or memory
+        // telemetry so Jetsam kills remain diagnosable.
+        entries
+            .filter(|p| {
+                current_log != Some(p.as_path())
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("rustudio-") && n.ends_with(".log"))
+            })
+            .max()
     };
+    let Some(path) = chosen else {
+        return String::new();
+    };
+    let tail = read_diag_file_tail(&path, verbose);
+    if crash_name.is_none()
+        && !verbose
+        && !tail.lines().any(|l| {
+            l.contains(" WARN ")
+                || l.contains(" ERROR ")
+                || l.contains("rustudio::crash")
+                || l.contains("rustudio::mem")
+        })
+    {
+        return String::new();
+    }
+    tail
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_previous_session_diag_tail(crash_name: Option<&str>, verbose: bool) -> String {
+    let Some(current) = rustudio_core::diagnostics::path() else {
+        return String::new();
+    };
+    let Some(dir) = current.parent() else {
+        return String::new();
+    };
+    read_previous_session_diag_tail_in(dir, Some(current), crash_name, verbose)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn format_output_tail(output: &[LogLine], verbose: bool) -> String {
+    let limit = if verbose { OUTPUT_TAIL_LINES_VERBOSE } else { OUTPUT_TAIL_LINES_NORMAL };
     let filtered: Vec<String> = output
         .iter()
         .filter(|l| verbose || matches!(l.level, Level::Warn | Level::Error | Level::System))
@@ -269,6 +341,7 @@ pub fn build_desktop_report(
     let verbose = rustudio_core::rustudio_settings::debug_logging();
     let output_tail = format_output_tail(output, verbose);
     let diag_tail = read_diagnostics_tail(verbose);
+    let prev_diag_tail = read_previous_session_diag_tail(crash.map(|(name, _)| name.as_str()), verbose);
     let crash_block = crash.map(|(name, body)| format!("file={name}\n{body}"));
 
     let mut sections: Vec<(&str, &str)> = Vec::new();
@@ -277,6 +350,9 @@ pub fn build_desktop_report(
     }
     if !diag_tail.is_empty() {
         sections.push(("diag", &diag_tail));
+    }
+    if !prev_diag_tail.is_empty() {
+        sections.push(("prev_diag", &prev_diag_tail));
     }
     if let Some(ref c) = crash_block {
         sections.push(("crash", c));
@@ -288,8 +364,7 @@ pub fn build_desktop_report(
 #[cfg(not(target_arch = "wasm32"))]
 fn post_report_batches(url: &str, report: &str) -> Result<(), String> {
     let scrubbed = core_log::scrub_secrets(report);
-    let batches =
-        core_log::chunk_report_payload(&scrubbed, SEND_BATCH_MAX_BYTES, SEND_BATCH_MAX_LINES);
+    let batches = core_log::chunk_report_payload(&scrubbed, SEND_BATCH_MAX_BYTES, SEND_BATCH_MAX_LINES);
     if batches.is_empty() {
         return Err("Report is empty".into());
     }
@@ -379,11 +454,8 @@ impl DebugReportDialog {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.latest_crash = latest_crash_report();
-            if self.latest_crash.is_some()
-                && (include_crash_by_default || !self.unseen_crashes.is_empty())
-            {
-                self.include_crash = true;
-            }
+            self.include_crash = self.latest_crash.is_some()
+                && (include_crash_by_default || !self.unseen_crashes.is_empty());
         }
     }
 
@@ -418,10 +490,7 @@ impl DebugReportDialog {
                             core_log::record_debug("report", &format!("sent debug report id={id}"));
                             SendState::Sent { report_id: id }
                         }
-                        Err(error) => SendState::Failed {
-                            report_id: id,
-                            error,
-                        },
+                        Err(error) => SendState::Failed { report_id: id, error },
                     };
                 }
             }
@@ -513,11 +582,7 @@ impl DebugReportDialog {
                     .inner_margin(Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(label)
-                                    .color(Color32::from_rgb(245, 214, 216))
-                                    .size(12.5),
-                            );
+                            ui.label(RichText::new(label).color(Color32::from_rgb(245, 214, 216)).size(12.5));
                             ui.add_space(6.0);
                             if ui.button("Send Debug Report…").clicked() {
                                 self.crash_banner_dismissed = true;
@@ -975,10 +1040,7 @@ mod tests {
     #[test]
     fn debug_report_url_uses_env_override_or_default() {
         assert_eq!(resolve_debug_report_url(None), DEFAULT_DEBUG_REPORT_URL);
-        assert_eq!(
-            resolve_debug_report_url(Some("   ")),
-            DEFAULT_DEBUG_REPORT_URL
-        );
+        assert_eq!(resolve_debug_report_url(Some("   ")), DEFAULT_DEBUG_REPORT_URL);
         assert_eq!(
             resolve_debug_report_url(Some("http://127.0.0.1:8088/__debug_log")),
             "http://127.0.0.1:8088/__debug_log"
@@ -1021,10 +1083,7 @@ mod tests {
                 text: "Physics warning".into(),
             },
         ];
-        let crash = (
-            "20260102-020000-222.txt".to_string(),
-            "panic at foo.rs:42".to_string(),
-        );
+        let crash = ("20260102-020000-222.txt".to_string(), "panic at foo.rs:42".to_string());
         let report = build_desktop_report("nat-1a2b", "happened in Play", &output, Some(&crash));
         assert!(report.starts_with("[nat-1a2b] [boot] platform="));
         assert!(report.contains("sid=nat-1a2b"));
@@ -1033,5 +1092,56 @@ mod tests {
         assert!(!report.contains("SECRET123"));
         assert!(report.contains("Physics warning"));
         assert!(report.contains("[nat-1a2b] [crash] panic at foo.rs:42"));
+    }
+
+    #[test]
+    fn crash_session_diag_tail_finds_matching_pid_log() {
+        let dir = std::env::temp_dir().join(format!("rustudio-prev-diag-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let prev = dir.join("rustudio-20261214-085300-000-26503.log");
+        let cur = dir.join("rustudio-20261214-085321-000-27000.log");
+        std::fs::write(
+            &prev,
+            "2026-12-14T08:53:01Z INFO rustudio::gpu \"GPU: PowerVR Rogue GE8320\"\n\
+             2026-12-14T08:53:17Z ERROR rustudio::gpu \"out of GPU memory: In Device::create_buffer\"\n",
+        )
+        .unwrap();
+        std::fs::write(&cur, "2026-12-14T08:53:21Z INFO rustudio \"boot\"\n").unwrap();
+
+        let tail = read_previous_session_diag_tail_in(&dir, Some(&cur), Some("20261214-155318-26503.txt"), false);
+        assert!(tail.contains("PowerVR Rogue GE8320"));
+        assert!(tail.contains("In Device::create_buffer"));
+
+        // Without a crash file (e.g. iOS Jetsam SIGKILL), fall back to the
+        // newest prior session log when it contains errors, warnings, or mem telemetry.
+        let jetsam_tail = read_previous_session_diag_tail_in(&dir, Some(&cur), None, false);
+        assert!(jetsam_tail.contains("In Device::create_buffer"));
+
+        for name in [Some("unknown.txt"), Some("crash-123.txt"), Some("crash-27000.txt")] {
+            assert!(read_previous_session_diag_tail_in(&dir, Some(&cur), name, false).is_empty());
+        }
+
+        // A clean prior session with only GPU boot INFO should not pollute `prev_diag`
+        // when there is no crash file.
+        let clean = dir.join("rustudio-20261214-085310-000-26999.log");
+        std::fs::write(
+            &clean,
+            "2026-12-14T08:53:10Z INFO rustudio::gpu \"GPU: Apple A13 GPU\"\n",
+        )
+        .unwrap();
+        assert!(read_previous_session_diag_tail_in(&dir, Some(&cur), None, false).is_empty());
+
+        // Memory telemetry (`rustudio::mem`) is retained in non-verbose tails.
+        let mem = dir.join("rustudio-20261214-085315-000-26998.log");
+        std::fs::write(
+            &mem,
+            "2026-12-14T08:53:15Z INFO rustudio::mem \"[mem] heartbeat: footprint=950 MiB, avail=210 MiB\"\n",
+        )
+        .unwrap();
+        let mem_tail = read_previous_session_diag_tail_in(&dir, Some(&cur), None, false);
+        assert!(mem_tail.contains("footprint=950 MiB"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

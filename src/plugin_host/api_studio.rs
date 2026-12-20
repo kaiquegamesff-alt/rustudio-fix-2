@@ -16,20 +16,13 @@ use rbx_dom_weak::types::Ref;
 
 use super::*;
 
-pub fn call(
-    lua: &Lua,
-    class: &str,
-    name: &str,
-    _this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, class: &str, name: &str, _this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if class != "Plugin" {
         return None;
     }
     let r = match name {
         "OpenScript" => (|| {
-            let script =
-                opt_inst(&argv(args, 1)).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
+            let script = opt_inst(&argv(args, 1)).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
             let is_src = world(lua)?
                 .d()
                 .class_of(script)
@@ -67,12 +60,7 @@ pub fn call(
             if let Ok(mut p) = PENDING_TOOL.lock() {
                 *p = Some(tool.name.to_string());
             }
-            push(
-                lua,
-                vm::EditorRequest::SelectRibbonTool {
-                    tool: tool.name.clone(),
-                },
-            );
+            push(lua, vm::EditorRequest::SelectRibbonTool { tool: tool.name.clone() });
             ret0()
         })(),
         // The Model tab's CSG tools (measured in Studio; checks/plugins/
@@ -83,9 +71,7 @@ pub fn call(
         "Union" | "Negate" | "Separate" | "Intersect" => (|| {
             let parts = arg_instances(args, 1)?;
             if parts.is_empty() {
-                return Err(rt_err(format!(
-                    "{name} function requires instances; no instances passed."
-                )));
+                return Err(rt_err(format!("{name} function requires instances; no instances passed.")));
             }
             csg(lua, name, &parts)
         })(),
@@ -106,29 +92,17 @@ fn set_parent(lua: &Lua, r: Ref, p: Ref) -> mlua::Result<()> {
     let f: mlua::Function = match lua.named_registry_value::<mlua::Function>("plugin_set_parent") {
         Ok(f) => f,
         Err(_) => {
-            let f = lua
-                .load("local i, p = ... i.Parent = p")
-                .set_name("=plugin.csg")
-                .into_function()?;
+            let f = lua.load("local i, p = ... i.Parent = p").set_name("=plugin.csg").into_function()?;
             lua.set_named_registry_value("plugin_set_parent", f.clone())?;
             f
         }
     };
-    let pv = if p.is_some() {
-        inst_value(lua, p)?
-    } else {
-        Value::Nil
-    };
+    let pv = if p.is_some() { inst_value(lua, p)? } else { Value::Nil };
     f.call::<()>((inst_value(lua, r)?, pv))
 }
 
 fn parent_of(lua: &Lua, r: Ref) -> mlua::Result<Ref> {
-    Ok(world(lua)?
-        .d()
-        .dom
-        .get_by_ref(r)
-        .map(|i| i.parent())
-        .unwrap_or_else(Ref::none))
+    Ok(world(lua)?.d().dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none))
 }
 
 fn csg(lua: &Lua, name: &str, parts: &[Ref]) -> mlua::Result<MultiValue> {
@@ -156,10 +130,7 @@ fn csg(lua: &Lua, name: &str, parts: &[Ref]) -> mlua::Result<MultiValue> {
             let mut out = Vec::new();
             for p in parts {
                 let parent = parent_of(lua, *p)?;
-                let is_neg = world(lua)?
-                    .d()
-                    .class_of(*p)
-                    .is_some_and(|c| c == "NegateOperation");
+                let is_neg = world(lua)?.d().class_of(*p).is_some_and(|c| c == "NegateOperation");
                 // Negating a negative part gives its original part(s) back.
                 if is_neg {
                     out.extend(separate_one(lua, *p)?);
@@ -193,11 +164,7 @@ fn separate_one(lua: &Lua, op: Ref) -> mlua::Result<Vec<Ref>> {
         if !ops::is_part_operation(d, op) {
             return Ok(Vec::new());
         }
-        let parent = d
-            .dom
-            .get_by_ref(op)
-            .map(|i| i.parent())
-            .unwrap_or_else(Ref::none);
+        let parent = d.dom.get_by_ref(op).map(|i| i.parent()).unwrap_or_else(Ref::none);
         let sub = ops::decode_separate_dom(d, op).map_err(rt_err)?;
         (sub, parent)
     };
@@ -260,9 +227,7 @@ static PENDING_TOOL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(No
 /// End of the edit frame (PluginHost::tick): a plugin's SelectRibbonTool
 /// takes effect: the tool changes and the active plugin is deactivated.
 pub fn apply_pending_tool(lua: &Lua) -> mlua::Result<bool> {
-    let Some(tool) = PENDING_TOOL.lock().ok().and_then(|mut p| p.take()) else {
-        return Ok(false);
-    };
+    let Some(tool) = PENDING_TOOL.lock().ok().and_then(|mut p| p.take()) else { return Ok(false) };
     set_ribbon_tool(&tool);
     let active = vm::vm(lua).and_then(|v| v.active.and_then(|a| v.by_id(a).map(|p| p.root)));
     if let Some(root) = active {
@@ -283,9 +248,5 @@ pub fn set_ribbon_tool(name: &str) {
 
 fn ribbon_tool() -> String {
     let t = RIBBON_TOOL.lock().map(|t| t.clone()).unwrap_or_default();
-    if t.is_empty() {
-        "Select".into()
-    } else {
-        t
-    }
+    if t.is_empty() { "Select".into() } else { t }
 }

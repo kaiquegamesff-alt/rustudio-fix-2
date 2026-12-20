@@ -84,13 +84,7 @@ fn written_or(lua: &Lua, r: Ref, key: &str, dflt: Value) -> mlua::Result<Value> 
 }
 
 /// A saved / replicated property of the instance, else `dflt`.
-fn doc_or(
-    lua: &Lua,
-    r: Ref,
-    key: &str,
-    enum_name: Option<&str>,
-    dflt: Value,
-) -> mlua::Result<Value> {
+fn doc_or(lua: &Lua, r: Ref, key: &str, enum_name: Option<&str>, dflt: Value) -> mlua::Result<Value> {
     match doc_prop(lua, r, key)? {
         Some(v) => variant_to_lua(lua, &v, enum_name),
         None => Ok(dflt),
@@ -98,9 +92,7 @@ fn doc_or(
 }
 
 fn color3(lua: &Lua, c: [f32; 3]) -> mlua::Result<Value> {
-    Ok(Value::UserData(
-        lua.create_userdata(crate::ltypes::LColor3(c))?,
-    ))
+    Ok(Value::UserData(lua.create_userdata(crate::ltypes::LColor3(c))?))
 }
 
 pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Option<Value>> {
@@ -118,23 +110,14 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         ("StudioService", "GridSize") | ("Plugin", "GridSize") => {
             num(if e.snap_move { e.move_inc as f64 } else { 0.0 })
         }
-        ("StudioService", "RotateIncrement") => num(if e.snap_rotate {
-            e.rotate_inc as f64
-        } else {
-            0.0
-        }),
+        ("StudioService", "RotateIncrement") => {
+            num(if e.snap_rotate { e.rotate_inc as f64 } else { 0.0 })
+        }
         ("StudioService", "StudioLocaleId") => lstr(lua, "en_US")?,
-        ("StudioService", "Secrets") => lstr(
-            lua,
-            &rustudio_core::experience_security::load_local_secrets_json(),
-        )?,
-        ("StudioService", "UseLocalSpace") => {
-            written_or(lua, r, key, Value::Boolean(e.local_space))?
-        }
+        ("StudioService", "Secrets") => lstr(lua, &rustudio_core::experience_security::load_local_secrets_json())?,
+        ("StudioService", "UseLocalSpace") => written_or(lua, r, key, Value::Boolean(e.local_space))?,
         ("StudioService", "HoverInstance") => written_or(lua, r, key, Value::Nil)?,
-        ("StudioService", "AlignDraggedObjects") => {
-            written_or(lua, r, key, Value::Boolean(e.align_dragged))?
-        }
+        ("StudioService", "AlignDraggedObjects") => written_or(lua, r, key, Value::Boolean(e.align_dragged))?,
         ("StudioService", "PivotSnapToGeometry") => written_or(lua, r, key, Value::Boolean(false))?,
         ("Plugin", "CollisionEnabled") => Value::Boolean(e.collisions),
         ("DraggerService", _) => {
@@ -144,16 +127,12 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 "AngleSnapIncrement" => num(e.rotate_inc as f64),
                 "AnimateHover" => Value::Boolean(false),
                 "CollisionsEnabled" => Value::Boolean(e.collisions),
-                "DraggerCoordinateSpace" => enum_item(
-                    lua,
-                    "DraggerCoordinateSpace",
-                    if e.local_space { 0 } else { 1 },
-                )?,
-                "DraggerMovementMode" => enum_item(
-                    lua,
-                    "DraggerMovementMode",
-                    if e.physical_drag { 1 } else { 0 },
-                )?,
+                "DraggerCoordinateSpace" => {
+                    enum_item(lua, "DraggerCoordinateSpace", if e.local_space { 0 } else { 1 })?
+                }
+                "DraggerMovementMode" => {
+                    enum_item(lua, "DraggerMovementMode", if e.physical_drag { 1 } else { 0 })?
+                }
                 "GeometrySnapColor" => color3(lua, [1.0, 0.0, 1.0])?,
                 "HoverAnimateFrequency" => num(1.0),
                 "HoverLineThickness" => num(2.0),
@@ -180,28 +159,21 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
             "CurDocGUID" | "Username" => doc_or(lua, r, key, None, lstr(lua, "")?)?,
             "CurScriptLineNumber" => doc_or(lua, r, key, None, num(0.0))?,
             "IsIdle" => doc_or(lua, r, key, None, Value::Boolean(false))?,
-            "Status" => doc_or(
-                lua,
-                r,
-                key,
-                Some("CollaboratorStatus"),
-                enum_item(lua, "CollaboratorStatus", 0)?,
-            )?,
+            "Status" => doc_or(lua, r, key, Some("CollaboratorStatus"), enum_item(lua, "CollaboratorStatus", 0)?)?,
             _ => return Ok(None),
         },
         ("LiveSyncService", "HasSyncedInstances") => Value::Boolean(false),
         ("Studio", "LocalAssetsFolder") => {
-            return Err(rt_err(
-                "Unable to get property LocalAssetsFolder, type QDir",
-            ))
+            return Err(rt_err("Unable to get property LocalAssetsFolder, type QDir"))
         }
         // What CreatePluginAction / the drag gave the object (Studio's
         // defaults for a bare one: "", true, "").
-        ("PluginAction", "ActionId" | "StatusTip")
-        | ("PluginDragEvent", "Data" | "MimeType" | "Sender") => match prop_string(lua, r, key)? {
-            Some(s) => lstr(lua, &s)?,
-            None => written_or(lua, r, key, lstr(lua, "")?)?,
-        },
+        ("PluginAction", "ActionId" | "StatusTip") | ("PluginDragEvent", "Data" | "MimeType" | "Sender") => {
+            match prop_string(lua, r, key)? {
+                Some(s) => lstr(lua, &s)?,
+                None => written_or(lua, r, key, lstr(lua, "")?)?,
+            }
+        }
         ("PluginAction", "AllowBinding") => match doc_prop(lua, r, key)? {
             Some(Variant::Bool(b)) => Value::Boolean(b),
             _ => written_or(lua, r, key, Value::Boolean(true))?,
@@ -226,17 +198,10 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
     // (api-walk: ActiveScript = {} → "Instance expected, got table",
     // StudioLocaleId = {} → "string expected"; the right type → read only).
     match (class, key) {
-        ("StudioService", "ActiveScript")
-            if !matches!(value, Value::Nil) && opt_inst(value).is_none() =>
-        {
+        ("StudioService", "ActiveScript") if !matches!(value, Value::Nil) && opt_inst(value).is_none() => {
             return Err(type_err(key, "Instance", value));
         }
-        ("StudioService", "StudioLocaleId")
-            if !matches!(
-                value,
-                Value::String(_) | Value::Integer(_) | Value::Number(_)
-            ) =>
-        {
+        ("StudioService", "StudioLocaleId") if !matches!(value, Value::String(_) | Value::Integer(_) | Value::Number(_)) => {
             return Err(type_err(key, "string", value));
         }
         ("StudioService", "Secrets") => {
@@ -245,7 +210,8 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
             };
             let raw = s.to_str()?.to_string();
             let prev = rustudio_core::experience_security::load_local_secrets_json();
-            rustudio_core::experience_security::save_local_secrets_json(&raw).map_err(rt_err)?;
+            rustudio_core::experience_security::save_local_secrets_json(&raw)
+                .map_err(rt_err)?;
             if prev != raw {
                 let mut w = world(lua)?;
                 w.fire(r, "Changed", vec![Value::String(lua.create_string(key)?)]);
@@ -253,38 +219,19 @@ pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlu
             }
             return Ok(true);
         }
-        // A bool setting takes any value as its truthiness (Studio).
+        // A bool setting takes any value as its truthiness .
         ("StudioService", "UseLocalSpace") if !matches!(value, Value::Boolean(_)) => {
-            return newindex(
-                lua,
-                r,
-                class,
-                key,
-                &Value::Boolean(!matches!(value, Value::Nil)),
-            );
+            return newindex(lua, r, class, key, &Value::Boolean(!matches!(value, Value::Nil)));
         }
         _ => {}
     }
     let want = match (class, key) {
-        (
-            "DraggerService",
-            "AlignDraggedObjects"
-            | "AngleSnapEnabled"
-            | "AnimateHover"
-            | "CollisionsEnabled"
-            | "JointsEnabled"
-            | "LinearSnapEnabled"
-            | "ShowHover"
-            | "ShowPivotIndicator",
-        )
+        ("DraggerService", "AlignDraggedObjects" | "AngleSnapEnabled" | "AnimateHover"
+            | "CollisionsEnabled" | "JointsEnabled" | "LinearSnapEnabled" | "ShowHover"
+            | "ShowPivotIndicator")
         | ("StudioService", "UseLocalSpace") => "bool",
-        (
-            "DraggerService",
-            "AngleSnapIncrement"
-            | "HoverAnimateFrequency"
-            | "HoverThickness"
-            | "LinearSnapIncrement",
-        ) => "number",
+        ("DraggerService", "AngleSnapIncrement" | "HoverAnimateFrequency" | "HoverThickness"
+            | "LinearSnapIncrement") => "number",
         ("DraggerService", "GeometrySnapColor") => "Color3",
         ("DraggerService", "DraggerCoordinateSpace" | "DraggerMovementMode") => "EnumItem",
         _ => return Ok(false),
@@ -331,277 +278,15 @@ pub fn call(
             ret1(enum_item(lua, "InstanceFileSyncStatus", 0)?)
         })(),
         // The signed-in user's id (0 signed out), as plugin:GetStudioUserId.
-        "GetUserId" if class == "StudioService" => ret1(Value::Number(
-            crate::runtime::domains::plugin_api::user_id() as f64,
-        )),
+        "GetUserId" if class == "StudioService" => ret1(Value::Number(crate::runtime::domains::plugin_api::user_id() as f64)),
         // The emulated device's id ("default" when no device is emulated).
-        "GetDeviceAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let v = written_or(
-                lua,
-                this,
-                "__device",
-                Value::String(lua.create_string("default")?),
-            )?;
-            ret1(v)
-        })(),
-        "CreateDeviceAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let st = store(lua, this)?;
-            let devices: mlua::Table = match st.get::<Value>("__devices")? {
-                Value::Table(t) => t,
-                _ => {
-                    let t = lua.create_table()?;
-                    st.set("__devices", t.clone())?;
-                    t
-                }
-            };
-            let info = match arg(args, 1) {
-                Value::Table(t) => t,
-                _ => lua.create_table()?,
-            };
-            let next_n = st.get::<Option<i64>>("__device_seq")?.unwrap_or(0) + 1;
-            st.set("__device_seq", next_n)?;
-            let id = match info.get::<Option<String>>("Id")? {
-                Some(s) if !s.is_empty() => s,
-                _ => match info.get::<Option<String>>("Name")? {
-                    Some(s) if !s.is_empty() => s,
-                    _ => format!("custom_{next_n}"),
-                },
-            };
-            let copy = lua.create_table()?;
-            for pair in info.pairs::<Value, Value>() {
-                let (k, v) = pair?;
-                copy.set(k, v)?;
-            }
-            copy.set("Id", id.as_str())?;
-            devices.set(id.as_str(), copy)?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            lstr(lua, &id).and_then(ret1)
-        })(),
-        "GetDeviceListAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let list = lua.create_table()?;
-            list.push("default")?;
-            if let Value::Table(devices) = store(lua, this)?.get::<Value>("__devices")? {
-                for pair in devices.pairs::<String, Value>() {
-                    let (id, _) = pair?;
-                    list.push(id)?;
-                }
-            }
-            ret1(Value::Table(list))
-        })(),
-        "GetDeviceInfoAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let st = store(lua, this)?;
-            let id = match arg(args, 1) {
-                Value::String(s) => s
-                    .to_str()
-                    .ok()
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "default".into()),
-                _ => written_or(
-                    lua,
-                    this,
-                    "__device",
-                    Value::String(lua.create_string("default")?),
-                )
-                .ok()
-                .and_then(|v| match v {
-                    Value::String(s) => s.to_str().ok().map(|s| s.to_string()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| "default".into()),
-            };
-            if let Value::Table(devices) = st.get::<Value>("__devices")? {
-                if let Value::Table(found) = devices.get::<Value>(id.as_str())? {
-                    return ret1(Value::Table(found));
-                }
-            }
-            let info = lua.create_table()?;
-            info.set("Id", id.as_str())?;
-            info.set(
-                "Name",
-                if id == "default" {
-                    "Default"
-                } else {
-                    id.as_str()
-                },
-            )?;
-            let v2_new: mlua::Function = lua.globals().get::<mlua::Table>("Vector2")?.get("new")?;
-            let dflt_res = v2_new.call::<Value>((1920.0_f64, 1080.0_f64))?;
-            info.set(
-                "Resolution",
-                written_or(lua, this, "__resolution", dflt_res)?,
-            )?;
-            info.set(
-                "PixelDensity",
-                written_or(lua, this, "__pixel_density", Value::Number(1.0))?,
-            )?;
-            info.set(
-                "Orientation",
-                written_or(
-                    lua,
-                    this,
-                    "__orientation",
-                    enum_item(lua, "ScreenOrientation", 0)?,
-                )?,
-            )?;
-            ret1(Value::Table(info))
-        })(),
-        "GetSimulatorStateAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let state = lua.create_table()?;
-            state.set(
-                "Device",
-                written_or(
-                    lua,
-                    this,
-                    "__device",
-                    Value::String(lua.create_string("default")?),
-                )?,
-            )?;
-            state.set(
-                "Orientation",
-                written_or(
-                    lua,
-                    this,
-                    "__orientation",
-                    enum_item(lua, "ScreenOrientation", 0)?,
-                )?,
-            )?;
-            state.set(
-                "PixelDensity",
-                written_or(lua, this, "__pixel_density", Value::Number(1.0))?,
-            )?;
-            state.set(
-                "ScalingMode",
-                written_or(
-                    lua,
-                    this,
-                    "__scaling_mode",
-                    enum_item(lua, "DeviceSimulatorScalingMode", 0)?,
-                )?,
-            )?;
-            ret1(Value::Table(state))
-        })(),
-        "GetOrientationAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let v = written_or(
-                lua,
-                this,
-                "__orientation",
-                enum_item(lua, "ScreenOrientation", 0)?,
-            )?;
-            ret1(v)
-        })(),
-        "GetPixelDensityAsync" if class == "StudioDeviceSimulatorService" => {
-            written_or(lua, this, "__pixel_density", Value::Number(1.0)).and_then(ret1)
-        }
-        "GetResolutionAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let v2_new: mlua::Function = lua.globals().get::<mlua::Table>("Vector2")?.get("new")?;
-            let dflt = v2_new.call::<Value>((1920.0_f64, 1080.0_f64))?;
-            let v = written_or(lua, this, "__resolution", dflt)?;
-            ret1(v)
-        })(),
-        "GetScalingModeAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let v = written_or(
-                lua,
-                this,
-                "__scaling_mode",
-                enum_item(lua, "DeviceSimulatorScalingMode", 0)?,
-            )?;
-            ret1(v)
-        })(),
-        "SetDeviceAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            store(lua, this)?.set("__device", arg(args, 1))?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "SetOrientationAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            store(lua, this)?.set("__orientation", arg(args, 1))?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "SetPixelDensityAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            store(lua, this)?.set("__pixel_density", arg(args, 1))?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "SetResolutionAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            store(lua, this)?.set("__resolution", arg(args, 1))?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "SetScalingModeAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            store(lua, this)?.set("__scaling_mode", arg(args, 1))?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "StopSimulationAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let st = store(lua, this)?;
-            st.set("__device", "default")?;
-            st.set("__orientation", enum_item(lua, "ScreenOrientation", 0)?)?;
-            st.set("__pixel_density", 1.0_f64)?;
-            st.set(
-                "__scaling_mode",
-                enum_item(lua, "DeviceSimulatorScalingMode", 0)?,
-            )?;
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "RemoveDeviceAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let st = store(lua, this)?;
-            if let Value::String(s) = arg(args, 1) {
-                let id = s.to_str()?.to_owned();
-                if let Value::Table(devices) = st.get::<Value>("__devices")? {
-                    devices.set(id.as_str(), Value::Nil)?;
-                }
-                if let Value::String(cur) = st.get::<Value>("__device")? {
-                    if cur.to_str()?.to_owned() == id {
-                        st.set("__device", "default")?;
-                    }
-                }
-            }
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "UpdateDeviceAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            let st = store(lua, this)?;
-            if let (Value::String(s), Value::Table(patch)) = (arg(args, 1), arg(args, 2)) {
-                let id = s.to_str()?.to_owned();
-                let devices: mlua::Table = match st.get::<Value>("__devices")? {
-                    Value::Table(t) => t,
-                    _ => {
-                        let t = lua.create_table()?;
-                        st.set("__devices", t.clone())?;
-                        t
-                    }
-                };
-                let entry: mlua::Table = match devices.get::<Value>(id.as_str())? {
-                    Value::Table(t) => t,
-                    _ => {
-                        let t = lua.create_table()?;
-                        t.set("Id", id.as_str())?;
-                        devices.set(id.as_str(), t.clone())?;
-                        t
-                    }
-                };
-                for pair in patch.pairs::<Value, Value>() {
-                    let (k, v) = pair?;
-                    entry.set(k, v)?;
-                }
-            }
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
-        "SetSimulatorControlAsync" if class == "StudioDeviceSimulatorService" => (|| {
-            world(lua)?.fire(this, "ConfigurationChanged", vec![]);
-            ret0()
-        })(),
+        "GetDeviceAsync" if class == "StudioDeviceSimulatorService" => lstr(lua, "default").and_then(ret1),
         // The widget's close callback (called when the widget closes; no
         // plugin widget ever closes in rustudio's play session).
         "BindToClose" if rustudio_core::doc::is_a(class, "PluginGui") => (|| {
             let f = arg(args, 1);
             if !matches!(f, Value::Nil | Value::Function(_)) {
-                return Err(rt_err(format!(
-                    "Unable to cast {} to Function",
-                    f.type_name()
-                )));
+                return Err(rt_err(format!("Unable to cast {} to Function", f.type_name())));
             }
             store(lua, this)?.set("__close", f)?;
             ret0()
@@ -623,9 +308,7 @@ mod tests {
     #[test]
     fn device_simulator_get_device_is_default() {
         let mut d = Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let s = d.dom.insert(
             parent,
             InstanceBuilder::new("Script").with_name("T").with_property(
@@ -639,10 +322,7 @@ mod tests {
         rt.run_script_as(s, security::PLUGIN_IDENT);
         let out = rt.leave().output;
         assert!(out.iter().all(|(l, _)| *l != Level::Error), "{out:?}");
-        let got = out.iter().find_map(|(_, m)| {
-            m.strip_prefix("DEVICE ")
-                .map(|r| r.split("  —  ").next().unwrap_or(r).trim().to_string())
-        });
+        let got = out.iter().find_map(|(_, m)| m.strip_prefix("DEVICE ").map(|r| r.split("  —  ").next().unwrap_or(r).trim().to_string()));
         assert_eq!(got.as_deref(), Some("default"), "{out:?}");
     }
 }

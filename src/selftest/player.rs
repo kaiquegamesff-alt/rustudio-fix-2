@@ -1,7 +1,7 @@
 //! Self-test step for Roblox's default player scripts in Play: the
 //! PlayerModule (ControlModule + CameraModule), Animate and Health come from
 //! the Studio install and drive the character and camera. Expected numbers
-//! were measured in offline Studio (docs/MECHANICS.md, "Player controller").
+//! were measured in offline Studio .
 
 use egui::{Event, Key, Modifiers, PointerButton, Vec2};
 use glam::Vec3;
@@ -61,12 +61,7 @@ fn client_camera(ed: &Editor) -> Option<(f32, f32)> {
 }
 
 fn character_pos(ed: &Editor) -> Option<Vec3> {
-    ed.game
-        .play
-        .as_ref()?
-        .character
-        .as_ref()
-        .map(|c| c.body.pos)
+    ed.game.play.as_ref()?.character.as_ref().map(|c| c.body.pos)
 }
 
 impl SelfTest {
@@ -112,19 +107,9 @@ impl SelfTest {
                         // older one has all three in PlayerScripts.
                         let sp = d.find_child(root, "StarterPlayer");
                         let pm = sp.and_then(|sp| child(d, sp, "PlayerModule"));
-                        let current = names(
-                            pm,
-                            &[
-                                "PlayerScriptsLoader",
-                                "CameraModule",
-                                "ControlModule",
-                                "InputContexts",
-                            ],
-                        ) && names(ps, &["RbxCharacterSounds"]);
-                        let older = names(
-                            ps,
-                            &["PlayerModule", "PlayerScriptsLoader", "RbxCharacterSounds"],
-                        );
+                        let current = names(pm, &["PlayerScriptsLoader", "CameraModule", "ControlModule", "InputContexts"])
+                            && names(ps, &["RbxCharacterSounds"]);
+                        let older = names(ps, &["PlayerModule", "PlayerScriptsLoader", "RbxCharacterSounds"]);
                         (current || older, names(ch, &["Animate", "Health"]))
                     }
                     None => (false, false),
@@ -225,7 +210,7 @@ impl SelfTest {
                 // CameraInput: 0.5° per pixel of mouse motion × the
                 // MouseSensitivity setting (0.52 by default): Studio 0.747
                 // turns 0.04538 rad for 10 px
-                // (checks/humanoid-physics/feel/traces/studio-ias.log).
+                // .
                 let scale = rustudio_core::rustudio_settings::play_mouse_sensitivity();
                 let expected = -200.0 * 0.5 * 0.52 * scale;
                 self.pm.ok &= (turned - expected).abs() < 2.0;
@@ -242,8 +227,7 @@ impl SelfTest {
             }
             // Shift-lock on.
             66 if t >= 20 => {
-                let (mb, rel) = ed
-                    .game
+                let (mb, rel) = ed.game
                     .play
                     .as_ref()
                     .map(|s| (s.mouse_behavior, s.camera_relative))
@@ -253,12 +237,7 @@ impl SelfTest {
                 self.pm.notes.push(format!("Shift tapped inside one frame: shift-lock on (MouseBehavior LockCenter, RotationType CameraRelative): {on}"));
                 // MouseLockController's icon (PlayerMouse.Icon), drawn in the
                 // middle of the view with the system cursor hidden.
-                let icon = ed
-                    .game
-                    .play
-                    .as_ref()
-                    .and_then(|s| s.cursor_image.clone())
-                    .unwrap_or_default();
+                let icon = ed.game.play.as_ref().and_then(|s| s.cursor_image.clone()).unwrap_or_default();
                 let drawn = icon == "rbxasset://textures/MouseLockedCursor.png"
                     && ed.game.lock_center_held()
                     && ed.game.gui.pointer_override == Some(vp.center())
@@ -272,8 +251,7 @@ impl SelfTest {
             // Shift-lock off, then zoom all the way in.
             67 if t == 4 => self.queue.push(Event::ModifiersChanged(Modifiers::NONE)),
             67 if t == 20 => {
-                let off = ed
-                    .game
+                let off = ed.game
                     .play
                     .as_ref()
                     .is_some_and(|s| s.mouse_behavior == 0 && !s.camera_relative);
@@ -289,8 +267,7 @@ impl SelfTest {
             }
             67 if t >= 110 => {
                 let (dist, _) = client_camera(ed).unwrap_or((99.0, 0.0));
-                let (mb, rel) = ed
-                    .game
+                let (mb, rel) = ed.game
                     .play
                     .as_ref()
                     .map(|s| (s.mouse_behavior, s.camera_relative))
@@ -368,8 +345,7 @@ impl SelfTest {
                     self.pm.notes.push(format!("lock script: {e}"));
                 }
                 // (off the middle, so a release that jumps there shows)
-                self.queue
-                    .push(Event::PointerMoved(vp.center() + Vec2::new(60.0, 40.0)));
+                self.queue.push(Event::PointerMoved(vp.center() + Vec2::new(60.0, 40.0)));
             }
             68 if t == 75 => {
                 self.pm.yaw0 = client_camera(ed).map(|c| c.1).unwrap_or(0.0);
@@ -387,8 +363,7 @@ impl SelfTest {
                 let turned = (yaw - self.pm.yaw0 + 540.0).rem_euclid(360.0) - 180.0;
                 // The game's mouse is the middle of the view (where the lock
                 // icon is drawn), wherever the held system cursor is.
-                let centred =
-                    ed.game.lock_center_held() && ed.game.gui.pointer_override == Some(vp.center());
+                let centred = ed.game.lock_center_held() && ed.game.gui.pointer_override == Some(vp.center());
                 let hidden = ed.game.game_cursor_hidden;
                 let ok = held && mb == 1 && turned.abs() > 2.0 && centred && hidden;
                 self.pm.ok &= ok;
@@ -396,9 +371,10 @@ impl SelfTest {
                     "LockCenter from a client script, pointer off the view: grab held {held} (MouseBehavior {mb}), camera turned {turned:.1}°, game mouse at the view's middle {centred}, system cursor hidden {hidden}"
                 ));
                 ed.game.cursor_log.clear();
-                let err = ed
-                    .game
-                    .run_luau(Side::Client, "_G.__lockMode = Enum.MouseBehavior.Default");
+                let err = ed.game.run_luau(
+                    Side::Client,
+                    "_G.__lockMode = Enum.MouseBehavior.Default",
+                );
                 if let Some(e) = err {
                     self.pm.ok = false;
                     self.pm.notes.push(format!("default script: {e}"));

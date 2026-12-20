@@ -37,10 +37,10 @@ const DEFAULT_ATTEMPT_CAP: Duration = Duration::from_secs(30);
 /// Builds a [`ureq::Agent`] using Happy Eyeballs TCP connection racing while
 /// keeping `ureq`'s CONNECT proxy support, rustls TLS, pooling, and timeouts.
 pub fn agent_with_config(config: Config) -> Agent {
-    let connector =
-        ().chain(ConnectProxyConnector::default())
-            .chain(HappyEyeballsTcpConnector)
-            .chain(RustlsConnector::default());
+    let connector = ()
+        .chain(ConnectProxyConnector::default())
+        .chain(HappyEyeballsTcpConnector)
+        .chain(RustlsConnector::default());
     Agent::with_parts(config, connector, DefaultResolver::default())
 }
 
@@ -273,10 +273,7 @@ where
 }
 
 fn is_timeout_io(e: &io::Error) -> bool {
-    matches!(
-        e.kind(),
-        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-    )
+    matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)
 }
 
 /// TCP [`Transport`] wrapping a [`TcpStream`] opened by [`HappyEyeballsTcpConnector`].
@@ -411,19 +408,13 @@ mod tests {
     }
 
     fn v6(last: u16) -> SocketAddr {
-        SocketAddr::new(
-            IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last)),
-            443,
-        )
+        SocketAddr::new(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, last)), 443)
     }
 
     #[test]
     fn interleave_alternates_families_preserving_order() {
         let addrs = [v6(1), v6(2), v6(3), v4(1), v4(2)];
-        assert_eq!(
-            interleave_addrs(&addrs),
-            vec![v6(1), v4(1), v6(2), v4(2), v6(3)]
-        );
+        assert_eq!(interleave_addrs(&addrs), vec![v6(1), v4(1), v6(2), v4(2), v6(3)]);
 
         let v4_first = [v4(1), v4(2), v6(1)];
         assert_eq!(interleave_addrs(&v4_first), vec![v4(1), v6(1), v4(2)]);

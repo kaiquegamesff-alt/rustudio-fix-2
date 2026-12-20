@@ -37,15 +37,9 @@ pub struct Form {
 
 impl Form {
     /// As the side that makes it from its own rig holds it.
-    pub const OWN: Form = Form {
-        network: false,
-        plus_zero: false,
-    };
+    pub const OWN: Form = Form { network: false, plus_zero: false };
     /// A client's grip as its server has it, or a server's as its client has it.
-    pub const RECEIVED: Form = Form {
-        network: true,
-        plus_zero: true,
-    };
+    pub const RECEIVED: Form = Form { network: true, plus_zero: true };
 }
 
 /// RightGrip's C0: an R15 hand's RightGripAttachment's CFrame, else the
@@ -55,29 +49,20 @@ impl Form {
 /// "... 0 -1 0").
 pub fn grip_c0(d: &Document, hand: Ref, r15: bool, form: Form) -> CFrame {
     let att = if r15 {
-        d.find_named(hand, "RightGripAttachment")
-            .and_then(|a| match d.prop(a, "CFrame") {
-                Some(Variant::CFrame(cf)) => Some(cf),
-                _ => None,
-            })
+        d.find_named(hand, "RightGripAttachment").and_then(|a| match d.prop(a, "CFrame") {
+            Some(Variant::CFrame(cf)) => Some(cf),
+            _ => None,
+        })
     } else {
         None
     };
     if let Some(cf) = att {
-        return if form.network {
-            crate::replicate::replicated_cframe(&cf, false)
-        } else {
-            cf
-        };
+        return if form.network { crate::replicate::replicated_cframe(&cf, false) } else { cf };
     }
     let last = if form.plus_zero { 0.0 } else { -0.0 };
     Xform {
         pos: Vec3::new(0.0, if r15 { -0.2 } else { -1.0 }, 0.0),
-        rot: Mat3::from_cols(
-            Vec3::new(1.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, -1.0),
-            Vec3::new(-0.0, 1.0, last),
-        ),
+        rot: Mat3::from_cols(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0), Vec3::new(-0.0, 1.0, last)),
     }
     .to_cframe()
 }
@@ -104,27 +89,16 @@ fn grip_c1(d: &Document, tool: Ref) -> CFrame {
 /// `old`: where `r` came from. A player's own tool moving from its Backpack
 /// into its character names that player (`GrippedTool::owner`).
 pub fn gripped_tools(d: &Document, r: Ref, enters_ws: bool, old: Ref) -> Vec<GrippedTool> {
-    let Some(ws) = d.workspace() else {
-        return Vec::new();
-    };
+    let Some(ws) = d.workspace() else { return Vec::new() };
     let mut tools: Vec<Ref> = Vec::new();
     if d.class_of(r).is_some_and(|c| doc::is_a(&c, "Tool")) {
         tools.push(r);
     }
     if enters_ws {
-        tools.extend(
-            d.dom
-                .descendants_of(r)
-                .filter(|i| doc::is_a(&i.class, "Tool"))
-                .map(|i| i.referent()),
-        );
+        tools.extend(d.dom.descendants_of(r).filter(|i| doc::is_a(&i.class, "Tool")).map(|i| i.referent()));
     }
     let child = |p: Ref, name: &str| {
-        d.dom.get_by_ref(p)?.children().iter().copied().find(|c| {
-            d.dom
-                .get_by_ref(*c)
-                .is_some_and(|i| i.name == name && doc::is_a(&i.class, "BasePart"))
-        })
+        d.dom.get_by_ref(p)?.children().iter().copied().find(|c| d.dom.get_by_ref(*c).is_some_and(|i| i.name == name && doc::is_a(&i.class, "BasePart")))
     };
     tools
         .into_iter()
@@ -177,37 +151,25 @@ pub fn ungripped_welds(d: &Document, r: Ref, old_parent: Ref) -> Vec<Ref> {
     if old_parent.is_none() || !d.class_of(r).is_some_and(|c| doc::is_a(&c, "Tool")) {
         return Vec::new();
     }
-    if !d
-        .class_of(old_parent)
-        .is_some_and(|c| doc::is_a(&c, "Model"))
-    {
+    if !d.class_of(old_parent).is_some_and(|c| doc::is_a(&c, "Model")) {
         return Vec::new();
     }
     let Some(old_inst) = d.dom.get_by_ref(old_parent) else {
         return Vec::new();
     };
-    let Some(hum) = old_inst
-        .children()
-        .iter()
-        .copied()
-        .find(|c| d.class_of(*c).is_some_and(|k| doc::is_a(&k, "Humanoid")))
-    else {
+    let Some(hum) = old_inst.children().iter().copied().find(|c| d.class_of(*c).is_some_and(|k| doc::is_a(&k, "Humanoid"))) else {
         return Vec::new();
     };
     let r15 = rustudio_render::scene::enum_u32(d.prop(hum, "RigType")).unwrap_or(0) != 0;
     let hand_name = if r15 { "RightHand" } else { "Right Arm" };
     let Some(hand) = old_inst.children().iter().copied().find(|c| {
-        d.dom
-            .get_by_ref(*c)
-            .is_some_and(|i| i.name == hand_name && doc::is_a(&i.class, "BasePart"))
+        d.dom.get_by_ref(*c).is_some_and(|i| i.name == hand_name && doc::is_a(&i.class, "BasePart"))
     }) else {
         return Vec::new();
     };
     let handle = d.dom.get_by_ref(r).and_then(|t| {
         t.children().iter().copied().find(|c| {
-            d.dom
-                .get_by_ref(*c)
-                .is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
+            d.dom.get_by_ref(*c).is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
         })
     });
     let Some(hand_inst) = d.dom.get_by_ref(hand) else {
@@ -218,9 +180,7 @@ pub fn ungripped_welds(d: &Document, r: Ref, old_parent: Ref) -> Vec<Ref> {
         .iter()
         .copied()
         .filter(|c| {
-            let Some(i) = d.dom.get_by_ref(*c) else {
-                return false;
-            };
+            let Some(i) = d.dom.get_by_ref(*c) else { return false };
             if i.name != "RightGrip" || !doc::is_a(&i.class, "Weld") {
                 return false;
             }
@@ -242,17 +202,10 @@ pub fn right_grip_of(d: &Document, tool: Ref) -> Option<Ref> {
     if parent.is_none() || !d.class_of(parent).is_some_and(|c| doc::is_a(&c, "Model")) {
         return None;
     }
-    let handle = d
-        .dom
-        .get_by_ref(tool)?
-        .children()
-        .iter()
-        .copied()
-        .find(|c| {
-            d.dom
-                .get_by_ref(*c)
-                .is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
-        })?;
+    let handle = d.dom.get_by_ref(tool)?.children().iter().copied().find(|c| {
+        d.dom.get_by_ref(*c)
+            .is_some_and(|i| i.name == "Handle" && doc::is_a(&i.class, "BasePart"))
+    })?;
     let parent_inst = d.dom.get_by_ref(parent)?;
     let hum = parent_inst
         .children()
@@ -262,15 +215,12 @@ pub fn right_grip_of(d: &Document, tool: Ref) -> Option<Ref> {
     let r15 = rustudio_render::scene::enum_u32(d.prop(hum, "RigType")).unwrap_or(0) != 0;
     let hand_name = if r15 { "RightHand" } else { "Right Arm" };
     let hand = parent_inst.children().iter().copied().find(|c| {
-        d.dom
-            .get_by_ref(*c)
+        d.dom.get_by_ref(*c)
             .is_some_and(|i| i.name == hand_name && doc::is_a(&i.class, "BasePart"))
     })?;
     let hand_inst = d.dom.get_by_ref(hand)?;
     hand_inst.children().iter().copied().find(|c| {
-        let Some(i) = d.dom.get_by_ref(*c) else {
-            return false;
-        };
+        let Some(i) = d.dom.get_by_ref(*c) else { return false };
         i.name == "RightGrip"
             && doc::is_a(&i.class, "Weld")
             && matches!(d.prop(*c, "Part1"), Some(Variant::Ref(p1)) if p1 == handle)
@@ -282,25 +232,14 @@ pub fn right_grip_of(d: &Document, tool: Ref) -> Option<Ref> {
 /// its Handle's CanCollide is false before any script runs (the same
 /// ancestry path). Returns the Handles turned off.
 pub fn grip_at_load(d: &mut Document) -> Vec<Ref> {
-    let Some(ws) = d.workspace() else {
-        return Vec::new();
-    };
-    let tools: Vec<Ref> = d
-        .dom
-        .descendants_of(ws)
-        .filter(|i| doc::is_a(&i.class, "Tool"))
-        .map(|i| i.referent())
-        .collect();
-    let gripped: Vec<GrippedTool> = tools
-        .into_iter()
-        .flat_map(|t| gripped_tools(d, t, false, Ref::none()))
-        .collect();
+    let Some(ws) = d.workspace() else { return Vec::new() };
+    let tools: Vec<Ref> = d.dom.descendants_of(ws).filter(|i| doc::is_a(&i.class, "Tool")).map(|i| i.referent()).collect();
+    let gripped: Vec<GrippedTool> = tools.into_iter().flat_map(|t| gripped_tools(d, t, false, Ref::none())).collect();
     let mut handles = Vec::new();
     for g in gripped {
         if g.turn_off_collide {
             if let Some(i) = d.dom.get_by_ref_mut(g.handle) {
-                i.properties
-                    .insert(ustr("CanCollide"), Variant::Bool(false));
+                i.properties.insert(ustr("CanCollide"), Variant::Bool(false));
             }
             handles.push(g.handle);
         }
@@ -337,15 +276,8 @@ mod tests {
     /// The measured Studio Play cases, run as a server Script.
     fn run(source: &str, mode: RunMode) -> Vec<String> {
         let mut d = Document::new_place();
-        let parent = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
-        let s = d.dom.insert(
-            parent,
-            InstanceBuilder::new("Script")
-                .with_name("ToolGrip")
-                .with_property("Source", source.to_string()),
-        );
+        let parent = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let s = d.dom.insert(parent, InstanceBuilder::new("Script").with_name("ToolGrip").with_property("Source", source.to_string()));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, mode));
         rt.bind_globals().unwrap();
@@ -396,10 +328,8 @@ print("R6", h6.CanCollide)
             ),
             RunMode::Play,
         );
-        let o = out.join(
-            "
-",
-        );
+        let o = out.join("
+");
         assert!(o.contains("R15 false true true 1"), "{o}");
         assert!(o.contains("unequipped false"), "{o}");
         assert!(o.contains("script set true while held true"), "{o}");
@@ -410,48 +340,19 @@ print("R6", h6.CanCollide)
     fn saved_npc_tools_are_gripped_at_load() {
         let mut d = Document::new_place();
         let ws = d.workspace().unwrap();
-        let npc = d
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Bandit"));
+        let npc = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Bandit"));
         d.dom.insert(npc, InstanceBuilder::new("Humanoid"));
-        d.dom
-            .insert(npc, InstanceBuilder::new("Part").with_name("Right Arm"));
-        let tool = d
-            .dom
-            .insert(npc, InstanceBuilder::new("Tool").with_name("Steel Sword"));
-        let handle = d.dom.insert(
-            tool,
-            InstanceBuilder::new("Part")
-                .with_name("Handle")
-                .with_property("CanCollide", true),
-        );
-        let blade = d.dom.insert(
-            tool,
-            InstanceBuilder::new("Part")
-                .with_name("Blade")
-                .with_property("CanCollide", true),
-        );
+        d.dom.insert(npc, InstanceBuilder::new("Part").with_name("Right Arm"));
+        let tool = d.dom.insert(npc, InstanceBuilder::new("Tool").with_name("Steel Sword"));
+        let handle = d.dom.insert(tool, InstanceBuilder::new("Part").with_name("Handle").with_property("CanCollide", true));
+        let blade = d.dom.insert(tool, InstanceBuilder::new("Part").with_name("Blade").with_property("CanCollide", true));
         let ss = d.find_child(d.dom.root_ref(), "ServerStorage").unwrap();
         let stored = d.dom.insert(ss, InstanceBuilder::new("Tool"));
-        let stored_h = d.dom.insert(
-            stored,
-            InstanceBuilder::new("Part")
-                .with_name("Handle")
-                .with_property("CanCollide", true),
-        );
+        let stored_h = d.dom.insert(stored, InstanceBuilder::new("Part").with_name("Handle").with_property("CanCollide", true));
         assert_eq!(super::grip_at_load(&mut d), vec![handle]);
-        assert_eq!(
-            d.prop(handle, "CanCollide"),
-            Some(rbx_dom_weak::types::Variant::Bool(false))
-        );
-        assert_eq!(
-            d.prop(blade, "CanCollide"),
-            Some(rbx_dom_weak::types::Variant::Bool(true))
-        );
-        assert_eq!(
-            d.prop(stored_h, "CanCollide"),
-            Some(rbx_dom_weak::types::Variant::Bool(true))
-        );
+        assert_eq!(d.prop(handle, "CanCollide"), Some(rbx_dom_weak::types::Variant::Bool(false)));
+        assert_eq!(d.prop(blade, "CanCollide"), Some(rbx_dom_weak::types::Variant::Bool(true)));
+        assert_eq!(d.prop(stored_h, "CanCollide"), Some(rbx_dom_weak::types::Variant::Bool(true)));
     }
 
     #[test]
@@ -481,18 +382,9 @@ print("accessory", ah.CanCollide)
             ),
             RunMode::Play,
         );
-        let o = out.join(
-            "
-",
-        );
-        for want in [
-            "outside workspace true",
-            "model enters workspace false",
-            "no humanoid true",
-            "folder true",
-            "no arm true",
-            "accessory true",
-        ] {
+        let o = out.join("
+");
+        for want in ["outside workspace true", "model enters workspace false", "no humanoid true", "folder true", "no arm true", "accessory true"] {
             assert!(o.contains(want), "{want}: {o}");
         }
     }

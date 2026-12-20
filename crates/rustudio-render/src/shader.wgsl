@@ -72,7 +72,7 @@ fn pixel_probe_push(
 // rustudio viewport shader: sky, parts, lines, shadows and the final image.
 //
 // Lighting follows Roblox Studio's own shaders and measurements (see
-// docs/MECHANICS.md, "Lighting"): colours are linearised by squaring (gamma 2.0),
+// ): colours are linearised by squaring (gamma 2.0),
 // light = Ambient + max(OutdoorAmbient - Ambient, 0) x sky visibility
 // + sun x shadow + local lights, the scene is drawn into a float target,
 // and the post pass applies exposure, the tone mapper (Default: Studio's
@@ -315,12 +315,12 @@ fn sq(c: vec3<f32>) -> vec3<f32> {
     return c * c;
 }
 
-// DefaultUnifiedNeonFS.0..3: 4 * pow(1.35 * encoded Color3, 4).
+// neon shader.0..3: 4 * pow(1.35 * encoded Color3, 4).
 // Instance colours are already squared, so square again in linear space.
 const NEON_GLOW: f32 = 13.286025; // 4 * 1.35^4
 
 // See-through Neon, as Studio draws it (Laser Tag RenderDoc captures,
-// checks/laser-tag-parity/render/findings.md): DefaultUnifiedNeonFS writes
+// ): neon shader writes
 // e = sqrt(clamp(L × Exposure_DoFDistance.y)) (CB0[20].y = 0.25 × exposure)
 // with alpha 1 − visibility × Transparency, and the pipeline blends
 // SrcAlpha / InvSrcAlpha into the R10G10B10A2_UNORM scene, i.e. in that
@@ -357,12 +357,6 @@ const WATER_INSIDE_MIN_UP: f32 = 0.5;
 // 110 / (110 + x^2) times a smoothstep window to 0 at Range.
 const LIGHT_FADE_START: f32 = 0.71; // Studio light record: inner = 0.71 × Range (mech::LIGHT_INNER)
 const LIGHT_FALLOFF_K: f32 = 110.0;
-// Near-field core for Realistic (Future) local lights (lightcap-real):
-// Studio is 2–4× brighter within a few studs of a local light than the flat
-// inner plateau. Bounded smoothly so lamps right on a part never explode and
-// mid/long-range profiles (d >= ~8 studs) stay virtually unchanged.
-const LIGHT_CORE_BOOST: f32 = 3.0;
-const LIGHT_CORE_SIGMA: f32 = 3.8;
 
 /// ImageProcessFXCompositionLinearFS consumes linear scene values and emits
 /// the rational curve directly. Its coefficients already map to display colour;
@@ -389,9 +383,7 @@ fn light_falloff(d: f32, r: f32) -> f32 {
     let x = clamp(d, start, r) - start;
     let t = x / max(r - start, 1e-4);
     let window = 2.0 * t * t * t - 3.0 * t * t + 1.0;
-    let base = window * LIGHT_FALLOFF_K / (LIGHT_FALLOFF_K + x * x);
-    let u = d / LIGHT_CORE_SIGMA;
-    return base * (1.0 + LIGHT_CORE_BOOST * exp(-u * u));
+    return window * LIGHT_FALLOFF_K / (LIGHT_FALLOFF_K + x * x);
 }
 
 // Atmosphere: Studio's AdvSkyFS. The
@@ -963,9 +955,6 @@ fn part_out(v: PartIn) -> PartOut {
     let n = v.r0.xyz * (v.normal.x / s.x) + v.r1.xyz * (v.normal.y / s.y) + v.r2.xyz * (v.normal.z / s.z);
     var o: PartOut;
     o.clip = g.view_proj * vec4<f32>(rel, 1.0);
-    // Reverse-Z: a tiny stable nudge per part (size.w) so coplanar faces of
-    // two parts don't flicker.
-    o.clip.z = o.clip.z * (1.0 + v.size.w);
     var part_color = v.color;
     var has_vtint = 0u;
     var vcol_rgb = vec3<f32>(1.0);
@@ -1146,9 +1135,8 @@ fn evsm_visibility(m: vec4<f32>, z: f32) -> f32 {
     let dp = ep - m.x;
     let vn = max(m.w - m.z * m.z, mv2.y);
     let dn = en - m.z;
-    let bleed_cut = EVSM_BLEED_CUT * 0.65;
-    let pp = select(clamp((vp / (vp + dp * dp) - bleed_cut) / (1.0 - bleed_cut), 0.0, 1.0), 1.0, ep <= m.x);
-    let pn = select(clamp((vn / (vn + dn * dn) - bleed_cut) / (1.0 - bleed_cut), 0.0, 1.0), 1.0, en <= m.z);
+    let pp = select(clamp((vp / (vp + dp * dp) - EVSM_BLEED_CUT) / (1.0 - EVSM_BLEED_CUT), 0.0, 1.0), 1.0, ep <= m.x);
+    let pn = select(clamp((vn / (vn + dn * dn) - EVSM_BLEED_CUT) / (1.0 - EVSM_BLEED_CUT), 0.0, 1.0), 1.0, en <= m.z);
     return min(pp, pn);
 }
 
@@ -1336,7 +1324,7 @@ fn occ_transmit(a: vec3<f32>, b: vec3<f32>) -> f32 {
 }
 
 /// A shadowed local light (Shadows on) blocked by the parts between it and
-/// a surface (round 26, docs/MECHANICS.md): marched from a voxel out along the
+/// a surface (round 26,): marched from a voxel out along the
 /// normal (past the surface's own part) to half a voxel short of the light.
 fn light_occlusion(world: vec3<f32>, n: vec3<f32>, lpos: vec3<f32>) -> f32 {
     let v = g.lightocc.w;
@@ -1354,7 +1342,7 @@ fn light_occlusion(world: vec3<f32>, n: vec3<f32>, lpos: vec3<f32>) -> f32 {
 }
 
 // Baked local lights reduce both light and shadow evaluation to one grid
-// lookup, as in the Studio shader pack's non-HQ variants.
+// lookup, as in the Studio shader's non-HQ variants.
 fn local_grid_light(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     if (g.lightgrid.w <= 0.0) { return vec3<f32>(0.0); }
     let p = (world + n * 6.0) * 0.25 - g.lightgrid.xyz;
@@ -1795,7 +1783,7 @@ fn part_shade_low(in: PartOut, base: vec3<f32>, alpha: f32, kind: f32) -> vec4<f
         c = mix(c, fog_rgb_at(in_world), f);
     }
     if (see_through_neon) {
-        // DefaultUnifiedNeonFS transparent variant (#460): _1033 = vis * alpha.
+        // neon shader transparent variant (#460): _1033 = vis * alpha.
         let a = visibility * alpha;
         if (ENC_OUT) { return see_out(c, a, a); }
         return neon_over_scene(c, a, in.clip.xy);
@@ -1838,7 +1826,7 @@ fn low_light(world: vec3<f32>, n: vec3<f32>, nl: f32, lobe: f32, use_shadow_map:
         shadow = select(shadow, mapped, mapped >= 0.0);
     }
     let lamp = g.sun_color.rgb * g.sun_dir.w;
-    let direct = lamp * ndl + g.lamp1.rgb * back_light;
+    let direct = lamp * ndl + select(vec3<f32>(0.0), g.lamp1.rgb * back_light, !use_shadow_map);
     var out: LowLight;
     out.light = g.low_ambient.rgb + g.low_outdoor.rgb * grid.x * sky_gain()
         + local_grid_light(world, n) + direct * shadow * sun_cover();
@@ -1890,12 +1878,14 @@ fn shade_opaque_low(in: PartOut, use_shadow_map: bool) -> vec4<f32> {
         }
     } else if (layer >= 0 && u32(layer) < MAT_PARAM_LAYERS) {
         let kind_params = mat_params[5u * u32(layer) + 1u];
-        let tiling = mat_params[5u * u32(layer)].w;
-        let a = textureSampleGrad(mat_albedo, low_material_sampler,
-            mat_uv * tiling, layer, mat_dx * tiling, mat_dy * tiling);
         let shader_type = u32(kind_params.z + 0.5);
-        let tint = select(1.0, a.a, kind_params.w > 0.5 && shader_type != 10u && shader_type != 11u);
-        base = sq(mix(vec3<f32>(1.0), sqrt(max(base, vec3<f32>(0.0))), vec3<f32>(tint)) * a.rgb);
+        if (shader_type != 0u) {
+            let tiling = mat_params[5u * u32(layer)].w;
+            let a = textureSampleGrad(mat_albedo, low_material_sampler,
+                mat_uv * tiling, layer, mat_dx * tiling, mat_dy * tiling);
+            let tint = select(1.0, a.a, kind_params.w > 0.5 && shader_type != 10u && shader_type != 11u);
+            base = sq(mix(vec3<f32>(1.0), sqrt(max(base, vec3<f32>(0.0))), vec3<f32>(tint)) * a.rgb);
+        }
     }
     let packed = u32(pd.extra.y + 0.5);
     let faces = (packed >> 1u) & 0x3FFFFu;
@@ -2051,7 +2041,7 @@ fn part_shade(in: PartOut) -> vec4<f32> {
     // Studio's opaque pass ignores VARYING2.w and texel alpha (MeshPart
     // TextureID, SpecialMesh TextureId: transparent texels draw their RGB);
     // once scene.rs selects the translucent pass both multiply alpha
-    // (2026-11-13 Studio quads, docs/MECHANICS.md "Lighting model").
+    // (2026-11-13 Studio quads,).
     let translucent = alpha < 0.999;
     if (translucent) {
         alpha = alpha * pd.vtint.a;
@@ -2426,8 +2416,9 @@ fn part_shade(in: PartOut) -> vec4<f32> {
         let sv = lg.x;
         let shadow = sun_visibility_with_voxel(in_world, in_world, lg.y) * sun_cover();
         let med_env = select(vec3<f32>(0.0), env_cube(n, sv), spec_pred(32u, g.env_spec.z > 0.5));
+        let med_voxel_sun = spec_pred(16u, g.sun_color.w > 0.5) && !spec_pred(32u, g.env_spec.z > 0.5);
         let med_sun = g.sun_color.rgb * g.sun_dir.w * ndl * shadow * sun_cover()
-            + g.lamp1.rgb * clamp(-dot(n, l) * shadow, 0.0, 1.0);
+            + select(vec3<f32>(0.0), g.lamp1.rgb * clamp(-dot(n, l) * shadow, 0.0, 1.0), med_voxel_sun);
         let med_out = g.outdoor.rgb * sv * sky_gain();
         var med_loc = vec3<f32>(0.0);
         c = base * (g.ambient.rgb + med_out + med_env + med_sun);
@@ -2500,12 +2491,12 @@ fn part_shade(in: PartOut) -> vec4<f32> {
             sun_spec = fs * dterm * ndl * shadow * g.sun_color.rgb * g.sun_dir.w * spec_cover;
         }
         let sun_light = g.sun_color.rgb * g.sun_dir.w * ndl * shadow;
-        // Studio 0.750 DefaultUnifiedPlasticFS.3 applies visibility to
-        // the signed dot product before splitting Lamp0 and Lamp1. A
-        // back face can receive light when its Part does not cast shadows.
-        // GlassTransparentFS.8 has only a positive sun lobe in Realistic
-        // lighting. The Soft shader also uses Lamp1 on the reverse side.
-        let back = select(clamp(-dot(n, l) * shadow, 0.0, 1.0), 0.0, is_glass && !spec_pred(16u, g.sun_color.w > 0.5));
+        // CPU always writes Lamp1, but only
+        // the non-EVSM Voxel part shaders (variant .3: LightingStyle = Soft,
+        // PrioritizeLightingQuality = false) read Lamp1; every EVSM ShadowMap
+        // and Realistic variant (.4..8) omits Lamp1 completely.
+        let voxel_sun = spec_pred(16u, g.sun_color.w > 0.5) && !spec_pred(32u, g.env_spec.z > 0.5);
+        let back = select(0.0, clamp(-dot(n, l) * shadow, 0.0, 1.0), voxel_sun);
         // LQ TiledFS.0 uses AmbientColorNoIBL / SkyAmbientNoIBL and
         // geometric (vertex) normals, with no environment BRDF contribution.
         // Studio 0.750 GlassTransparentFS.8 scales diffuse irradiance
@@ -2544,7 +2535,6 @@ fn part_shade(in: PartOut) -> vec4<f32> {
             c += env_spec_term + sun_spec;
         }
 //#if PIXEL_PROBE
-        let voxel_sun = spec_pred(16u, g.sun_color.w > 0.5) && !spec_pred(32u, g.env_spec.z > 0.5);
         pp_flags |= 1u
             | select(0u, 2u, material_lq)
             | select(0u, 4u, voxel_sun)
@@ -2574,12 +2564,11 @@ fn part_shade(in: PartOut) -> vec4<f32> {
             let reflection = mix(local.diffuse, env_reflect(reflect(-v, n), rough, 1.0, false), sv)
                 * mix(vec3<f32>(1.0), base, 0.5);
             let env_glass = env_reflect(reflect(-v, n), rough, sv, false) * fe * sS * a * sun_cover() * sun_cover();
-            let glass_cov = clamp(alpha, 0.0, 1.0);
-            let grazing = 0.55 * (1.0 - nv) * (1.0 - nv) * glass_cov;
+            let grazing = 0.8 * (1.0 - nv) * (1.0 - nv) * clamp(2.0 * alpha, 0.0, 1.0);
 //#if STANDARD_BINDINGS
             var scene = vec4<f32>(0.0);
             if (alpha < 0.999) { scene = glass_scene_at(pd.rel, n, alpha); }
-            let tinted = scene.rgb * mix(vec3<f32>(1.0), sqrt(max(pd.color.rgb, vec3<f32>(0.0))), glass_cov * glass_cov);
+            let tinted = scene.rgb * mix(vec3<f32>(1.0), sqrt(max(pd.color.rgb, vec3<f32>(0.0))), clamp(2.0 * alpha, 0.0, 1.0));
             // GlassTransparentFS.8 _1111 includes alpha once here and
             // once in the scene composite below (the shader's intentional a²).
             let lit = mix(light * base * a, reflection, refl);
@@ -2618,7 +2607,7 @@ fn part_shade(in: PartOut) -> vec4<f32> {
     }
     // Premultiplied (see-through parts blend One, OneMinusSrcAlpha).
     let see_through_neon = kind > 0.5 && kind < 1.5 && alpha < 0.999;
-    // Fog (FogStart..FogEnd, FogColor); DefaultUnifiedNeonFS mixes Neon
+    // Fog (FogStart..FogEnd, FogColor); neon shader mixes Neon
     // toward the fog colour by the same visibility.
     var visibility = 1.0;
     if (g.fog.z > 0.5) {
@@ -2636,7 +2625,7 @@ fn part_shade(in: PartOut) -> vec4<f32> {
     pixel_probe_push(in.clip, 1.0, pp_flags, alpha, pp_albedo, pp_rough, n, pp_f0, pp_ambient, pp_sv, pp_outdoor, pp_lgy, pp_env_diff, pp_shadow, pp_env_spec, pp_fog, pp_sun_diff, pp_sun_spec, pp_local_diff, pp_local_spec, c);
 //#endif
     if (see_through_neon) {
-        // DefaultUnifiedNeonFS transparent variant (#460): _1033 = vis * alpha.
+        // neon shader transparent variant (#460): _1033 = vis * alpha.
         let a = visibility * alpha;
         // Drawn into the encoded scene: Studio's blend itself.
         if (ENC_OUT) { return see_out(c, a, a); }
@@ -3395,9 +3384,9 @@ fn terrain_shade(in: TerrainOut) -> vec4<f32> {
     let sun_diffuse = (1.0 - fr * sS) * g.sun_color.rgb * g.sun_dir.w * ndl * shadow;
     var light = (sky_diffuse + sun_diffuse) * (1.0 - metal)
         + g.ambient.rgb + g.outdoor.rgb * sv * sky_gain() + glow;
-    // The legacy terrain path lights back faces with Lamp1. The
-    // Realistic SmoothCluster fragment pass only reads Lamp0.
-    if (g.sun_color.w > 0.5) {
+    // The Voxel terrain path lights back faces with Lamp1; EVSM ShadowMap and
+    // Realistic terrain passes only read Lamp0.
+    if (g.sun_color.w > 0.5 && g.env_spec.z <= 0.5) {
         light += g.lamp1.rgb * max(-dot(n, l), 0.0);
     }
     let terrain_local = local_pbr(in_world, select(n, n0, g.sun_color.w > 0.5), v, rough, f0, 1.0 - metal, sS);
@@ -3595,7 +3584,6 @@ fn vs_part_wireframe(v: PartIn) -> WireOut {
     var o: WireOut;
     let rel = part_rel(v, g.cam_pos.xyz);
     o.clip = g.view_proj * vec4<f32>(rel, 1.0);
-    o.clip.z = o.clip.z * (1.0 + v.size.w);
     var col = v.color;
     if (v.vcol.a > 0.5) {
         col = vec4<f32>(sq(v.vcol.rgb), v.color.a);
@@ -3649,7 +3637,7 @@ fn vs_post(@builtin(vertex_index) i: u32) -> PostOut {
 
 fn bloom_source(hdr: vec3<f32>) -> vec3<f32> {
     // Studio's encoded scene target clamps sqrt(linear * 0.25) to
-    // [0, 1] (DefaultUnifiedNeonFS.1); bloom decodes it as 4 * rgb².
+    // [0, 1] (neon shader.1); bloom decodes it as 4 * rgb².
     // Our floating-point scene target needs the equivalent range limit.
     let c = clamp(hdr, vec3<f32>(0.0), vec3<f32>(4.0));
     let m = max(c.r, max(c.g, c.b));
@@ -4144,11 +4132,10 @@ fn fs_post(in: PostOut) -> @location(0) vec4<f32> {
     }
     c = tonemap(c * g.params.y);
 
-    // ColorCorrectionEffect (display space).
+    // ColorCorrectionEffect (display space; legacy fs_post fallback — Contrast -> Brightness -> Saturation -> TintColor).
     if (g.cc.w > 0.5) {
-        c = c + vec3<f32>(g.cc.x);
-        c = (c - vec3<f32>(0.5)) * (1.0 + g.cc.y) + vec3<f32>(0.5);
-        let luma = dot(c, vec3<f32>(0.299, 0.587, 0.114));
+        c = (c - vec3<f32>(0.5)) * (1.0 + g.cc.y) + vec3<f32>(0.5) + vec3<f32>(g.cc.x);
+        let luma = dot(c, vec3<f32>(0.34, 0.55, 0.11));
         c = mix(vec3<f32>(luma), c, 1.0 + g.cc.z);
         c = c * g.cc_tint.rgb;
     }
@@ -4292,21 +4279,25 @@ fn fs_ssao_apply(in: PostOut) -> @location(0) vec4<f32> {
         }
     }
     let d = ssao_lin(raw);
+    if (raw <= 0.0 || d > 0.99) {
+        return vec4<f32>(1.0);
+    }
     let o = 2.0 / full;
     let c = ssao_load(in.uv);
     let n0 = ssao_load(in.uv + vec2<f32>(o.x, 0.0));
     let n1 = ssao_load(in.uv - vec2<f32>(o.x, 0.0));
     let n2 = ssao_load(in.uv + vec2<f32>(0.0, o.y));
     let n3 = ssao_load(in.uv - vec2<f32>(0.0, o.y));
-    let k0 = select(0.0, 1.0, abs(n0.y - d) < SSAO_UPSAMPLE_DEPTH);
-    let k1 = select(0.0, 1.0, abs(n1.y - d) < SSAO_UPSAMPLE_DEPTH);
-    let k2 = select(0.0, 1.0, abs(n2.y - d) < SSAO_UPSAMPLE_DEPTH);
-    let k3 = select(0.0, 1.0, abs(n3.y - d) < SSAO_UPSAMPLE_DEPTH);
+    let th = max(SSAO_UPSAMPLE_DEPTH, d * 0.02);
+    let k0 = select(0.0, 1.0, abs(n0.y - d) < th);
+    let k1 = select(0.0, 1.0, abs(n1.y - d) < th);
+    let k2 = select(0.0, 1.0, abs(n2.y - d) < th);
+    let k3 = select(0.0, 1.0, abs(n3.y - d) < th);
     let m = k0 + k1 + k2 + k3;
     let s = n0.x * k0 + n1.x * k1 + n2.x * k2 + n3.x * k3;
     var ao = c.x;
-    if (any(textureDimensions(ssao_in) != vec2<u32>(full)) && abs(c.y - d) * m > 0.00004) {
-        ao = s / m;
+    if (any(textureDimensions(ssao_in) != vec2<u32>(full)) && abs(c.y - d) > th) {
+        ao = select(1.0, s / m, m > 0.0);
     }
     if (all(textureDimensions(ssao_in) == vec2<u32>(full))) {
         // Native event498: blend linear AO with a four-texel gather mean.

@@ -73,9 +73,7 @@ pub fn split(path: &str) -> Result<Vec<String>, String> {
             };
             let used = de.byte_offset();
             let tail = after[used..].trim_start();
-            rest = tail
-                .strip_prefix(']')
-                .ok_or_else(|| format!("{path:?}: missing ] after a quoted name"))?;
+            rest = tail.strip_prefix(']').ok_or_else(|| format!("{path:?}: missing ] after a quoted name"))?;
             out.push(name);
             rest = rest.strip_prefix('.').unwrap_or(rest);
         } else {
@@ -97,11 +95,7 @@ pub fn resolve(doc: &Document, path: &str) -> Result<Ref, String> {
     let p = path.trim();
     if let Some(hex) = p.strip_prefix('#') {
         let r: Ref = hex.parse().map_err(|_| format!("{p:?} isn't an id"))?;
-        return if doc.dom.get_by_ref(r).is_some() {
-            Ok(r)
-        } else {
-            Err(format!("No instance has id {p} (deleted?)"))
-        };
+        return if doc.dom.get_by_ref(r).is_some() { Ok(r) } else { Err(format!("No instance has id {p} (deleted?)")) };
     }
     let mut names = split(p)?;
     if names.first().is_some_and(|n| n == "game") {
@@ -110,39 +104,18 @@ pub fn resolve(doc: &Document, path: &str) -> Result<Ref, String> {
     let mut cur = doc.dom.root_ref();
     for (k, name) in names.iter().enumerate() {
         let inst = doc.dom.get_by_ref(cur).ok_or("the DataModel is missing")?;
-        let found = inst
-            .children()
-            .iter()
-            .copied()
-            .find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == *name));
+        let found = inst.children().iter().copied().find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == *name));
         match found {
             Some(c) => cur = c,
             None => {
-                let mut kids: Vec<String> = inst
-                    .children()
-                    .iter()
-                    .filter_map(|c| doc.dom.get_by_ref(*c))
-                    .map(|i| i.name.clone())
-                    .collect();
+                let mut kids: Vec<String> = inst.children().iter().filter_map(|c| doc.dom.get_by_ref(*c)).map(|i| i.name.clone()).collect();
                 let more = kids.len().saturating_sub(25);
                 kids.truncate(25);
-                let at = if k == 0 {
-                    "game".to_string()
-                } else {
-                    path_of_names(&names[..k])
-                };
+                let at = if k == 0 { "game".to_string() } else { path_of_names(&names[..k]) };
                 return Err(format!(
                     "{at} has no child named {name:?} (its children: {}{})",
-                    if kids.is_empty() {
-                        "none".into()
-                    } else {
-                        kids.join(", ")
-                    },
-                    if more > 0 {
-                        format!(", … {more} more")
-                    } else {
-                        String::new()
-                    }
+                    if kids.is_empty() { "none".into() } else { kids.join(", ") },
+                    if more > 0 { format!(", … {more} more") } else { String::new() }
                 ));
             }
         }
@@ -166,11 +139,7 @@ pub struct TreeQuery<'a> {
 /// filtered and paged: { total, items, next_offset }.
 pub fn list(doc: &Document, root: Ref, q: &TreeQuery) -> J {
     let filtered = q.class.is_some() || q.name.is_some();
-    let depth = if filtered && q.depth == 0 {
-        64
-    } else {
-        q.depth.max(1)
-    };
+    let depth = if filtered && q.depth == 0 { 64 } else { q.depth.max(1) };
     let name = q.name.as_ref().map(|n| n.to_lowercase());
     let mut total = 0usize;
     let mut items = Vec::new();
@@ -180,15 +149,9 @@ pub fn list(doc: &Document, root: Ref, q: &TreeQuery) -> J {
         .map(|i| i.children().iter().rev().map(|c| (*c, 1)).collect())
         .unwrap_or_default();
     while let Some((r, d)) = stack.pop() {
-        let Some(inst) = doc.dom.get_by_ref(r) else {
-            continue;
-        };
-        let class_ok = q
-            .class
-            .is_none_or(|c| rustudio_core::doc::is_a(inst.class.as_str(), c));
-        let name_ok = name
-            .as_ref()
-            .is_none_or(|n| inst.name.to_lowercase().contains(n));
+        let Some(inst) = doc.dom.get_by_ref(r) else { continue };
+        let class_ok = q.class.is_none_or(|c| rustudio_core::doc::is_a(inst.class.as_str(), c));
+        let name_ok = name.as_ref().is_none_or(|n| inst.name.to_lowercase().contains(n));
         if class_ok && name_ok {
             if total >= q.offset && items.len() < q.limit {
                 items.push(json!({
@@ -242,20 +205,7 @@ pub fn attribute_json(v: &Variant) -> J {
         Variant::UDim2(u) => json!([[u.x.scale, u.x.offset], [u.y.scale, u.y.offset]]),
         Variant::NumberRange(r) => json!([r.min, r.max]),
         Variant::BrickColor(b) => json!(b.to_string()),
-        Variant::CFrame(c) => json!([
-            c.position.x,
-            c.position.y,
-            c.position.z,
-            c.orientation.x.x,
-            c.orientation.x.y,
-            c.orientation.x.z,
-            c.orientation.y.x,
-            c.orientation.y.y,
-            c.orientation.y.z,
-            c.orientation.z.x,
-            c.orientation.z.y,
-            c.orientation.z.z
-        ]),
+        Variant::CFrame(c) => json!([c.position.x, c.position.y, c.position.z, c.orientation.x.x, c.orientation.x.y, c.orientation.x.z, c.orientation.y.x, c.orientation.y.y, c.orientation.y.z, c.orientation.z.x, c.orientation.z.y, c.orientation.z.z]),
         other => json!({ format!("{:?}", other.ty()): format!("{other:?}") }),
     }
 }
@@ -269,16 +219,10 @@ mod tests {
         let mut d = Document::empty();
         d.ensure_services();
         let ws = d.workspace().unwrap();
-        let model = d
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Map"));
-        let door = d
-            .dom
-            .insert(model, InstanceBuilder::new("Part").with_name("Door"));
-        d.dom
-            .insert(model, InstanceBuilder::new("Part").with_name("a.b"));
-        d.dom
-            .insert(model, InstanceBuilder::new("Script").with_name("Open"));
+        let model = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Map"));
+        let door = d.dom.insert(model, InstanceBuilder::new("Part").with_name("Door"));
+        d.dom.insert(model, InstanceBuilder::new("Part").with_name("a.b"));
+        d.dom.insert(model, InstanceBuilder::new("Script").with_name("Open"));
         (d, model, door)
     }
 
@@ -294,10 +238,7 @@ mod tests {
         assert_eq!(resolve(&d, r#"Workspace.Map["a.b"]"#).unwrap(), odd);
         assert_eq!(resolve(&d, &id(door)).unwrap(), door);
         let e = resolve(&d, "Workspace.Map.Window").unwrap_err();
-        assert!(
-            e.contains("Workspace.Map has no child named \"Window\"") && e.contains("Door"),
-            "{e}"
-        );
+        assert!(e.contains("Workspace.Map has no child named \"Window\"") && e.contains("Door"), "{e}");
         assert_eq!(split(r#"A["x]y"].B"#).unwrap(), vec!["A", "x]y", "B"]);
         assert!(split("A..B").is_err());
     }
@@ -307,45 +248,18 @@ mod tests {
         use rbx_dom_weak::types::{Color3, Vector3};
         assert_eq!(attribute_json(&Variant::Float64(100.0)), json!(100.0));
         assert_eq!(attribute_json(&Variant::String("red".into())), json!("red"));
-        assert_eq!(
-            attribute_json(&Variant::Vector3(Vector3::new(1.0, 2.0, 3.0))),
-            json!([1.0, 2.0, 3.0])
-        );
-        assert_eq!(
-            attribute_json(&Variant::Color3(Color3::new(1.0, 0.0, 0.5))),
-            json!([1.0, 0.0, 0.5])
-        );
+        assert_eq!(attribute_json(&Variant::Vector3(Vector3::new(1.0, 2.0, 3.0))), json!([1.0, 2.0, 3.0]));
+        assert_eq!(attribute_json(&Variant::Color3(Color3::new(1.0, 0.0, 0.5))), json!([1.0, 0.0, 0.5]));
     }
 
     #[test]
     fn listing_filters_and_pages() {
         let (d, _, _) = doc();
         let ws = d.workspace().unwrap();
-        let q = |class: Option<&'static str>, offset, limit| TreeQuery {
-            depth: 0,
-            class,
-            name: None,
-            offset,
-            limit,
-        };
-        let all = list(
-            &d,
-            ws,
-            &TreeQuery {
-                depth: 1,
-                ..q(None, 0, 100)
-            },
-        );
-        assert!(all["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|i| i["path"] == "Workspace.Map"));
-        assert!(!all["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|i| i["path"] == "Workspace.Map.Door"));
+        let q = |class: Option<&'static str>, offset, limit| TreeQuery { depth: 0, class, name: None, offset, limit };
+        let all = list(&d, ws, &TreeQuery { depth: 1, ..q(None, 0, 100) });
+        assert!(all["items"].as_array().unwrap().iter().any(|i| i["path"] == "Workspace.Map"));
+        assert!(!all["items"].as_array().unwrap().iter().any(|i| i["path"] == "Workspace.Map.Door"));
         let parts = list(&d, ws, &q(Some("Part"), 0, 1));
         assert_eq!(parts["total"], 2);
         assert_eq!(parts["items"].as_array().unwrap().len(), 1);
@@ -353,14 +267,7 @@ mod tests {
         let rest = list(&d, ws, &q(Some("Part"), 1, 10));
         assert_eq!(rest["items"][0]["path"], r#"Workspace.Map["a.b"]"#);
         assert!(rest["next_offset"].is_null());
-        let scripts = list(
-            &d,
-            d.dom.root_ref(),
-            &TreeQuery {
-                name: Some("OPE".into()),
-                ..q(Some("LuaSourceContainer"), 0, 10)
-            },
-        );
+        let scripts = list(&d, d.dom.root_ref(), &TreeQuery { name: Some("OPE".into()), ..q(Some("LuaSourceContainer"), 0, 10) });
         assert_eq!(scripts["items"][0]["path"], "Workspace.Map.Open");
     }
 }

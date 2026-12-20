@@ -1,5 +1,5 @@
 //! Part mass properties as Studio computes them (STEP §5b [L2]): volume, centre of mass and
-//! inertia tensor per shape from the unit table Studio, scaled to the part's size by
+//! inertia tensor per shape from the unit table, scaled to the part's size by
 //! Studio, times the density. f32 throughout, in the
 //! binary's order. Meshes / unions (Studio, their physics geometry) are not here.
 
@@ -32,67 +32,15 @@ fn unit(shape: u8) -> (f32, [f32; 3], [f32; 9]) {
     let f = f32::from_bits;
     match shape {
         // π/6, I = π/60 (diameter-1 sphere)
-        BALL => (
-            f(0x3f060a92),
-            [0.0; 3],
-            [
-                f(0x3d567750),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3d567750),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3d567750),
-            ],
-        ),
+        BALL => (f(0x3f060a92), [0.0; 3], [f(0x3d567750), 0.0, 0.0, 0.0, f(0x3d567750), 0.0, 0.0, 0.0, f(0x3d567750)]),
         // π/4; I_xx = π/32, I_yy = I_zz = 0x3dea9280 (axis along x)
-        CYLINDER => (
-            f(0x3f490fdb),
-            [0.0; 3],
-            [
-                f(0x3dc90fdb),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3dea9280),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3dea9280),
-            ],
-        ),
-        BLOCK => (
-            1.0,
-            [0.0; 3],
-            [
-                f(0x3e2aaaab),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3e2aaaab),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3e2aaaab),
-            ],
-        ),
+        CYLINDER => (f(0x3f490fdb), [0.0; 3], [f(0x3dc90fdb), 0.0, 0.0, 0.0, f(0x3dea9280), 0.0, 0.0, 0.0, f(0x3dea9280)]),
+        BLOCK => (1.0, [0.0; 3], [f(0x3e2aaaab), 0.0, 0.0, 0.0, f(0x3e2aaaab), 0.0, 0.0, 0.0, f(0x3e2aaaab)]),
         // V 1/2, c (0, −1/6, 1/6), I = [1/18, 0, 0; 0, 5/72, −1/72; 0, −1/72, 5/72]
         WEDGE => (
             0.5,
             [0.0, f(0xbe2aaaab), f(0x3e2aaaab)],
-            [
-                f(0x3d638e39),
-                0.0,
-                0.0,
-                0.0,
-                f(0x3d8e38e4),
-                f(0xbc638e39),
-                0.0,
-                f(0xbc638e39),
-                f(0x3d8e38e4),
-            ],
+            [f(0x3d638e39), 0.0, 0.0, 0.0, f(0x3d8e38e4), f(0xbc638e39), 0.0, f(0xbc638e39), f(0x3d8e38e4)],
         ),
         // V 1/3, c (1/8, −1/4, −1/8)
         CORNER_WEDGE => (
@@ -118,7 +66,7 @@ fn unit(shape: u8) -> (f32, [f32; 3], [f32; 9]) {
 /// Studio (volume, centroid, unit-density inertia) and Studio's single-part
 /// case (mass = density·V, I = density·I).
 pub fn part(shape: u8, size: Vec3, density: f32) -> PartMass {
-    // each axis: 0.05 < s ? s : 0.05 (.rdata Studio..)
+    // each axis: 0.05 < s ? s : 0.05
     let cl = |s: f32| if 0.05 < s { s } else { 0.05 };
     let (sx, sy, sz) = (cl(size.x), cl(size.y), cl(size.z));
     let (v, c, i) = unit(shape);
@@ -143,18 +91,14 @@ pub fn part(shape: u8, size: Vec3, density: f32) -> PartMass {
     for k in 0..9 {
         di[k] = density * i[k];
     }
-    PartMass {
-        mass: density * v,
-        com: Vec3::from(c),
-        i: di,
-    }
+    PartMass { mass: density * v, com: Vec3::from(c), i: di }
 }
 
 /// Studio(unit, s, withInertia = 1) (asm order).
 pub(crate) fn scale(v: f32, c: [f32; 3], i: [f32; 9], s: [f32; 3]) -> (f32, [f32; 3], [f32; 9]) {
     let [sx, sy, sz] = s;
     let vol = (sx * sy) * sz;
-    let h = 0.5f32; // .rdata Studio
+    let h = 0.5f32;
     let tr = (i[4] * h + i[0] * h) + i[8] * h;
     let qx = ((tr - i[0]) * sx) * sx;
     let qy = ((tr - i[4]) * sy) * sy;
@@ -183,100 +127,25 @@ mod tests {
         let rho = 0.7;
         let check = |shape: u8, size: Vec3, mass: f32, com: Vec3, w: [f32; 3], tol: f32| {
             let p = part(shape, size, rho);
-            assert!(
-                (p.mass - mass).abs() <= mass * 1e-6,
-                "mass {shape} {size}: {} vs {mass}",
-                p.mass
-            );
-            assert!(
-                (p.com - com).abs().max_element() <= 2.5e-4,
-                "com {shape} {size}: {} vs {com}",
-                p.com
-            );
+            assert!((p.mass - mass).abs() <= mass * 1e-6, "mass {shape} {size}: {} vs {mass}", p.mass);
+            assert!((p.com - com).abs().max_element() <= 2.5e-4, "com {shape} {size}: {} vs {com}", p.com);
             let inv = p.inertia().inverse();
             for k in 0..3 {
                 let got = inv.col(k)[k];
-                assert!(
-                    (got - w[k]).abs() <= w[k].abs() * tol,
-                    "I⁻¹ {shape} {size} axis {k}: {got} vs {}",
-                    w[k]
-                );
+                assert!((got - w[k]).abs() <= w[k].abs() * tol, "I⁻¹ {shape} {size} axis {k}: {got} vs {}", w[k]);
             }
         };
         let one = Vec3::ONE;
         let s235 = Vec3::new(2.0, 3.0, 5.0);
-        check(
-            BALL,
-            one,
-            0.366519153,
-            Vec3::ZERO,
-            [27.2837048, 27.2837067, 27.2837086],
-            1e-6,
-        );
-        check(
-            BLOCK,
-            one,
-            0.699999988,
-            Vec3::ZERO,
-            [8.5714283, 8.57142735, 8.5714283],
-            1e-6,
-        );
-        check(
-            CYLINDER,
-            one,
-            0.5497787,
-            Vec3::ZERO,
-            [14.5513096, 12.4725494, 12.478158],
-            2e-3,
-        );
-        check(
-            WEDGE,
-            one,
-            0.349999994,
-            Vec3::new(0.0, -0.166656, 0.166504),
-            [25.7142849, 21.43, 21.43],
-            0.05,
-        );
-        check(
-            CORNER_WEDGE,
-            one,
-            0.233333334,
-            Vec3::new(0.125, -0.25, -0.125),
-            [46.4363976, 41.7831154, 44.421257],
-            0.1,
-        );
-        check(
-            BALL,
-            s235,
-            2.93215322,
-            Vec3::ZERO,
-            [0.852615774, 0.852615833, 0.852615714],
-            1e-6,
-        );
-        check(
-            BLOCK,
-            s235,
-            21.0,
-            Vec3::ZERO,
-            [0.0168067254, 0.0197044387, 0.0439560562],
-            1e-5,
-        );
-        check(
-            CYLINDER,
-            s235,
-            9.89601707,
-            Vec3::ZERO,
-            [0.0898228809, 0.112800822, 0.112800814],
-            1e-5,
-        );
-        check(
-            BLOCK,
-            Vec3::new(4.0, 0.01, 4.0),
-            0.560000002,
-            Vec3::ZERO,
-            [1.3390764, 0.669663727, 1.33905578],
-            1e-4,
-        );
+        check(BALL, one, 0.366519153, Vec3::ZERO, [27.2837048, 27.2837067, 27.2837086], 1e-6);
+        check(BLOCK, one, 0.699999988, Vec3::ZERO, [8.5714283, 8.57142735, 8.5714283], 1e-6);
+        check(CYLINDER, one, 0.5497787, Vec3::ZERO, [14.5513096, 12.4725494, 12.478158], 2e-3);
+        check(WEDGE, one, 0.349999994, Vec3::new(0.0, -0.166656, 0.166504), [25.7142849, 21.43, 21.43], 0.05);
+        check(CORNER_WEDGE, one, 0.233333334, Vec3::new(0.125, -0.25, -0.125), [46.4363976, 41.7831154, 44.421257], 0.1);
+        check(BALL, s235, 2.93215322, Vec3::ZERO, [0.852615774, 0.852615833, 0.852615714], 1e-6);
+        check(BLOCK, s235, 21.0, Vec3::ZERO, [0.0168067254, 0.0197044387, 0.0439560562], 1e-5);
+        check(CYLINDER, s235, 9.89601707, Vec3::ZERO, [0.0898228809, 0.112800822, 0.112800814], 1e-5);
+        check(BLOCK, Vec3::new(4.0, 0.01, 4.0), 0.560000002, Vec3::ZERO, [1.3390764, 0.669663727, 1.33905578], 1e-4);
         // the wedge's products of inertia: I_yz = −ρ/72 for the unit wedge
         let w = part(WEDGE, one, rho);
         assert_eq!(w.i[5], rho * f32::from_bits(0xbc638e39));

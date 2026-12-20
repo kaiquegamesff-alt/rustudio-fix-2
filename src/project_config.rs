@@ -65,11 +65,7 @@ pub const KINDS: &[(&str, &str, Option<FileKind>)] = &[
 ];
 
 fn kind_named(name: &str) -> Option<Option<FileKind>> {
-    let n: String = name
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_ascii_lowercase();
+    let n: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
     let k = match n.as_str() {
         "serverscript" | "script" | "server" => Some(FileKind::Server),
         "clientscript" | "localscript" | "client" => Some(FileKind::Client),
@@ -88,11 +84,7 @@ fn kind_named(name: &str) -> Option<Option<FileKind>> {
 }
 
 pub fn kind_label(k: Option<FileKind>) -> &'static str {
-    KINDS
-        .iter()
-        .find(|x| x.2 == k)
-        .map(|x| x.1)
-        .unwrap_or("Ignore")
+    KINDS.iter().find(|x| x.2 == k).map(|x| x.1).unwrap_or("Ignore")
 }
 
 #[derive(Clone, Debug)]
@@ -135,10 +127,7 @@ impl Default for ProjectConfig {
 fn strs(v: Option<&J>) -> Vec<String> {
     match v {
         Some(J::String(s)) => vec![s.clone()],
-        Some(J::Array(a)) => a
-            .iter()
-            .filter_map(|x| x.as_str().map(String::from))
-            .collect(),
+        Some(J::Array(a)) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
         _ => Vec::new(),
     }
 }
@@ -149,10 +138,7 @@ fn parse_rule(v: &J) -> Option<SyncRule> {
     Some(SyncRule {
         pattern,
         kind,
-        child_pattern: v
-            .get("childPattern")
-            .and_then(|x| x.as_str())
-            .map(String::from),
+        child_pattern: v.get("childPattern").and_then(|x| x.as_str()).map(String::from),
         exclude: strs(v.get("exclude")),
         suffix: v.get("suffix").and_then(|x| x.as_str()).map(String::from),
     })
@@ -163,24 +149,13 @@ impl ProjectConfig {
     pub fn load(file: &Path, pj: &J) -> (Self, Vec<String>) {
         let mut warnings = Vec::new();
         let root = file.parent().unwrap_or(Path::new("/")).to_path_buf();
-        let mut c = ProjectConfig {
-            root: root.clone(),
-            ..Default::default()
-        };
+        let mut c = ProjectConfig { root: root.clone(), ..Default::default() };
         c.argon = crate::project::argon_project(file, pj);
-        c.ignore_globs = ["globIgnorePaths", "ignoreGlobs"]
-            .iter()
-            .flat_map(|k| strs(pj.get(*k)))
-            .collect();
+        c.ignore_globs = ["globIgnorePaths", "ignoreGlobs"].iter().flat_map(|k| strs(pj.get(*k))).collect();
         if let Some(b) = pj.get("emitLegacyScripts").and_then(|x| x.as_bool()) {
             c.emit_legacy_scripts = b;
         }
-        for r in pj
-            .get("syncRules")
-            .and_then(|x| x.as_array())
-            .into_iter()
-            .flatten()
-        {
+        for r in pj.get("syncRules").and_then(|x| x.as_array()).into_iter().flatten() {
             match parse_rule(r) {
                 Some(rule) => c.rules.push(rule),
                 None => warnings.push(format!("syncRules: can't read {r}")),
@@ -188,9 +163,7 @@ impl ProjectConfig {
         }
         for (name, ours) in [("argon.toml", false), ("rustudio.toml", true)] {
             let p = root.join(name);
-            let Ok(text) = std::fs::read_to_string(&p) else {
-                continue;
-            };
+            let Ok(text) = std::fs::read_to_string(&p) else { continue };
             match text.parse::<toml::Table>() {
                 Ok(t) => c.apply_toml(&t, ours),
                 Err(e) => warnings.push(format!("{}: {e}", p.display())),
@@ -201,9 +174,7 @@ impl ProjectConfig {
 
     fn apply_toml(&mut self, t: &toml::Table, ours: bool) {
         match t.get("lua_extension") {
-            Some(toml::Value::Boolean(b)) => {
-                self.lua_ext = if *b { LuaExt::Lua } else { LuaExt::Luau }
-            }
+            Some(toml::Value::Boolean(b)) => self.lua_ext = if *b { LuaExt::Lua } else { LuaExt::Luau },
             Some(toml::Value::String(s)) => {
                 self.lua_ext = match s.to_ascii_lowercase().as_str() {
                     "lua" => LuaExt::Lua,
@@ -220,11 +191,7 @@ impl ProjectConfig {
                 _ => LineEndings::Keep,
             };
         }
-        if let Some(b) = t
-            .get("move_to_bin")
-            .or_else(|| t.get("trash"))
-            .and_then(|v| v.as_bool())
-        {
+        if let Some(b) = t.get("move_to_bin").or_else(|| t.get("trash")).and_then(|v| v.as_bool()) {
             self.trash = b;
         }
         if !ours {
@@ -273,18 +240,10 @@ impl ProjectConfig {
         let rt = self.root.join("rustudio.toml");
         std::fs::write(&rt, toml).map_err(|e| format!("{}: {e}", rt.display()))?;
 
-        let old =
-            std::fs::read(project_file).map_err(|e| format!("{}: {e}", project_file.display()))?;
-        let mut pj: J =
-            serde_json::from_slice(&old).map_err(|e| format!("{}: {e}", project_file.display()))?;
-        let o = pj
-            .as_object_mut()
-            .ok_or("the project file isn't a JSON object")?;
-        let ig_key = if self.argon {
-            "ignoreGlobs"
-        } else {
-            "globIgnorePaths"
-        };
+        let old = std::fs::read(project_file).map_err(|e| format!("{}: {e}", project_file.display()))?;
+        let mut pj: J = serde_json::from_slice(&old).map_err(|e| format!("{}: {e}", project_file.display()))?;
+        let o = pj.as_object_mut().ok_or("the project file isn't a JSON object")?;
+        let ig_key = if self.argon { "ignoreGlobs" } else { "globIgnorePaths" };
         o.remove("globIgnorePaths");
         o.remove("ignoreGlobs");
         if !self.ignore_globs.is_empty() {
@@ -303,10 +262,7 @@ impl ProjectConfig {
                 .map(|r| {
                     let mut m = serde_json::Map::new();
                     m.insert("pattern".into(), J::String(r.pattern.clone()));
-                    let k = KINDS
-                        .iter()
-                        .find(|x| x.2 == r.kind)
-                        .unwrap_or(&KINDS[KINDS.len() - 1]);
+                    let k = KINDS.iter().find(|x| x.2 == r.kind).unwrap_or(&KINDS[KINDS.len() - 1]);
                     if self.argon {
                         m.insert("type".into(), J::String(k.1.into()));
                     } else {
@@ -316,14 +272,7 @@ impl ProjectConfig {
                         m.insert("childPattern".into(), J::String(c.clone()));
                     }
                     if !r.exclude.is_empty() {
-                        m.insert(
-                            "exclude".into(),
-                            if self.argon {
-                                serde_json::json!(r.exclude)
-                            } else {
-                                J::String(r.exclude[0].clone())
-                            },
-                        );
+                        m.insert("exclude".into(), if self.argon { serde_json::json!(r.exclude) } else { J::String(r.exclude[0].clone()) });
                     }
                     if let Some(s) = &r.suffix {
                         m.insert("suffix".into(), J::String(s.clone()));
@@ -342,25 +291,15 @@ impl ProjectConfig {
             s = s.replace('\n', "\r\n");
         }
         if s.as_bytes() != old.as_slice() {
-            std::fs::write(project_file, s)
-                .map_err(|e| format!("{}: {e}", project_file.display()))?;
+            std::fs::write(project_file, s).map_err(|e| format!("{}: {e}", project_file.display()))?;
         }
         Ok(())
     }
 
     /// The instance name and kind a custom rule gives a file (`Some(None)`:
     /// a rule ignores it), or None when no custom rule takes it.
-    pub fn classify(
-        &self,
-        path: Option<&Path>,
-        file_name: &str,
-    ) -> Option<Option<(String, FileKind)>> {
-        let rel = path.map(|p| {
-            p.strip_prefix(&self.root)
-                .unwrap_or(p)
-                .to_string_lossy()
-                .replace('\\', "/")
-        });
+    pub fn classify(&self, path: Option<&Path>, file_name: &str) -> Option<Option<(String, FileKind)>> {
+        let rel = path.map(|p| p.strip_prefix(&self.root).unwrap_or(p).to_string_lossy().replace('\\', "/"));
         let hit = |pat: &str| {
             glob::Pattern::new(pat)
                 .map(|g| g.matches(file_name) || rel.as_deref().is_some_and(|r| g.matches(r)))
@@ -370,18 +309,9 @@ impl ProjectConfig {
             if !hit(&r.pattern) || r.exclude.iter().any(|e| hit(e)) {
                 continue;
             }
-            let Some(kind) = r.kind else {
-                return Some(None);
-            };
+            let Some(kind) = r.kind else { return Some(None) };
             let suffix = r.suffix.clone().unwrap_or_else(|| {
-                r.pattern
-                    .rsplit('*')
-                    .next()
-                    .unwrap_or("")
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or("")
-                    .to_string()
+                r.pattern.rsplit('*').next().unwrap_or("").rsplit('/').next().unwrap_or("").to_string()
             });
             let stem = match file_name.strip_suffix(suffix.as_str()) {
                 Some(s) if !suffix.is_empty() && !s.is_empty() => s.to_string(),
@@ -436,18 +366,9 @@ mod tests {
         let (c, w) = ProjectConfig::load(Path::new("/p/default.project.json"), &pj);
         assert!(w.is_empty(), "{w:?}");
         assert!(!c.emit_legacy_scripts);
-        assert_eq!(
-            c.classify(None, "A.data.lua"),
-            Some(Some(("A".into(), FileKind::JsonModule)))
-        );
-        assert_eq!(
-            c.classify(Some(Path::new("/p/src/B.srv.luau")), "B.srv.luau"),
-            Some(Some(("B".into(), FileKind::Server)))
-        );
-        assert_eq!(
-            c.classify(Some(Path::new("/p/skip/B.srv.luau")), "B.srv.luau"),
-            None
-        );
+        assert_eq!(c.classify(None, "A.data.lua"), Some(Some(("A".into(), FileKind::JsonModule))));
+        assert_eq!(c.classify(Some(Path::new("/p/src/B.srv.luau")), "B.srv.luau"), Some(Some(("B".into(), FileKind::Server))));
+        assert_eq!(c.classify(Some(Path::new("/p/skip/B.srv.luau")), "B.srv.luau"), None);
         assert_eq!(c.classify(None, "x.bak"), Some(None));
         assert_eq!(c.classify(None, "x.luau"), None);
     }

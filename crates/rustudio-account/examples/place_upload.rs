@@ -6,19 +6,9 @@ fn main() {
     let universe: u64 = a.next().unwrap().parse().unwrap();
     let place: u64 = a.next().unwrap().parse().unwrap();
     let bytes = std::fs::read(a.next().unwrap()).unwrap();
-    let c =
-        rustudio_account::Client::open(rustudio_account::AccountConfig::load().unwrap()).unwrap();
-    let api = rustudio_account::cloud::CloudApi {
-        session: c.session,
-        ep: Default::default(),
-    };
+    let c = rustudio_account::Client::open(rustudio_account::AccountConfig::load().unwrap()).unwrap();
+    let api = rustudio_account::cloud::CloudApi { session: c.session, ep: Default::default() };
     let t = std::time::Instant::now();
-    let r = api.upload_place(
-        universe,
-        place,
-        &bytes,
-        false,
-        rustudio_account::VersionType::Saved,
-    );
+    let r = api.upload_place(universe, place, &bytes, false, rustudio_account::VersionType::Saved);
     println!("{} bytes -> {r:?} in {:?}", bytes.len(), t.elapsed());
 }

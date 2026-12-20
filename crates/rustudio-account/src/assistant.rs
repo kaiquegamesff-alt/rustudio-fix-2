@@ -19,9 +19,9 @@ use std::time::Duration;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 #[cfg(not(target_arch = "wasm32"))]
 use serde_json::json;
-use serde_json::Value;
 #[cfg(not(target_arch = "wasm32"))]
 use tungstenite::client::IntoClientRequest;
 #[cfg(not(target_arch = "wasm32"))]
@@ -724,8 +724,7 @@ impl RealtimeConnection {
             let Some(args) = frame.get("arguments").and_then(|v| v.as_array()) else {
                 continue;
             };
-            if target == "lifecycle" || args.first().and_then(|v| v.as_str()) == Some("Subscribed")
-            {
+            if target == "lifecycle" || args.first().and_then(|v| v.as_str()) == Some("Subscribed") {
                 if args.first().and_then(|v| v.as_str()) == Some("Subscribed") {
                     self.subscribed = true;
                 }
@@ -756,8 +755,7 @@ impl RealtimeConnection {
             let Some(args) = frame.get("arguments").and_then(|v| v.as_array()) else {
                 continue;
             };
-            if target == "lifecycle" || args.first().and_then(|v| v.as_str()) == Some("Subscribed")
-            {
+            if target == "lifecycle" || args.first().and_then(|v| v.as_str()) == Some("Subscribed") {
                 if args.first().and_then(|v| v.as_str()) == Some("Subscribed") {
                     self.subscribed = true;
                 }
@@ -855,10 +853,7 @@ pub fn send_conversation(session: &Session, req: &CreateConversationRequest) -> 
 
 /// Starts one Assistant subagent conversation turn (`/v1/subagent-conversation`).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn send_subagent_conversation(
-    session: &Session,
-    req: &CreateConversationRequest,
-) -> Result<()> {
+pub fn send_subagent_conversation(session: &Session, req: &CreateConversationRequest) -> Result<()> {
     send_conversation_to(session, req, true)
 }
 
@@ -920,12 +915,7 @@ pub fn list_cloud_threads(session: &Session, place_id: u64, limit: u32) -> Resul
 pub async fn negotiate_realtime_path_async(session: &Session) -> Result<String> {
     let url = format!("{REALTIME_USERHUB_HTTP}/negotiate?negotiateVersion=1");
     let res = session
-        .post_csrf_async(
-            &url,
-            "application/json",
-            b"{}",
-            &[("User-Agent", STUDIO_USER_AGENT)],
-        )
+        .post_csrf_async(&url, "application/json", b"{}", &[("User-Agent", STUDIO_USER_AGENT)])
         .await;
     if let Ok((200, body)) = res {
         if let Ok(v) = serde_json::from_str::<Value>(&body) {
@@ -1217,9 +1207,7 @@ mod tests {
     fn parses_real_signalr_notification_envelope() {
         let args = vec![
             json!("AssistantPlugin"),
-            json!(
-                r#"{"event":{"type":"content_delta","contentId":0,"delta":{"type":"json_delta","jsonDelta":"{}"}},"sequenceNumber":2,"requestId":"req-1"}"#
-            ),
+            json!(r#"{"event":{"type":"content_delta","contentId":0,"delta":{"type":"json_delta","jsonDelta":"{}"}},"sequenceNumber":2,"requestId":"req-1"}"#),
             json!("0"),
         ];
         let env = parse_assistant_notification(&args).expect("should parse");
@@ -1284,9 +1272,7 @@ mod tests {
             },
         );
         assert_eq!(drained.len(), 1);
-        assert!(
-            matches!(&drained[0], StreamEvent::Error { code, .. } if code == "api_status_error")
-        );
+        assert!(matches!(&drained[0], StreamEvent::Error { code, .. } if code == "api_status_error"));
     }
 
     #[test]
@@ -1295,19 +1281,11 @@ mod tests {
             "<html><body><h1>400 Bad request</h1>\nYour browser sent an invalid request.\n</body></html>\n";
         assert!(is_html_error_body(haproxy_400));
         assert!(is_transient_conversation_error(400, haproxy_400));
-        assert!(is_transient_conversation_error(
-            502,
-            "<html><body><h1>502 Bad Gateway</h1></body></html>"
-        ));
-        assert!(!is_transient_conversation_error(
-            400,
-            r#"{"error":"invalid_request"}"#
-        ));
+        assert!(is_transient_conversation_error(502, "<html><body><h1>502 Bad Gateway</h1></body></html>"));
+        assert!(!is_transient_conversation_error(400, r#"{"error":"invalid_request"}"#));
         assert!(!is_transient_conversation_error(422, r#"{"detail":[]}"#));
 
-        let err = check_conversation_status(400, haproxy_400)
-            .unwrap_err()
-            .to_string();
+        let err = check_conversation_status(400, haproxy_400).unwrap_err().to_string();
         assert!(err.contains("edge proxy"), "unexpected error: {err}");
         assert!(err.contains("400 Bad request"), "unexpected error: {err}");
         assert!(!err.contains("<html>"), "raw HTML leaked: {err}");
@@ -1318,10 +1296,7 @@ mod tests {
         )
         .unwrap_err()
         .to_string();
-        assert!(
-            err_502.contains("502 Bad Gateway"),
-            "unexpected error: {err_502}"
-        );
+        assert!(err_502.contains("502 Bad Gateway"), "unexpected error: {err_502}");
         assert!(!err_502.contains("<html"), "raw HTML leaked: {err_502}");
 
         // Multi-byte UTF-8 boundary truncation must never panic.
@@ -1354,13 +1329,9 @@ mod tests {
 
         let place_id = std::env::var("RUSTUDIO_TEST_PLACE_ID")
             .expect("set RUSTUDIO_TEST_PLACE_ID for the live probe")
-            .parse::<u64>()
-            .expect("expected a numeric place ID");
+            .parse::<u64>().expect("expected a numeric place ID");
         let threads = list_cloud_threads(&session, place_id, 5);
-        println!(
-            "Cloud threads for place: {:?}",
-            threads.map(|v| v.to_string())
-        );
+        println!("Cloud threads for place: {:?}", threads.map(|v| v.to_string()));
 
         let mut rt = RealtimeConnection::connect(&session).expect("SignalR connect failed");
         rt.set_read_timeout(Some(Duration::from_millis(500)));
@@ -1416,10 +1387,7 @@ mod tests {
                 universe_id: None,
             };
             send_conversation(&session, &req).expect("send_conversation failed");
-            println!(
-                "--- Turn {turn} sent (first={}, agentic={}) ---",
-                req.first_message, req.use_agentic_mode
-            );
+            println!("--- Turn {turn} sent (first={}, agentic={}) ---", req.first_message, req.use_agentic_mode);
 
             let mut seq_buf = SequenceBuffer::new();
             let mut blocks: Vec<ContentBlock> = Vec::new();
@@ -1464,11 +1432,7 @@ mod tests {
                                 }
                             }
                             StreamEvent::TextDelta { text, .. } => cur_text.push_str(&text),
-                            StreamEvent::ThinkingDelta {
-                                thinking,
-                                signature,
-                                ..
-                            } => {
+                            StreamEvent::ThinkingDelta { thinking, signature, .. } => {
                                 cur_text.push_str(&thinking);
                                 if let Some(s) = signature {
                                     cur_sig.push_str(&s);
@@ -1488,11 +1452,8 @@ mod tests {
                                     signature: std::mem::take(&mut cur_sig),
                                 }),
                                 "tool_use" => {
-                                    if let Some((id, name, thought_signature, raw)) =
-                                        cur_tool.take()
-                                    {
-                                        let input = serde_json::from_str(&raw)
-                                            .unwrap_or_else(|_| json!({}));
+                                    if let Some((id, name, thought_signature, raw)) = cur_tool.take() {
+                                        let input = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
                                         blocks.push(ContentBlock::ToolUse {
                                             id,
                                             name,
@@ -1594,8 +1555,7 @@ mod tests {
                             data: red_png_b64.into(),
                         },
                         ContentBlock::Text {
-                            text: "What solid color is this image? Reply with just the color name."
-                                .into(),
+                            text: "What solid color is this image? Reply with just the color name.".into(),
                         },
                     ],
                 }],

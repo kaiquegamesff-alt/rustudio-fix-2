@@ -11,17 +11,8 @@ use crate::plugin_host::api::{menus, toolbar};
 fn src(name: &str, code: &str) -> PluginSource {
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let root = dom.root_ref();
-    dom.insert(
-        root,
-        InstanceBuilder::new("Script")
-            .with_name("Main")
-            .with_property("Source", code.to_string()),
-    );
-    PluginSource::Tree {
-        name: format!("user_{name}.lua"),
-        asset_id: None,
-        dom: Arc::new(dom),
-    }
+    dom.insert(root, InstanceBuilder::new("Script").with_name("Main").with_property("Source", code.to_string()));
+    PluginSource::Tree { name: format!("user_{name}.lua"), asset_id: None, dom: Arc::new(dom) }
 }
 
 fn frames(h: &mut PluginHost, doc: &mut Document, n: usize) {
@@ -31,10 +22,7 @@ fn frames(h: &mut PluginHost, doc: &mut Document, n: usize) {
 }
 
 fn out(h: &mut PluginHost) -> Vec<String> {
-    h.take_log()
-        .into_iter()
-        .map(|(_, t)| t.split("  —").next().unwrap_or("").to_string())
-        .collect()
+    h.take_log().into_iter().map(|(_, t)| t.split("  —").next().unwrap_or("").to_string()).collect()
 }
 
 fn ribbon(h: &PluginHost, doc: &Document) -> Vec<toolbar::RibbonGroup> {
@@ -59,11 +47,7 @@ fn toolbars_group_sort_and_dedupe_as_studio() {
         "#,
     ))
     .unwrap();
-    h.load(src(
-        "B",
-        r#"plugin:CreateToolbar("UiBar"):CreateButton("B1", "other", "", "Other One")"#,
-    ))
-    .unwrap();
+    h.load(src("B", r#"plugin:CreateToolbar("UiBar"):CreateButton("B1", "other", "", "Other One")"#)).unwrap();
     frames(&mut h, &mut doc, 2);
     let o = out(&mut h);
     assert!(o.iter().any(|l| l == "same true Instance nil"), "{o:?}");
@@ -108,21 +92,14 @@ fn button_state_is_live_and_destroyed_buttons_stay() {
     assert_eq!(a.icon, "rbxassetid://5");
     assert!(!a.enabled && a.clickable_when_viewport_hidden);
     assert!(b.active, "SetActive look");
-    assert_eq!(
-        g[0].buttons.len(),
-        2,
-        "a destroyed button stays in the ribbon (measured)"
-    );
+    assert_eq!(g[0].buttons.len(), 2, "a destroyed button stays in the ribbon (measured)");
     // Click: handlers most recently connected first.
     h.trigger(Trigger::Fire(a.r, "Click"));
     frames(&mut h, &mut doc, 1);
     let o = out(&mut h);
     let i1 = o.iter().position(|l| l == "first");
     let i2 = o.iter().position(|l| l == "second");
-    assert!(
-        i2 < i1 && i1.is_some(),
-        "most recently connected first: {o:?}"
-    );
+    assert!(i2 < i1 && i1.is_some(), "most recently connected first: {o:?}");
 }
 
 #[test]
@@ -177,30 +154,19 @@ fn show_async_yields_returns_then_triggers() {
     frames(&mut h, &mut doc, 3);
     let o = out(&mut h);
     assert!(o.iter().any(|l| l == "empty nil"), "{o:?}");
-    assert!(
-        !o.iter().any(|l| l.starts_with("returned")),
-        "ShowAsync yields: {o:?}"
-    );
+    assert!(!o.iter().any(|l| l.starts_with("returned")), "ShowAsync yields: {o:?}");
     let lua = h.edit_lua().unwrap();
     let open = menus::open_menus(lua);
     assert_eq!(open.len(), 1);
     let view = menus::menu_view(lua, &doc, open[0].menu);
     assert_eq!(view.len(), 3);
-    assert!(
-        matches!(&view[2], menus::MenuView::Sub { title, items, .. } if title == "Sub" && items.len() == 1)
-    );
+    assert!(matches!(&view[2], menus::MenuView::Sub { title, items, .. } if title == "Sub" && items.len() == 1));
     // The harness picks by id; Triggered comes after the return.
     h.trigger(Trigger::parse("plugin-menu:UiAct").unwrap());
     frames(&mut h, &mut doc, 2);
     let o = out(&mut h);
-    let ret = o
-        .iter()
-        .position(|l| l == "returned user_A.lua_UiAct")
-        .expect("returned");
-    let trig = o
-        .iter()
-        .position(|l| l == "triggered user_A.lua_UiAct")
-        .expect("triggered");
+    let ret = o.iter().position(|l| l == "returned user_A.lua_UiAct").expect("returned");
+    let trig = o.iter().position(|l| l == "triggered user_A.lua_UiAct").expect("triggered");
     assert!(ret < trig, "{o:?}");
     // By position into the submenu, then dismissed.
     h.trigger(Trigger::parse("plugin-menu:2.1").unwrap());
@@ -232,10 +198,7 @@ fn stacked_menus_answer_top_first() {
     h.trigger(Trigger::parse("plugin-menu:escape").unwrap());
     frames(&mut h, &mut doc, 2);
     let o = out(&mut h);
-    assert!(
-        o.iter().any(|l| l == "second nil") && !o.iter().any(|l| l.starts_with("first")),
-        "{o:?}"
-    );
+    assert!(o.iter().any(|l| l == "second nil") && !o.iter().any(|l| l.starts_with("first")), "{o:?}");
     h.trigger(Trigger::parse("plugin-menu:escape").unwrap());
     frames(&mut h, &mut doc, 2);
     assert!(out(&mut h).iter().any(|l| l == "first nil"));
@@ -265,17 +228,9 @@ fn actions_by_id_or_action_id_and_binding_flags() {
         .ui_items()
         .into_iter()
         .filter_map(|u| match u.kind {
-            UiKind::Action {
-                id,
-                allow_binding: true,
-                ..
-            } => Some(id),
+            UiKind::Action { id, allow_binding: true, .. } => Some(id),
             _ => None,
         })
         .collect();
-    assert_eq!(
-        bindable,
-        ["Act"],
-        "allowBinding false and AddNewAction actions aren't listed"
-    );
+    assert_eq!(bindable, ["Act"], "allowBinding false and AddNewAction actions aren't listed");
 }

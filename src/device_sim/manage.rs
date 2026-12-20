@@ -24,14 +24,7 @@ pub struct Manage {
 
 impl Manage {
     pub fn new(tab: FormButton) -> Self {
-        Self {
-            tab,
-            selected: None,
-            draft: None,
-            error: None,
-            adding: None,
-            memory_text: None,
-        }
+        Self { tab, selected: None, draft: None, error: None, adding: None, memory_text: None }
     }
 }
 
@@ -57,16 +50,8 @@ pub fn window(ctx: &egui::Context, m: &mut Manage, custom: &mut CustomDevices) -
     let mut open = true;
     let screen = ctx.content_rect();
     let narrow = screen.width() < 650.0;
-    let win_w = if narrow {
-        (screen.width() - 20.0).clamp(260.0, 620.0)
-    } else {
-        620.0
-    };
-    let win_h = if narrow {
-        (screen.height() - 40.0).clamp(260.0, 480.0)
-    } else {
-        440.0
-    };
+    let win_w = if narrow { (screen.width() - 20.0).clamp(260.0, 620.0) } else { 620.0 };
+    let win_h = if narrow { (screen.height() - 40.0).clamp(260.0, 480.0) } else { 440.0 };
     egui::Window::new("Manage devices")
         .collapsible(false)
         .resizable(false)
@@ -80,15 +65,7 @@ pub fn window(ctx: &egui::Context, m: &mut Manage, custom: &mut CustomDevices) -
                 for b in FORMS {
                     let text = format!("     {}", tab_label(b));
                     let r = ui.selectable_label(m.tab == b, text);
-                    rustudio_engine::ti::paint(
-                        ui.painter(),
-                        egui::Rect::from_center_size(
-                            r.rect.left_center() + vec2(9.0, 0.0),
-                            vec2(12.0, 12.0),
-                        ),
-                        form_icon(b),
-                        theme::text(),
-                    );
+                    rustudio_engine::ti::paint(ui.painter(), egui::Rect::from_center_size(r.rect.left_center() + vec2(9.0, 0.0), vec2(12.0, 12.0)), form_icon(b), theme::text());
                     if r.clicked() && m.tab != b {
                         *m = Manage::new(b);
                     }
@@ -96,14 +73,12 @@ pub fn window(ctx: &egui::Context, m: &mut Manage, custom: &mut CustomDevices) -
             });
             ui.separator();
             if narrow {
-                egui::ScrollArea::vertical()
-                    .id_salt("devsim_manage_narrow")
-                    .show(ui, |ui| {
-                        ui.set_width((win_w - 16.0).max(220.0));
-                        left_lists(ui, m, custom, &mut out);
-                        ui.separator();
-                        right_form(ui, m, custom, &mut out);
-                    });
+                egui::ScrollArea::vertical().id_salt("devsim_manage_narrow").show(ui, |ui| {
+                    ui.set_width((win_w - 16.0).max(220.0));
+                    left_lists(ui, m, custom, &mut out);
+                    ui.separator();
+                    right_form(ui, m, custom, &mut out);
+                });
             } else {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -122,24 +97,18 @@ pub fn window(ctx: &egui::Context, m: &mut Manage, custom: &mut CustomDevices) -
     if let Some(list) = m.adding.as_mut() {
         let mut keep = true;
         let mut update = false;
-        egui::Window::new("Add devices")
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut keep)
-            .show(ctx, |ui| {
-                ui.label("Select which devices appear in the Standard list.");
-                egui::ScrollArea::vertical()
-                    .max_height(300.0)
-                    .show(ui, |ui| {
-                        for (id, on) in list.iter_mut() {
-                            let name = devices::preset(id).map_or(id.clone(), |d| d.name.clone());
-                            ui.checkbox(on, name);
-                        }
-                    });
-                if ui.button("Update").clicked() {
-                    update = true;
+        egui::Window::new("Add devices").collapsible(false).resizable(false).open(&mut keep).show(ctx, |ui| {
+            ui.label("Select which devices appear in the Standard list.");
+            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                for (id, on) in list.iter_mut() {
+                    let name = devices::preset(id).map_or(id.clone(), |d| d.name.clone());
+                    ui.checkbox(on, name);
                 }
             });
+            if ui.button("Update").clicked() {
+                update = true;
+            }
+        });
         if update {
             for (id, on) in list.iter() {
                 custom.hidden_standard.retain(|h| h != id);
@@ -170,22 +139,11 @@ fn left_lists(ui: &mut egui::Ui, m: &mut Manage, custom: &mut CustomDevices, out
             m.memory_text = None;
         }
     });
-    let mine: Vec<Device> = custom
-        .devices
-        .iter()
-        .filter(|d| d.button() == m.tab)
-        .cloned()
-        .collect();
+    let mine: Vec<Device> = custom.devices.iter().filter(|d| d.button() == m.tab).cloned().collect();
     let mut remove = None;
     for d in &mine {
         ui.horizontal(|ui| {
-            if ui
-                .add_sized(
-                    vec2(160.0, 18.0),
-                    egui::Button::selectable(m.selected.as_deref() == Some(&d.id), &d.name),
-                )
-                .clicked()
-            {
+            if ui.add_sized(vec2(160.0, 18.0), egui::Button::selectable(m.selected.as_deref() == Some(&d.id), &d.name)).clicked() {
                 m.selected = Some(d.id.clone());
                 m.draft = Some(d.clone());
                 m.error = None;
@@ -216,153 +174,98 @@ fn left_lists(ui: &mut egui::Ui, m: &mut Manage, custom: &mut CustomDevices, out
             m.adding = Some(list);
         }
     });
-    egui::ScrollArea::vertical()
-        .id_salt("devsim_standard")
-        .max_height(260.0)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.set_width(200.0);
-            let mut list: Vec<&Device> = devices::presets()
-                .iter()
-                .filter(|d| d.button() == m.tab && !custom.hidden_standard.contains(&d.id))
-                .collect();
-            list.sort_by_key(|d| d.name.to_lowercase());
-            for d in list {
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_sized(
-                            vec2(160.0, 18.0),
-                            egui::Button::selectable(m.selected.as_deref() == Some(&d.id), &d.name),
-                        )
-                        .clicked()
-                    {
-                        m.selected = Some(d.id.clone());
-                        m.draft = None;
-                        m.error = None;
-                    }
-                    if ui
-                        .small_button("×")
-                        .on_hover_text("Remove from the list")
-                        .clicked()
-                    {
-                        custom.hidden_standard.push(d.id.clone());
-                        out.changed = true;
-                    }
-                });
-            }
-        });
+    egui::ScrollArea::vertical().id_salt("devsim_standard").max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
+        ui.set_width(200.0);
+        let mut list: Vec<&Device> = devices::presets().iter().filter(|d| d.button() == m.tab && !custom.hidden_standard.contains(&d.id)).collect();
+        list.sort_by_key(|d| d.name.to_lowercase());
+        for d in list {
+            ui.horizontal(|ui| {
+                if ui.add_sized(vec2(160.0, 18.0), egui::Button::selectable(m.selected.as_deref() == Some(&d.id), &d.name)).clicked() {
+                    m.selected = Some(d.id.clone());
+                    m.draft = None;
+                    m.error = None;
+                }
+                if ui.small_button("×").on_hover_text("Remove from the list").clicked() {
+                    custom.hidden_standard.push(d.id.clone());
+                    out.changed = true;
+                }
+            });
+        }
+    });
 }
 
 fn right_form(ui: &mut egui::Ui, m: &mut Manage, custom: &mut CustomDevices, out: &mut Outcome) {
     let standard = m.selected.as_deref().and_then(devices::preset).cloned();
     let Some(mut d) = m.draft.clone().or(standard.clone()) else {
         ui.add_space(150.0);
-        ui.vertical_centered(|ui| {
-            ui.label(
-                RichText::new("Add a custom device or select a standard device.")
-                    .color(theme::text_dim()),
-            )
-        });
+        ui.vertical_centered(|ui| ui.label(RichText::new("Add a custom device or select a standard device.").color(theme::text_dim())));
         return;
     };
     let editable = standard.is_none();
     ui.add_enabled_ui(editable, |ui| {
-        egui::Grid::new("devsim_manage_form")
-            .num_columns(2)
-            .spacing(vec2(10.0, 6.0))
-            .show(ui, |ui| {
-                ui.label("Name");
-                ui.add(
-                    egui::TextEdit::singleline(&mut d.name)
-                        .hint_text("Device name")
-                        .desired_width(220.0),
-                );
-                ui.end_row();
-                ui.label("Platform");
-                egui::ComboBox::from_id_salt("devsim_platform")
-                    .selected_text(d.platform.label())
-                    .width(220.0)
-                    .show_ui(ui, |ui| {
-                        for p in devices::platforms(m.tab) {
-                            ui.selectable_value(&mut d.platform, *p, p.label());
-                        }
-                    });
-                ui.end_row();
+        egui::Grid::new("devsim_manage_form").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            ui.label("Name");
+            ui.add(egui::TextEdit::singleline(&mut d.name).hint_text("Device name").desired_width(220.0));
+            ui.end_row();
+            ui.label("Platform");
+            egui::ComboBox::from_id_salt("devsim_platform").selected_text(d.platform.label()).width(220.0).show_ui(ui, |ui| {
+                for p in devices::platforms(m.tab) {
+                    ui.selectable_value(&mut d.platform, *p, p.label());
+                }
             });
-        egui::CollapsingHeader::new("Display")
-            .default_open(true)
-            .show(ui, |ui| {
-                egui::Grid::new("devsim_manage_display")
-                    .num_columns(2)
-                    .spacing(vec2(10.0, 6.0))
-                    .show(ui, |ui| {
-                        ui.label("Dimensions");
-                        ui.horizontal(|ui| {
-                            ui.add(egui::DragValue::new(&mut d.size[0]).prefix("W "));
-                            ui.add(egui::DragValue::new(&mut d.size[1]).prefix("H "));
-                        });
-                        ui.end_row();
-                        ui.label("Pixel density");
-                        ui.add(egui::DragValue::new(&mut d.ppi).suffix(" PPI").speed(1.0));
-                        ui.end_row();
-                    });
-            });
-        egui::CollapsingHeader::new("Performance")
-            .default_open(true)
-            .show(ui, |ui| {
+            ui.end_row();
+        });
+        egui::CollapsingHeader::new("Display").default_open(true).show(ui, |ui| {
+            egui::Grid::new("devsim_manage_display").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                ui.label("Dimensions");
                 ui.horizontal(|ui| {
-                    ui.label("Memory");
-                    let gb = d.memory_mb as f32 / 1024.0;
-                    let opts = devices::memory_options(m.tab);
-                    let is_custom =
-                        m.memory_text.is_some() || !opts.iter().any(|o| (o - gb).abs() < 1e-3);
-                    let label = if is_custom {
-                        "Custom".to_string()
-                    } else {
-                        format!("{gb} GB")
-                    };
-                    egui::ComboBox::from_id_salt("devsim_memory")
-                        .selected_text(label)
-                        .width(110.0)
-                        .show_ui(ui, |ui| {
-                            for o in opts {
-                                if ui
-                                    .selectable_label(
-                                        !is_custom && (o - gb).abs() < 1e-3,
-                                        format!("{o} GB"),
-                                    )
-                                    .clicked()
-                                {
-                                    d.memory_mb = (o * 1024.0) as u32;
-                                    m.memory_text = None;
-                                }
-                            }
-                            if ui.selectable_label(is_custom, "Custom").clicked() {
-                                m.memory_text = Some(format!("{gb}"));
-                            }
-                        });
-                    if is_custom {
-                        let text = m.memory_text.get_or_insert_with(|| format!("{gb}"));
-                        let r = ui.add(egui::TextEdit::singleline(text).desired_width(50.0));
-                        ui.label("GB");
-                        if r.lost_focus() {
-                            // (Studio raises a too-small value to 0.5 GB, with no message)
-                            let v = devices::clamp_memory_gb(text.trim().parse().unwrap_or(0.0));
-                            *text = format!("{v}");
-                            d.memory_mb = (v * 1024.0).round() as u32;
+                    ui.add(egui::DragValue::new(&mut d.size[0]).prefix("W "));
+                    ui.add(egui::DragValue::new(&mut d.size[1]).prefix("H "));
+                });
+                ui.end_row();
+                ui.label("Pixel density");
+                ui.add(egui::DragValue::new(&mut d.ppi).suffix(" PPI").speed(1.0));
+                ui.end_row();
+            });
+        });
+        egui::CollapsingHeader::new("Performance").default_open(true).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Memory");
+                let gb = d.memory_mb as f32 / 1024.0;
+                let opts = devices::memory_options(m.tab);
+                let is_custom = m.memory_text.is_some() || !opts.iter().any(|o| (o - gb).abs() < 1e-3);
+                let label = if is_custom { "Custom".to_string() } else { format!("{gb} GB") };
+                egui::ComboBox::from_id_salt("devsim_memory").selected_text(label).width(110.0).show_ui(ui, |ui| {
+                    for o in opts {
+                        if ui.selectable_label(!is_custom && (o - gb).abs() < 1e-3, format!("{o} GB")).clicked() {
+                            d.memory_mb = (o * 1024.0) as u32;
+                            m.memory_text = None;
                         }
                     }
+                    if ui.selectable_label(is_custom, "Custom").clicked() {
+                        m.memory_text = Some(format!("{gb}"));
+                    }
                 });
+                if is_custom {
+                    let text = m.memory_text.get_or_insert_with(|| format!("{gb}"));
+                    let r = ui.add(egui::TextEdit::singleline(text).desired_width(50.0));
+                    ui.label("GB");
+                    if r.lost_focus() {
+                        // (Studio raises a too-small value to 0.5 GB, with no message)
+                        let v = devices::clamp_memory_gb(text.trim().parse().unwrap_or(0.0));
+                        *text = format!("{v}");
+                        d.memory_mb = (v * 1024.0).round() as u32;
+                    }
+                }
             });
-        egui::CollapsingHeader::new("Keyboard settings")
-            .default_open(false)
-            .show(ui, |ui| {
-                ui.label("Keyboard height");
-                ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut d.keyboard_height[0]).prefix("Portrait "));
-                    ui.add(egui::DragValue::new(&mut d.keyboard_height[1]).prefix("Landscape "));
-                });
+        });
+        egui::CollapsingHeader::new("Keyboard settings").default_open(false).show(ui, |ui| {
+            ui.label("Keyboard height");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut d.keyboard_height[0]).prefix("Portrait "));
+                ui.add(egui::DragValue::new(&mut d.keyboard_height[1]).prefix("Landscape "));
             });
+        });
     });
     if editable {
         m.draft = Some(d.clone());
@@ -376,9 +279,7 @@ fn right_form(ui: &mut egui::Ui, m: &mut Manage, custom: &mut CustomDevices, out
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         duplicate = ui.button("Duplicate").clicked();
         cancel = ui.button("Cancel").clicked();
-        apply = ui
-            .add_enabled(editable, egui::Button::new("Apply").fill(theme::accent()))
-            .clicked();
+        apply = ui.add_enabled(editable, egui::Button::new("Apply").fill(theme::accent())).clicked();
     });
     if duplicate {
         let mut copy = d.clone();

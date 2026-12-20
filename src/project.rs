@@ -56,29 +56,14 @@ pub enum FileKind {
 pub enum Origin {
     /// A node of a project file without `$path` (its `$properties` live in
     /// that project file).
-    Node {
-        project: PathBuf,
-        json_path: Vec<String>,
-    },
+    Node { project: PathBuf, json_path: Vec<String> },
     /// A file (`file`), its data file beside it (`data`, may not exist).
-    File {
-        file: PathBuf,
-        kind: FileKind,
-        data: PathBuf,
-    },
+    File { file: PathBuf, kind: FileKind, data: PathBuf },
     /// A directory; `init` is its init file when the directory is a script
     /// or value; `data` its init.meta.json / .data.json.
-    Dir {
-        dir: PathBuf,
-        init: Option<(PathBuf, FileKind)>,
-        data: PathBuf,
-    },
+    Dir { dir: PathBuf, init: Option<(PathBuf, FileKind)>, data: PathBuf },
     /// The root instance of a model file.
-    Model {
-        file: PathBuf,
-        kind: FileKind,
-        data: PathBuf,
-    },
+    Model { file: PathBuf, kind: FileKind, data: PathBuf },
     /// Inside a model file (the model root owns it).
     InModel { file: PathBuf },
 }
@@ -127,15 +112,38 @@ impl Snap {
 /// Warnings while reading (Argon logs them and goes on).
 pub type Warnings = Vec<String>;
 
-/// A service by the reflection database, or one of the two player-script
-/// containers Argon and Rojo also infer from the name (Argon util.rs).
-pub fn is_service(name: &str) -> bool {
+/// A top-level `DataModel` service in the reflection database.
+fn is_datamodel_service(name: &str) -> bool {
     rustudio_core::doc::db()
         .classes
         .get(name)
         .is_some_and(|c| c.tags.contains(&rbx_reflection::ClassTag::Service))
+}
+
+/// A service by the reflection database, or one of the two player-script
+/// containers Argon and Rojo also infer from the name (Argon util.rs).
+pub fn is_service(name: &str) -> bool {
+    is_datamodel_service(name)
         || name == "StarterPlayerScripts"
         || name == "StarterCharacterScripts"
+}
+
+/// Whether a project node named `name` under `parent_class` should infer its
+/// class from its name when `$className` is omitted: `DataModel` services
+/// directly under `DataModel`, and `StarterPlayerScripts` /
+/// `StarterCharacterScripts` directly under `StarterPlayer`.
+fn inferred_container_class(parent_class: &str, name: &str) -> Option<&'static str> {
+    if parent_class == "DataModel" && is_datamodel_service(name) {
+        return rustudio_core::doc::db().classes.get(name).map(|c| c.name.as_ref());
+    }
+    if parent_class == "StarterPlayer" {
+        return match name {
+            "StarterPlayerScripts" => Some("StarterPlayerScripts"),
+            "StarterCharacterScripts" => Some("StarterCharacterScripts"),
+            _ => None,
+        };
+    }
+    None
 }
 
 /// The project files in a folder (default.project.json first).
@@ -250,8 +258,7 @@ pub struct Reader<'a> {
 /// them for every such node.
 pub fn argon_project(file: &Path, json: &J) -> bool {
     let text = json.to_string();
-    file.parent()
-        .is_some_and(|d| d.join("argon.toml").is_file())
+    file.parent().is_some_and(|d| d.join("argon.toml").is_file())
         || text.contains("\"$keepUnknowns\"")
         || json.get("syncback").is_some()
         || json.get("ignoreGlobs").is_some()
@@ -281,10 +288,7 @@ impl<'a> Reader<'a> {
 
     fn bytes(&mut self, p: &Path) -> Option<Vec<u8>> {
         if !self.inside(p) {
-            self.warnings.push(format!(
-                "{}: outside the project's repository, not read",
-                p.display()
-            ));
+            self.warnings.push(format!("{}: outside the project's repository, not read", p.display()));
             return None;
         }
         match std::fs::read(p) {
@@ -331,10 +335,7 @@ impl<'a> Reader<'a> {
             return None;
         }
         if !self.inside(path) {
-            self.warnings.push(format!(
-                "{}: outside the project's repository, not read",
-                path.display()
-            ));
+            self.warnings.push(format!("{}: outside the project's repository, not read", path.display()));
             return None;
         }
         if path.is_dir() {
@@ -383,9 +384,7 @@ impl<'a> Reader<'a> {
                 return s;
             }
             Some((p, kind)) => {
-                let mut s = self
-                    .file(p, &name, *kind)
-                    .unwrap_or_else(|| Snap::new(&name, "Folder"));
+                let mut s = self.file(p, &name, *kind).unwrap_or_else(|| Snap::new(&name, "Folder"));
                 s.name = name.clone();
                 s
             }
@@ -429,10 +428,7 @@ impl<'a> Reader<'a> {
                 if !legacy && kind != FileKind::Module {
                     s.class = "Script".into();
                     let rc = if kind == FileKind::Server { 1 } else { 2 };
-                    s.set(
-                        "RunContext",
-                        Variant::Enum(rbx_dom_weak::types::Enum::from_u32(rc)),
-                    );
+                    s.set("RunContext", Variant::Enum(rbx_dom_weak::types::Enum::from_u32(rc)));
                 }
                 s
             }
@@ -451,10 +447,7 @@ impl<'a> Reader<'a> {
             FileKind::JsonModule => {
                 let v = self.json(p)?;
                 let mut s = Snap::new(name, "ModuleScript");
-                s.set(
-                    "Source",
-                    Variant::String(format!("return {}", json_to_luau(&v, 0))),
-                );
+                s.set("Source", Variant::String(format!("return {}", json_to_luau(&v, 0))));
                 s
             }
             FileKind::JsonModel => {
@@ -513,11 +506,7 @@ impl<'a> Reader<'a> {
             }
         }
         if let Some(a) = get("Attributes", "attributes") {
-            if let Ok((n, val)) = resolve(
-                &class,
-                "Attributes",
-                &serde_json::json!({ "Attributes": a }),
-            ) {
+            if let Ok((n, val)) = resolve(&class, "Attributes", &serde_json::json!({ "Attributes": a })) {
                 s.set(&n, val);
             }
         }
@@ -526,11 +515,7 @@ impl<'a> Reader<'a> {
                 s.set(&n, val);
             }
         }
-        for c in get("Children", "children")
-            .and_then(|c| c.as_array())
-            .into_iter()
-            .flatten()
-        {
+        for c in get("Children", "children").and_then(|c| c.as_array()).into_iter().flatten() {
             let cname = c
                 .get("Name")
                 .or_else(|| c.get("name"))
@@ -555,9 +540,16 @@ impl<'a> Reader<'a> {
         let Some(v) = self.json(data) else { return };
         if may_set_class {
             if let Some(c) = v.get("className").and_then(|c| c.as_str()) {
-                s.class = c.to_string();
-            } else if is_service(&s.name) {
-                s.class = s.name.clone();
+                if rustudio_core::doc::is_creatable_class(c) {
+                    s.class = c.to_string();
+                } else {
+                    self.warnings.push(format!(
+                        "{}: className {:?} is not a creatable Roblox class; keeping {}",
+                        data.display(),
+                        c,
+                        s.class
+                    ));
+                }
             }
         }
         if let Some(props) = v.get("properties").and_then(|p| p.as_object()) {
@@ -591,39 +583,44 @@ impl<'a> Reader<'a> {
     /// A project file as one instance (its tree's root).
     pub fn project_file(&mut self, p: &Path) -> Option<Snap> {
         let v = self.json(p)?;
-        let name = v
-            .get("name")
-            .and_then(|n| n.as_str())
-            .unwrap_or("")
-            .to_string();
+        let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
         let tree = v.get("tree")?;
         let outer = self.argon;
         self.argon = argon_project(p, &v);
-        let s = self.node(&name, tree, p, &mut Vec::new());
+        let s = self.node(&name, tree, p, &mut Vec::new(), "");
         self.argon = outer || self.argon;
         Some(s)
     }
 
     /// A project node: `$className`, `$path`, `$properties`, `$attributes`,
     /// `$tags`, `$keepUnknowns` / `$ignoreUnknownInstances`, children.
-    pub fn node(&mut self, name: &str, n: &J, project: &Path, json_path: &mut Vec<String>) -> Snap {
+    pub fn node(&mut self, name: &str, n: &J, project: &Path, json_path: &mut Vec<String>, parent_class: &str) -> Snap {
         let explicit = n.get("$className").and_then(|c| c.as_str());
-        let class = explicit.map(String::from).unwrap_or_else(|| {
-            if is_service(name) {
-                name.to_string()
-            } else {
-                "Folder".to_string()
+        let inferred = inferred_container_class(parent_class, name);
+        let class = explicit
+            .map(String::from)
+            .or_else(|| inferred.map(String::from))
+            .unwrap_or_else(|| "Folder".to_string());
+        if let Some(c) = explicit {
+            let valid_container = parent_class.is_empty()
+                || (parent_class == "DataModel" && is_datamodel_service(c))
+                || (parent_class == "StarterPlayer"
+                    && matches!(c, "StarterPlayerScripts" | "StarterCharacterScripts"));
+            if !valid_container && !rustudio_core::doc::is_creatable_class(c) {
+                self.warnings.push(format!(
+                    "{}: node {:?} specifies non-creatable $className {:?}",
+                    project.display(),
+                    name,
+                    c
+                ));
             }
-        });
+        }
         let mut s = Snap::new(name, &class);
         s.origin = Some(Origin::Node {
             project: project.to_path_buf(),
             json_path: json_path.clone(),
         });
-        if let Some(path) = n.get("$path").and_then(|p| {
-            p.as_str()
-                .or_else(|| p.get("optional").and_then(|o| o.as_str()))
-        }) {
+        if let Some(path) = n.get("$path").and_then(|p| p.as_str().or_else(|| p.get("optional").and_then(|o| o.as_str()))) {
             let full = clean(&project.parent().unwrap_or(Path::new(".")).join(path));
             let inside = self.inside(&full);
             if !inside {
@@ -633,20 +630,14 @@ impl<'a> Reader<'a> {
             match inside.then(|| self.snapshot(&full)).flatten() {
                 Some(mut ps) => {
                     ps.name = name.to_string();
-                    if ps.class == "Folder" {
+                    if ps.class == "Folder" && (explicit.is_some() || inferred.is_some()) {
                         ps.class = class.clone();
                     }
                     s = ps;
                 }
-                None if inside
-                    && n.get("$path").is_some_and(|p| p.is_string())
-                    && !full.exists() =>
-                {
-                    self.warnings.push(format!(
-                        "{}: $path {} doesn't exist",
-                        project.display(),
-                        full.display()
-                    ));
+                None if inside && n.get("$path").is_some_and(|p| p.is_string()) && !full.exists() => {
+                    self.warnings
+                        .push(format!("{}: $path {} doesn't exist", project.display(), full.display()));
                 }
                 None => {}
             }
@@ -670,23 +661,28 @@ impl<'a> Reader<'a> {
             .get("$keepUnknowns")
             .or_else(|| n.get("$ignoreUnknownInstances"))
             .and_then(|k| k.as_bool());
+        let is_service_container = inferred.is_some()
+            || (parent_class == "DataModel" && is_datamodel_service(&s.class))
+            || (parent_class == "StarterPlayer"
+                && matches!(s.class.as_str(), "StarterPlayerScripts" | "StarterCharacterScripts"));
         // Unknown instances (the place's own children): Argon keeps them for
         // services only, Rojo for every node without $path; with $path, as
         // the path's data file says (Argon also keeps a service's).
         s.keep_unknowns = keep.unwrap_or(if n.get("$path").is_some() {
-            s.keep_unknowns || is_service(&s.class)
+            s.keep_unknowns || is_service_container
         } else if self.argon {
-            is_service(&s.class)
+            is_service_container
         } else {
             true
         });
         if let Some(obj) = n.as_object() {
+            let child_parent_class = s.class.clone();
             for (k, child) in obj {
                 if k.starts_with('$') || !child.is_object() {
                     continue;
                 }
                 json_path.push(k.clone());
-                let c = self.node(k, child, project, json_path);
+                let c = self.node(k, child, project, json_path, &child_parent_class);
                 json_path.pop();
                 s.children.retain(|x| x.name != *k);
                 s.children.push(c);
@@ -765,11 +761,7 @@ pub fn within(root: &Path, p: &Path) -> bool {
     loop {
         if std::fs::symlink_metadata(probe).is_ok() {
             return match std::fs::canonicalize(probe) {
-                Ok(c) => rest
-                    .iter()
-                    .rev()
-                    .fold(c, |a, n| a.join(n))
-                    .starts_with(&root),
+                Ok(c) => rest.iter().rev().fold(c, |a, n| a.join(n)).starts_with(&root),
                 Err(_) => false,
             };
         }
@@ -805,10 +797,7 @@ pub fn json_to_luau(v: &J, depth: usize) -> String {
         J::String(s) => format!("{s:?}"),
         J::Array(a) if a.is_empty() => format!("{{\n{end}}}"),
         J::Array(a) => {
-            let items: Vec<String> = a
-                .iter()
-                .map(|x| format!("{pad}{},", json_to_luau(x, depth + 1)))
-                .collect();
+            let items: Vec<String> = a.iter().map(|x| format!("{pad}{},", json_to_luau(x, depth + 1))).collect();
             format!("{{\n{}\n{end}}}", items.join("\n"))
         }
         J::Object(o) if o.is_empty() => format!("{{\n{end}}}"),
@@ -831,8 +820,7 @@ pub fn csv_to_contents(text: &str) -> String {
         return "[]".into();
     };
     let col = |n: &str| header.iter().position(|h| h.eq_ignore_ascii_case(n));
-    let (key, source, context, example) =
-        (col("Key"), col("Source"), col("Context"), col("Example"));
+    let (key, source, context, example) = (col("Key"), col("Source"), col("Context"), col("Example"));
     let mut out = Vec::new();
     for r in rows.iter().skip(1) {
         let get = |i: Option<usize>| i.and_then(|i| r.get(i)).cloned().unwrap_or_default();
@@ -845,20 +833,12 @@ pub fn csv_to_contents(text: &str) -> String {
             }
         }
         let mut e = serde_json::Map::new();
-        for (k, v) in [
-            ("key", get(key)),
-            ("context", get(context)),
-            ("examples", get(example)),
-            ("source", get(source)),
-        ] {
+        for (k, v) in [("key", get(key)), ("context", get(context)), ("examples", get(example)), ("source", get(source))] {
             if !v.is_empty() {
                 e.insert(k.into(), J::String(v));
             }
         }
-        e.insert(
-            "values".into(),
-            serde_json::to_value(values).unwrap_or_default(),
-        );
+        e.insert("values".into(), serde_json::to_value(values).unwrap_or_default());
         out.push(J::Object(e));
     }
     serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
@@ -910,47 +890,23 @@ mod tests {
 
     #[test]
     fn names_and_kinds() {
-        assert_eq!(
-            classify("Foo.server.luau"),
-            Some(("Foo".into(), FileKind::Server))
-        );
-        assert_eq!(
-            classify("Foo.client.lua"),
-            Some(("Foo".into(), FileKind::Client))
-        );
-        assert_eq!(
-            classify("Foo.spec.luau"),
-            Some(("Foo.spec".into(), FileKind::Module))
-        );
-        assert_eq!(
-            classify("Map.model.json"),
-            Some(("Map".into(), FileKind::JsonModel))
-        );
-        assert_eq!(
-            classify("data.json"),
-            Some(("data".into(), FileKind::JsonModule))
-        );
+        assert_eq!(classify("Foo.server.luau"), Some(("Foo".into(), FileKind::Server)));
+        assert_eq!(classify("Foo.client.lua"), Some(("Foo".into(), FileKind::Client)));
+        assert_eq!(classify("Foo.spec.luau"), Some(("Foo.spec".into(), FileKind::Module)));
+        assert_eq!(classify("Map.model.json"), Some(("Map".into(), FileKind::JsonModel)));
+        assert_eq!(classify("data.json"), Some(("data".into(), FileKind::JsonModule)));
         assert_eq!(classify("Foo.meta.json"), None);
         assert_eq!(classify(".gitkeep"), None);
-        assert_eq!(
-            classify("Nested.project.json"),
-            Some(("Nested".into(), FileKind::Project))
-        );
+        assert_eq!(classify("Nested.project.json"), Some(("Nested".into(), FileKind::Project)));
     }
 
     #[test]
     fn json_module_and_csv() {
         let v: J = serde_json::json!({"a": 1, "b c": [true, "x"]});
         let l = json_to_luau(&v, 0);
-        assert!(
-            l.contains("[\"a\"] = 1") && l.contains("[\"b c\"] = {"),
-            "{l}"
-        );
+        assert!(l.contains("[\"a\"] = 1") && l.contains("[\"b c\"] = {"), "{l}");
         let c = csv_to_contents("Key,Source,Context,Example,es\nhi,Hello,,,Hola\n");
-        assert!(
-            c.contains("\"key\":\"hi\"") && c.contains("\"es\":\"Hola\""),
-            "{c}"
-        );
+        assert!(c.contains("\"key\":\"hi\"") && c.contains("\"es\":\"Hola\""), "{c}");
     }
 
     #[test]
@@ -961,19 +917,106 @@ mod tests {
         assert!(matches!(v, Variant::Enum(_)));
         let (_, v) = resolve("Part", "Color", &serde_json::json!([80, 22, 30])).unwrap();
         assert!(matches!(v, Variant::Color3uint8(c) if c.r == 80));
-        let (_, v) = resolve(
-            "Part",
-            "Whatever",
-            &serde_json::json!({"Vector3": [1, 2, 3]}),
-        )
-        .unwrap();
+        let (_, v) = resolve("Part", "Whatever", &serde_json::json!({"Vector3": [1, 2, 3]})).unwrap();
         assert!(matches!(v, Variant::Vector3(_)));
-        let (_, v) = resolve(
-            "Folder",
-            "Attributes",
-            &serde_json::json!({"Attributes": {"x": 1, "y": "s"}}),
+        let (_, v) = resolve("Folder", "Attributes", &serde_json::json!({"Attributes": {"x": 1, "y": "s"}})).unwrap();
+        assert!(matches!(v, Variant::Attributes(_)));
+    }
+
+    #[test]
+    fn nested_service_named_folders_stay_folders_while_top_services_infer() {
+        let dir = std::env::temp_dir().join(format!(
+            "rustudio-project-nested-svc-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Packages/Lib")).unwrap();
+        std::fs::create_dir_all(dir.join("src/ReplicatedStorage/TopbarPlus/Icon/Packages")).unwrap();
+        std::fs::create_dir_all(dir.join("src/ReplicatedStorage/Players")).unwrap();
+        std::fs::create_dir_all(dir.join("src/ReplicatedStorage/Chat")).unwrap();
+        std::fs::create_dir_all(dir.join("src/ReplicatedStorage/Lighting")).unwrap();
+        std::fs::create_dir_all(dir.join("src/StarterPlayer/StarterPlayerScripts")).unwrap();
+        std::fs::create_dir_all(dir.join("src/StarterPlayer/StarterCharacterScripts")).unwrap();
+        std::fs::write(dir.join("Packages/Lib/init.luau"), "return {}\n").unwrap();
+        std::fs::write(
+            dir.join("src/ReplicatedStorage/TopbarPlus/Icon/Packages/init.meta.json"),
+            r#"{"ignoreUnknownInstances": true}"#,
         )
         .unwrap();
-        assert!(matches!(v, Variant::Attributes(_)));
+        std::fs::write(
+            dir.join("src/ReplicatedStorage/TopbarPlus/Icon/Packages/Signal.lua"),
+            "return {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("src/ReplicatedStorage/Players/init.meta.json"),
+            r#"{"ignoreUnknownInstances": true}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("src/ReplicatedStorage/Chat/init.meta.json"),
+            r#"{"className": "Packages"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("default.project.json"),
+            r#"{
+              "name": "NestedSvc",
+              "tree": {
+                "$className": "DataModel",
+                "ReplicatedStorage": {
+                  "$path": "src/ReplicatedStorage",
+                  "Packages": { "$path": "Packages" },
+                  "Lighting": { "$path": "src/ReplicatedStorage/Lighting" }
+                },
+                "StarterPlayer": {
+                  "StarterPlayerScripts": { "$path": "src/StarterPlayer/StarterPlayerScripts" },
+                  "StarterCharacterScripts": { "$path": "src/StarterPlayer/StarterCharacterScripts" }
+                }
+              }
+            }"#,
+        )
+        .unwrap();
+
+        let mut reader = Reader::new(&dir, &[]);
+        let tree = reader.project_file(&dir.join("default.project.json")).unwrap();
+        assert_eq!(tree.class, "DataModel");
+
+        fn find<'a>(s: &'a Snap, name: &str) -> &'a Snap {
+            s.children.iter().find(|c| c.name == name).unwrap()
+        }
+        let rs = find(&tree, "ReplicatedStorage");
+        assert_eq!(rs.class, "ReplicatedStorage");
+        let pkgs = find(rs, "Packages");
+        assert_eq!(pkgs.class, "Folder", "nested Packages $path must be Folder, not Packages service");
+        assert_eq!(find(rs, "Lighting").class, "Folder");
+        assert_eq!(find(rs, "Players").class, "Folder");
+        // Explicit non-creatable className in init.meta.json warns and stays Folder.
+        assert_eq!(find(rs, "Chat").class, "Folder");
+        assert!(reader.warnings.iter().any(|w| w.contains("not a creatable Roblox class")));
+
+        let topbar = find(rs, "TopbarPlus");
+        let icon = find(topbar, "Icon");
+        let icon_pkgs = find(icon, "Packages");
+        assert_eq!(icon_pkgs.class, "Folder", "init.meta.json without className must keep Folder");
+        assert!(icon_pkgs.keep_unknowns);
+
+        let sp = find(&tree, "StarterPlayer");
+        assert_eq!(sp.class, "StarterPlayer");
+        assert_eq!(find(sp, "StarterPlayerScripts").class, "StarterPlayerScripts");
+        assert_eq!(find(sp, "StarterCharacterScripts").class, "StarterCharacterScripts");
+
+        // Core creatable helper sanity check.
+        assert!(rustudio_core::doc::is_creatable_class("Folder"));
+        assert!(rustudio_core::doc::is_creatable_class("ModuleScript"));
+        assert!(rustudio_core::doc::is_creatable_class("SurfaceAppearance"));
+        assert!(!rustudio_core::doc::is_creatable_class("Packages"));
+        assert!(!rustudio_core::doc::is_creatable_class("ReplicatedStorage"));
+        assert!(!rustudio_core::doc::is_creatable_class("DataModel"));
+        assert!(!rustudio_core::doc::is_creatable_class("StarterPlayerScripts"));
+        assert!(!rustudio_core::doc::is_creatable_class("NoSuchClass"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

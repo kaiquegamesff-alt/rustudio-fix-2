@@ -52,11 +52,7 @@ impl Poly {
         for i in 0..v.len() {
             let a = v[i];
             let b = v[(i + 1) % v.len()];
-            n += DVec3::new(
-                (a.y - b.y) * (a.z + b.z),
-                (a.z - b.z) * (a.x + b.x),
-                (a.x - b.x) * (a.y + b.y),
-            );
+            n += DVec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y));
         }
         let l = n.length();
         if l < 1e-12 {
@@ -87,21 +83,22 @@ fn split(
     back: &mut Vec<Poly>,
 ) {
     let mut kind = 0u8;
-    let types: Vec<u8> =
-        p.v.iter()
-            .map(|v| {
-                let t = plane.n.dot(*v) - plane.w;
-                let k = if t < -EPS {
-                    BACK
-                } else if t > EPS {
-                    FRONT
-                } else {
-                    COPLANAR
-                };
-                kind |= k;
-                k
-            })
-            .collect();
+    let types: Vec<u8> = p
+        .v
+        .iter()
+        .map(|v| {
+            let t = plane.n.dot(*v) - plane.w;
+            let k = if t < -EPS {
+                BACK
+            } else if t > EPS {
+                FRONT
+            } else {
+                COPLANAR
+            };
+            kind |= k;
+            k
+        })
+        .collect();
     match kind {
         COPLANAR => {
             if plane.n.dot(p.plane.n) > 0.0 {
@@ -134,18 +131,10 @@ fn split(
                 }
             }
             if f.len() >= 3 {
-                front.push(Poly {
-                    v: f,
-                    plane: p.plane,
-                    color: p.color,
-                });
+                front.push(Poly { v: f, plane: p.plane, color: p.color });
             }
             if b.len() >= 3 {
-                back.push(Poly {
-                    v: b,
-                    plane: p.plane,
-                    color: p.color,
-                });
+                back.push(Poly { v: b, plane: p.plane, color: p.color });
             }
         }
     }
@@ -183,9 +172,7 @@ impl Node {
     }
 
     fn clip_polygons(&self, polys: Vec<Poly>) -> Vec<Poly> {
-        let Some(plane) = &self.plane else {
-            return polys;
-        };
+        let Some(plane) = &self.plane else { return polys };
         let mut front = Vec::new();
         let mut back = Vec::new();
         for p in &polys {
@@ -351,26 +338,9 @@ pub fn part_polys(shape: &Shape, xf: &Xform, size: Vec3, color: [f32; 3]) -> Vec
             match shape {
                 Shape::Block => {
                     let p: Vec<DVec3> = (0..8)
-                        .map(|i| {
-                            s(
-                                if i & 1 == 0 { -1.0 } else { 1.0 },
-                                if i & 2 == 0 { -1.0 } else { 1.0 },
-                                if i & 4 == 0 { -1.0 } else { 1.0 },
-                            )
-                        })
+                        .map(|i| s(if i & 1 == 0 { -1.0 } else { 1.0 }, if i & 2 == 0 { -1.0 } else { 1.0 }, if i & 4 == 0 { -1.0 } else { 1.0 }))
                         .collect();
-                    faces_from_hull(
-                        &p,
-                        &[
-                            &[0, 2, 6, 4],
-                            &[1, 5, 7, 3],
-                            &[0, 4, 5, 1],
-                            &[2, 3, 7, 6],
-                            &[0, 1, 3, 2],
-                            &[4, 6, 7, 5],
-                        ],
-                        color,
-                    )
+                    faces_from_hull(&p, &[&[0, 2, 6, 4], &[1, 5, 7, 3], &[0, 4, 5, 1], &[2, 3, 7, 6], &[0, 1, 3, 2], &[4, 6, 7, 5]], color)
                 }
                 Shape::Wedge => {
                     // Full height at the back (+Z), as physics.rs.
@@ -382,37 +352,11 @@ pub fn part_polys(shape: &Shape, xf: &Xform, size: Vec3, color: [f32; 3]) -> Vec
                         s(-1.0, 1.0, 1.0),
                         s(1.0, 1.0, 1.0),
                     ];
-                    faces_from_hull(
-                        &p,
-                        &[
-                            &[0, 1, 2, 3],
-                            &[3, 2, 5, 4],
-                            &[0, 4, 5, 1],
-                            &[0, 3, 4],
-                            &[1, 5, 2],
-                        ],
-                        color,
-                    )
+                    faces_from_hull(&p, &[&[0, 1, 2, 3], &[3, 2, 5, 4], &[0, 4, 5, 1], &[0, 3, 4], &[1, 5, 2]], color)
                 }
                 _ => {
-                    let p = [
-                        s(-1.0, -1.0, -1.0),
-                        s(1.0, -1.0, -1.0),
-                        s(1.0, -1.0, 1.0),
-                        s(-1.0, -1.0, 1.0),
-                        s(1.0, 1.0, -1.0),
-                    ];
-                    faces_from_hull(
-                        &p,
-                        &[
-                            &[0, 1, 2, 3],
-                            &[1, 2, 4],
-                            &[0, 1, 4],
-                            &[3, 0, 4],
-                            &[2, 3, 4],
-                        ],
-                        color,
-                    )
+                    let p = [s(-1.0, -1.0, -1.0), s(1.0, -1.0, -1.0), s(1.0, -1.0, 1.0), s(-1.0, -1.0, 1.0), s(1.0, 1.0, -1.0)];
+                    faces_from_hull(&p, &[&[0, 1, 2, 3], &[1, 2, 4], &[0, 1, 4], &[3, 0, 4], &[2, 3, 4]], color)
                 }
             }
         }
@@ -463,8 +407,7 @@ pub fn part_polys(shape: &Shape, xf: &Xform, size: Vec3, color: [f32; 3]) -> Vec
                 let j = (i + 1) % segs;
                 if let Some(mut p) = Poly::new(vec![a[i], a[j], b[j], b[i]], color) {
                     let mid = (a[i] + b[j]) * 0.5;
-                    let axis_pt =
-                        pos + rot * DVec3::new(rot.transpose().mul_vec3(mid - pos).x, 0.0, 0.0);
+                    let axis_pt = pos + rot * DVec3::new(rot.transpose().mul_vec3(mid - pos).x, 0.0, 0.0);
                     if p.plane.n.dot(mid - axis_pt) < 0.0 {
                         p.flip();
                     }
@@ -484,20 +427,14 @@ pub fn part_polys(shape: &Shape, xf: &Xform, size: Vec3, color: [f32; 3]) -> Vec
         Shape::Mesh(tris, off) => tris
             .iter()
             .filter_map(|t| {
-                let v = t
-                    .iter()
-                    .map(|p| w((*p + *off).as_dvec3() * size.as_dvec3()))
-                    .collect();
+                let v = t.iter().map(|p| w((*p + *off).as_dvec3() * size.as_dvec3())).collect();
                 Poly::new(v, color)
             })
             .collect(),
         Shape::ColoredMesh(tris, off) => tris
             .iter()
             .filter_map(|(t, c)| {
-                let v = t
-                    .iter()
-                    .map(|p| w((*p + *off).as_dvec3() * size.as_dvec3()))
-                    .collect();
+                let v = t.iter().map(|p| w((*p + *off).as_dvec3() * size.as_dvec3())).collect();
                 Poly::new(v, c.unwrap_or(color))
             })
             .collect(),
@@ -516,8 +453,7 @@ pub fn triangles(polys: &[Poly]) -> Vec<([DVec3; 3], [f32; 3])> {
         // keeps every edge in a real triangle; else a plain fan.
         let collinear = (0..n).any(|i| {
             let (a, b, c) = (p.v[(i + n - 1) % n], p.v[i], p.v[(i + 1) % n]);
-            (b - a).cross(c - b).length()
-                <= 1e-9 * (b - a).length().max(1.0) * (c - b).length().max(1.0)
+            (b - a).cross(c - b).length() <= 1e-9 * (b - a).length().max(1.0) * (c - b).length().max(1.0)
         });
         if collinear {
             let c = p.v.iter().copied().sum::<DVec3>() / n as f64;
@@ -546,15 +482,8 @@ pub fn triangles(polys: &[Poly]) -> Vec<([DVec3; 3], [f32; 3])> {
 /// a tolerance are welded first.
 fn close_t_junctions(polys: &[Poly]) -> Vec<Poly> {
     const WELD: f64 = 1e-6;
-    let key = |p: DVec3| {
-        (
-            (p.x / WELD).round() as i64,
-            (p.y / WELD).round() as i64,
-            (p.z / WELD).round() as i64,
-        )
-    };
-    let mut canon: std::collections::HashMap<(i64, i64, i64), DVec3> =
-        std::collections::HashMap::new();
+    let key = |p: DVec3| ((p.x / WELD).round() as i64, (p.y / WELD).round() as i64, (p.z / WELD).round() as i64);
+    let mut canon: std::collections::HashMap<(i64, i64, i64), DVec3> = std::collections::HashMap::new();
     let polys: Vec<Poly> = polys
         .iter()
         .map(|p| {
@@ -611,13 +540,7 @@ fn close_t_junctions(polys: &[Poly]) -> Vec<Poly> {
 
 /// Connected pieces (triangles sharing a vertex position) of a result.
 pub fn split_apart(tris: Vec<([DVec3; 3], [f32; 3])>) -> Vec<Vec<([DVec3; 3], [f32; 3])>> {
-    let key = |p: DVec3| {
-        (
-            (p.x * 1e4).round() as i64,
-            (p.y * 1e4).round() as i64,
-            (p.z * 1e4).round() as i64,
-        )
-    };
+    let key = |p: DVec3| ((p.x * 1e4).round() as i64, (p.y * 1e4).round() as i64, (p.z * 1e4).round() as i64);
     let mut parent: Vec<usize> = (0..tris.len()).collect();
     fn find(p: &mut [usize], i: usize) -> usize {
         let mut r = i;
@@ -632,8 +555,7 @@ pub fn split_apart(tris: Vec<([DVec3; 3], [f32; 3])>) -> Vec<Vec<([DVec3; 3], [f
         }
         r
     }
-    let mut first: std::collections::HashMap<(i64, i64, i64), usize> =
-        std::collections::HashMap::new();
+    let mut first: std::collections::HashMap<(i64, i64, i64), usize> = std::collections::HashMap::new();
     for (i, (t, _)) in tris.iter().enumerate() {
         for v in t {
             match first.get(&key(*v)) {
@@ -660,147 +582,13 @@ pub fn split_apart(tris: Vec<([DVec3; 3], [f32; 3])>) -> Vec<Vec<([DVec3; 3], [f
     groups.into_iter().map(|g| g.1).collect()
 }
 
-fn csgmdl_key() -> [u8; 31] {
-    let mut x: u32 = 1337;
-    let mut k = [0u8; 31];
-    for b in k.iter_mut() {
-        x = x.wrapping_mul(0x343fd).wrapping_add(0x269ec3);
-        *b = (((x >> 16) & 0x7fff) % 127) as u8;
-    }
-    k
-}
-
-/// CSGMDL v5 projection plane tag (1..=6, matching Studio / shader.wgsl:
-/// 1 = +X, 2 = +Y, 3 = +Z, 4 = -X, 5 = -Y, 6 = -Z; 0 means preserve UVs).
-fn projection_plane(a: Vec3, b: Vec3, c: Vec3) -> u8 {
-    let cross = (b - a).cross(c - a);
-    let n = cross / (cross.length() + f32::MIN_POSITIVE);
-    let biased = n.abs() + Vec3::new(0.01, 0.02, 0.0);
-    let axis = if biased.x >= biased.y && biased.x >= biased.z {
-        0
-    } else if biased.y >= biased.z {
-        1
-    } else {
-        2
-    };
-    (axis + if n[axis] < 0.0 { 3 } else { 0 } + 1) as u8
-}
-
-fn pack_unit(out: &mut Vec<u8>, v: Vec3) {
-    for c in [v.x, v.y, v.z] {
-        let q = ((c.clamp(-1.0, 1.0) * 32767.0).round() as i32 + 0x7fff).clamp(0, 0xffff) as u16;
-        out.extend_from_slice(&q.to_le_bytes());
-    }
-}
-
-fn delta(out: &mut Vec<u8>, d: i32) {
-    if (-64..64).contains(&d) {
-        out.push((d & 0x7f) as u8);
-    } else {
-        out.push(0x80 | ((d >> 16) & 0x7f) as u8);
-        out.push(((d >> 8) & 0xff) as u8);
-        out.push((d & 0xff) as u8);
-    }
-}
-
 /// Max vertices one CSGMDL blob holds (its counts are u16, ≤ 60000).
 pub const MAX_VERTS: usize = 60000;
 
-/// Local triangles (relative to the result's CFrame) as a CSGMDL v5 blob;
-/// vertices are shared per (position, normal, colour, plane).
+/// Local triangles (relative to the result's CFrame) as a Studio-valid
+/// `CSGMDL` v5 blob (with packed tangents and `1..=6` projection tags).
 pub fn csgmdl(tris: &[([Vec3; 3], [f32; 3])]) -> Result<Vec<u8>, String> {
-    let mut pos: Vec<Vec3> = Vec::new();
-    let mut nrm: Vec<Vec3> = Vec::new();
-    let mut col: Vec<[u8; 4]> = Vec::new();
-    let mut tag: Vec<u8> = Vec::new();
-    let mut idx: Vec<u32> = Vec::new();
-    let mut map: std::collections::HashMap<([u32; 3], [i32; 3], [u8; 4], u8), u32> =
-        std::collections::HashMap::new();
-    for (t, c) in tris {
-        let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero();
-        let nq = [
-            (n.x * 1000.0).round() as i32,
-            (n.y * 1000.0).round() as i32,
-            (n.z * 1000.0).round() as i32,
-        ];
-        let plane = projection_plane(t[0], t[1], t[2]);
-        let c8 = [
-            (c[0].clamp(0.0, 1.0) * 255.0).round() as u8,
-            (c[1].clamp(0.0, 1.0) * 255.0).round() as u8,
-            (c[2].clamp(0.0, 1.0) * 255.0).round() as u8,
-            255,
-        ];
-        for p in t {
-            let k = (p.to_array().map(f32::to_bits), nq, c8, plane);
-            let i = *map.entry(k).or_insert_with(|| {
-                pos.push(*p);
-                nrm.push(n);
-                col.push(c8);
-                tag.push(plane);
-                (pos.len() - 1) as u32
-            });
-            idx.push(i);
-        }
-    }
-    if pos.len() > MAX_VERTS {
-        return Err(format!("{} vertices", pos.len()));
-    }
-    let n = pos.len() as u16;
-    let k = csgmdl_key();
-    let mut out: Vec<u8> = b"CSGMDL".to_vec();
-    out.extend_from_slice(&5u32.to_le_bytes());
-    for (i, b) in out.iter_mut().enumerate() {
-        *b ^= k[i % 31];
-    }
-    out.extend_from_slice(&n.to_le_bytes());
-    for p in &pos {
-        for c in p.to_array() {
-            out.extend_from_slice(&c.to_le_bytes());
-        }
-    }
-    out.extend_from_slice(&n.to_le_bytes());
-    if n > 0 {
-        out.extend_from_slice(&(n as u32 * 6).to_le_bytes());
-        for v in &nrm {
-            pack_unit(&mut out, *v);
-        }
-    }
-    out.extend_from_slice(&n.to_le_bytes());
-    for c in &col {
-        out.extend_from_slice(c);
-    }
-    out.extend_from_slice(&n.to_le_bytes());
-    out.extend_from_slice(&tag);
-    // UVs: Studio's signed planar projection matching shader.wgsl's tags 1..=6.
-    out.extend_from_slice(&n.to_le_bytes());
-    for (p, &t) in pos.iter().zip(&tag) {
-        let uv = match t {
-            1 => [-p.z, -p.y],
-            2 => [-p.x, -p.z],
-            3 => [p.x, -p.y],
-            4 => [p.z, -p.y],
-            5 => [p.x, -p.z],
-            _ => [-p.x, -p.y],
-        };
-        for c in uv {
-            out.extend_from_slice(&c.to_le_bytes());
-        }
-    }
-    out.extend_from_slice(&0u16.to_le_bytes()); // no tangents
-    out.extend_from_slice(&(idx.len() as u32).to_le_bytes());
-    let mut body = Vec::new();
-    let mut prev = 0i64;
-    for (i, v) in idx.iter().enumerate() {
-        let d = if i == 0 { *v as i64 } else { *v as i64 - prev };
-        delta(&mut body, d as i32);
-        prev = *v as i64;
-    }
-    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
-    out.extend_from_slice(&body);
-    out.push(2);
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&(idx.len() as u32).to_le_bytes());
-    Ok(out)
+    rustudio_core::mesh::encode_csgmdl_v5(tris)
 }
 
 #[cfg(test)]
@@ -808,22 +596,11 @@ mod tests {
     use super::*;
 
     fn cube(at: Vec3, s: f32) -> Vec<Poly> {
-        part_polys(
-            &Shape::Block,
-            &Xform {
-                pos: at,
-                rot: glam::Mat3::IDENTITY,
-            },
-            Vec3::splat(s),
-            [1.0, 0.0, 0.0],
-        )
+        part_polys(&Shape::Block, &Xform { pos: at, rot: glam::Mat3::IDENTITY }, Vec3::splat(s), [1.0, 0.0, 0.0])
     }
 
     fn volume(polys: &[Poly]) -> f64 {
-        triangles(polys)
-            .iter()
-            .map(|(t, _)| t[0].dot(t[1].cross(t[2])) / 6.0)
-            .sum()
+        triangles(polys).iter().map(|(t, _)| t[0].dot(t[1].cross(t[2])) / 6.0).sum()
     }
 
     #[test]
@@ -840,33 +617,16 @@ mod tests {
         assert_eq!(split_apart(triangles(&u)).len(), 2);
         // Watertight: every edge (welded) is used by exactly two triangles,
         // once each way.
-        let b2 = part_polys(
-            &Shape::Block,
-            &Xform {
-                pos: Vec3::new(2.0, 1.0, 0.0),
-                rot: glam::Mat3::from_rotation_y(0.5),
-            },
-            Vec3::splat(4.0),
-            [0.0; 3],
-        );
+        let b2 = part_polys(&Shape::Block, &Xform { pos: Vec3::new(2.0, 1.0, 0.0), rot: glam::Mat3::from_rotation_y(0.5) }, Vec3::splat(4.0), [0.0; 3]);
         let tris = triangles(&union(a, b2));
-        let k = |p: DVec3| {
-            (
-                (p.x * 1e5).round() as i64,
-                (p.y * 1e5).round() as i64,
-                (p.z * 1e5).round() as i64,
-            )
-        };
+        let k = |p: DVec3| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64, (p.z * 1e5).round() as i64);
         let mut edges: std::collections::HashMap<_, i32> = std::collections::HashMap::new();
         for (t, _) in &tris {
             for i in 0..3 {
                 *edges.entry((k(t[i]), k(t[(i + 1) % 3]))).or_default() += 1;
             }
         }
-        let open = edges
-            .iter()
-            .filter(|((a, b), n)| edges.get(&(*b, *a)).copied().unwrap_or(0) != **n)
-            .count();
+        let open = edges.iter().filter(|((a, b), n)| edges.get(&(*b, *a)).copied().unwrap_or(0) != **n).count();
         assert_eq!(open, 0, "open edges");
     }
 
@@ -878,28 +638,20 @@ mod tests {
             .map(|(t, c)| (t.map(|p| p.as_vec3()), c))
             .collect();
         let blob = csgmdl(&tris).unwrap();
+        assert!(
+            !rustudio_core::mesh::csgmdl_missing_tangents(&blob),
+            "CSGMDL v5 must include packed tangents matching vertex count"
+        );
         let m = rustudio_core::mesh::parse(&blob).unwrap();
         assert_eq!(m.positions.len(), 36);
         assert_eq!(m.min, Vec3::splat(-2.0));
         assert_eq!(m.max, Vec3::splat(2.0));
         assert_eq!(m.colors[0].x, 1.0);
         // Studio CSGMDL projection tags are 1..=6 (never 0).
-        assert!(
-            m.projection_tags.iter().all(|&t| (1..=6).contains(&t)),
-            "tags: {:?}",
-            m.projection_tags
-        );
+        assert!(m.projection_tags.iter().all(|&t| (1..=6).contains(&t)), "tags: {:?}", m.projection_tags);
 
         // Wedge sloped face must keep its distinct normal (not share flat face's normal).
-        let w = part_polys(
-            &Shape::Wedge,
-            &Xform {
-                pos: Vec3::ZERO,
-                rot: glam::Mat3::IDENTITY,
-            },
-            Vec3::splat(4.0),
-            [0.5, 0.5, 0.5],
-        );
+        let w = part_polys(&Shape::Wedge, &Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY }, Vec3::splat(4.0), [0.5, 0.5, 0.5]);
         let wtris: Vec<([Vec3; 3], [f32; 3])> = triangles(&w)
             .into_iter()
             .map(|(t, c)| (t.map(|p| p.as_vec3()), c))

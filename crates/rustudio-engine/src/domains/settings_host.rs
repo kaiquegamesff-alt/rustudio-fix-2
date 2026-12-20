@@ -39,10 +39,7 @@ pub fn install(host: &'static dyn StudioSettingsHost) {
 /// The settings() classes the store has rows for: Studio's own five pages'
 /// items (GameSettings, LuaSettings and TaskScheduler are the engine's).
 pub fn is_item_class(class: &str) -> bool {
-    matches!(
-        class,
-        "Studio" | "DebugSettings" | "NetworkSettings" | "PhysicsSettings" | "RenderSettings"
-    )
+    matches!(class, "Studio" | "DebugSettings" | "NetworkSettings" | "PhysicsSettings" | "RenderSettings")
 }
 
 pub fn lua_get(lua: &Lua, class: &str, key: &str) -> mlua::Result<Option<Value>> {

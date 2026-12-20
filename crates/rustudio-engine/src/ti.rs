@@ -123,21 +123,8 @@ fn paint_virtual_controller(p: &Painter, r: Rect, color: Color32) {
     let at = |x: f32, y: f32| pos2(o.x + x / 12.0 * n, o.y + y / 12.0 * n);
     let stroke = Stroke::new((0.85 / 12.0 * n).max(1.0), color);
     let body: [(f32, f32); 15] = [
-        (3.8, 2.1),
-        (8.2, 2.1),
-        (9.35, 2.5),
-        (10.05, 3.85),
-        (10.6, 7.75),
-        (10.3, 8.7),
-        (8.9, 8.8),
-        (7.9, 7.9),
-        (4.1, 7.9),
-        (3.0, 8.8),
-        (1.7, 8.7),
-        (1.3, 7.75),
-        (1.85, 3.85),
-        (2.6, 2.5),
-        (3.8, 2.1),
+        (3.8, 2.1), (8.2, 2.1), (9.35, 2.5), (10.05, 3.85), (10.6, 7.75), (10.3, 8.7), (8.9, 8.8),
+        (7.9, 7.9), (4.1, 7.9), (3.0, 8.8), (1.7, 8.7), (1.3, 7.75), (1.85, 3.85), (2.6, 2.5), (3.8, 2.1),
     ];
     let gear = (9.4, 9.0);
     let cut = 2.3;
@@ -146,10 +133,7 @@ fn paint_virtual_controller(p: &Painter, r: Rect, color: Color32) {
         let pts: Vec<Pos2> = (0..=8)
             .map(|i| {
                 let t = i as f32 / 8.0;
-                (
-                    w[0].0 + (w[1].0 - w[0].0) * t,
-                    w[0].1 + (w[1].1 - w[0].1) * t,
-                )
+                (w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t)
             })
             .filter(|(x, y)| ((x - gear.0).powi(2) + (y - gear.1).powi(2)).sqrt() > cut)
             .map(|(x, y)| at(x, y))
@@ -167,10 +151,7 @@ fn paint_virtual_controller(p: &Painter, r: Rect, color: Color32) {
     for i in 0..8 {
         let a = i as f32 * std::f32::consts::TAU / 8.0;
         let d = egui::vec2(a.cos(), a.sin());
-        p.line_segment(
-            [c + d * 0.9 * u, c + d * 1.6 * u],
-            Stroke::new(0.7 * u, color),
-        );
+        p.line_segment([c + d * 0.9 * u, c + d * 1.6 * u], Stroke::new(0.7 * u, color));
     }
     p.circle_stroke(c, 0.85 * u, Stroke::new(0.6 * u, color));
 }
@@ -187,11 +168,7 @@ fn paint_model(p: &Painter, r: Rect, tint: Option<Color32>) {
     let (x1, y1) = (x0 + c + g / 2.0, y0 + c + g / 2.0);
     let cx = o.x + n / 2.0;
     let rgb = |r, g, b| tint.unwrap_or_else(|| Color32::from_rgb(r, g, b));
-    let tri: Vec<Pos2> = vec![
-        pos2(cx, y0),
-        pos2(cx + h / 2.0, y0 + h),
-        pos2(cx - h / 2.0, y0 + h),
-    ];
+    let tri: Vec<Pos2> = vec![pos2(cx, y0), pos2(cx + h / 2.0, y0 + h), pos2(cx - h / 2.0, y0 + h)];
     p.add(Shape::convex_polygon(tri, rgb(255, 95, 150), Stroke::NONE));
     p.circle_filled(pos2(x0 + h / 2.0, y1 + h / 2.0), h / 2.0, rgb(80, 170, 255));
     p.rect_filled(
@@ -207,27 +184,13 @@ fn paint_clip_editor_plus(p: &Painter, r: Rect, color: Color32) {
     let unit = (r.width() / 36.0).min(r.height() / 24.0);
     let origin = r.center() - egui::vec2(14.0, 7.0) * unit;
     let at = |x: f32, y: f32| {
-        pos2(
-            origin.x + (0.96 * x - 0.21256 * y) * unit,
-            origin.y + y * unit,
-        )
+        pos2(origin.x + (0.96 * x - 0.21256 * y) * unit, origin.y + y * unit)
     };
     let letter = Stroke::new(3.3 * unit, color);
-    p.add(Shape::line(
-        vec![
-            at(10., 1.),
-            at(5., 1.),
-            at(1., 5.),
-            at(1., 12.),
-            at(2., 13.),
-            at(10., 13.),
-        ],
-        letter,
-    ));
-    p.add(Shape::line(
-        vec![at(22., 1.), at(13., 1.), at(13., 13.), at(22., 13.)],
-        letter,
-    ));
+    p.add(Shape::line(vec![
+        at(10., 1.), at(5., 1.), at(1., 5.), at(1., 12.), at(2., 13.), at(10., 13.),
+    ], letter));
+    p.add(Shape::line(vec![at(22., 1.), at(13., 1.), at(13., 13.), at(22., 13.)], letter));
     p.line_segment([at(13., 7.), at(21., 7.)], letter);
 
     // Keep the accent legible on light toolbars and match disabled icon opacity.
@@ -560,9 +523,7 @@ pub fn paint_with_instance_tint(
         };
         if let Some(bytes) = img_bytes {
             let painted = match tint {
-                Some(tint) => {
-                    paint_cached_bitmap_recolored(p, r, "addon-ui-icon", rev, name, &bytes, tint)
-                }
+                Some(tint) => paint_cached_bitmap_recolored(p, r, "addon-ui-icon", rev, name, &bytes, tint),
                 None => paint_cached_bitmap(p, r, "addon-ui-icon", rev, name, &bytes),
             };
             if painted {
@@ -614,10 +575,7 @@ pub fn bundled_fonts() -> egui::FontDefinitions {
     // Egui already embeds Hack for monospace. Reuse its arrows and symbols
     // when the proportional and emoji faces have no matching glyph.
     let symbols = defs.families[&FontFamily::Monospace][0].clone();
-    defs.families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .push(symbols);
+    defs.families.entry(FontFamily::Proportional).or_default().push(symbols);
     defs.font_data.insert(
         "tabler".into(),
         Arc::new(egui::FontData::from_static(OUTLINE)),
@@ -649,26 +607,12 @@ pub fn build_font_definitions(overrides: &FontPackOverrides) -> egui::FontDefini
 
     // 1. Studio Builder Sans / Builder Mono base faces.
     for (key, file, family) in [
-        (
-            "builder-sans",
-            "BuilderSans-Regular.otf",
-            FontFamily::Proportional,
-        ),
-        (
-            "builder-sans-bold",
-            "BuilderSans-Bold.otf",
-            FontFamily::Name("bold".into()),
-        ),
+        ("builder-sans", "BuilderSans-Regular.otf", FontFamily::Proportional),
+        ("builder-sans-bold", "BuilderSans-Bold.otf", FontFamily::Name("bold".into())),
         // (the in-game menu's buttons and tabs are Builder Sans Medium)
-        (
-            "builder-sans-medium",
-            "BuilderSans-Medium.otf",
-            FontFamily::Name("medium".into()),
-        ),
+        ("builder-sans-medium", "BuilderSans-Medium.otf", FontFamily::Name("medium".into())),
     ] {
-        if let Some(bytes) =
-            rustudio_core::assets::read_studio_file(&format!("content/fonts/{file}"))
-        {
+        if let Some(bytes) = rustudio_core::assets::read_studio_file(&format!("content/fonts/{file}")) {
             defs.font_data.insert(
                 key.into(),
                 Arc::new(egui::FontData::from_owned(bytes.as_ref().clone())),
@@ -678,28 +622,15 @@ pub fn build_font_definitions(overrides: &FontPackOverrides) -> egui::FontDefini
         }
     }
     for (key, file, family) in [
-        (
-            "builder-mono",
-            "BuilderMono-Regular.otf",
-            FontFamily::Monospace,
-        ),
-        (
-            "builder-mono-bold",
-            "BuilderMono-Bold.otf",
-            FontFamily::Name("mono-bold".into()),
-        ),
+        ("builder-mono", "BuilderMono-Regular.otf", FontFamily::Monospace),
+        ("builder-mono-bold", "BuilderMono-Bold.otf", FontFamily::Name("mono-bold".into())),
     ] {
-        if let Some(bytes) =
-            rustudio_core::assets::read_studio_file(&format!("content/fonts/{file}"))
-        {
+        if let Some(bytes) = rustudio_core::assets::read_studio_file(&format!("content/fonts/{file}")) {
             defs.font_data.insert(
                 key.into(),
                 Arc::new(egui::FontData::from_owned(bytes.as_ref().clone())),
             );
-            defs.families
-                .entry(family)
-                .or_default()
-                .insert(0, key.into());
+            defs.families.entry(family).or_default().insert(0, key.into());
         }
     }
 
@@ -712,45 +643,18 @@ pub fn build_font_definitions(overrides: &FontPackOverrides) -> egui::FontDefini
                     key.into(),
                     Arc::new(egui::FontData::from_owned(data.clone())),
                 );
-                defs.families
-                    .entry(family)
-                    .or_default()
-                    .insert(0, key.into());
+                defs.families.entry(family).or_default().insert(0, key.into());
             }
         }
     };
-    prepend_font(
-        "addon-ui-regular",
-        &overrides.ui_regular,
-        FontFamily::Proportional,
-    );
-    prepend_font(
-        "addon-ui-medium",
-        &overrides.ui_medium,
-        FontFamily::Name("medium".into()),
-    );
-    prepend_font(
-        "addon-ui-bold",
-        &overrides.ui_bold,
-        FontFamily::Name("bold".into()),
-    );
-    prepend_font(
-        "addon-code-regular",
-        &overrides.code_regular,
-        FontFamily::Monospace,
-    );
-    prepend_font(
-        "addon-code-bold",
-        &overrides.code_bold,
-        FontFamily::Name("mono-bold".into()),
-    );
+    prepend_font("addon-ui-regular", &overrides.ui_regular, FontFamily::Proportional);
+    prepend_font("addon-ui-medium", &overrides.ui_medium, FontFamily::Name("medium".into()));
+    prepend_font("addon-ui-bold", &overrides.ui_bold, FontFamily::Name("bold".into()));
+    prepend_font("addon-code-regular", &overrides.code_regular, FontFamily::Monospace);
+    prepend_font("addon-code-bold", &overrides.code_bold, FontFamily::Name("mono-bold".into()));
 
     // Custom icon fonts prepend ahead of bundled Tabler inside `addon-icon*` families.
-    prepend_font(
-        "addon-icon-ttf",
-        &overrides.icon_outline_ttf,
-        FontFamily::Name("addon-icon".into()),
-    );
+    prepend_font("addon-icon-ttf", &overrides.icon_outline_ttf, FontFamily::Name("addon-icon".into()));
     prepend_font(
         "addon-icon-filled-ttf",
         &overrides.icon_filled_ttf,
@@ -820,10 +724,7 @@ mod tests {
         let defs = build_font_definitions(&overrides);
         let prop = &defs.families[&FontFamily::Proportional];
         assert_eq!(prop[0], "addon-ui-regular");
-        assert!(
-            prop.len() > 1,
-            "fallback fonts must remain appended after addon font"
-        );
+        assert!(prop.len() > 1, "fallback fonts must remain appended after addon font");
 
         let mono = &defs.families[&FontFamily::Monospace];
         assert_eq!(mono[0], "addon-code-regular");
@@ -859,10 +760,7 @@ mod tests {
     #[test]
     fn proportional_and_monospace_fall_back_to_cjk_font() {
         let has_studio_cjk = rustudio_core::default_scripts::studio_dir()
-            .map(|s| {
-                s.join("PlatformContent/pc/fonts/NotoSansCJKjp-Regular.otf")
-                    .is_file()
-            })
+            .map(|s| s.join("PlatformContent/pc/fonts/NotoSansCJKjp-Regular.otf").is_file())
             .unwrap_or(false);
         let has_sys_cjk = rustudio_core::platform::cjk_fallback_font_file().is_some();
         if !has_studio_cjk && !has_sys_cjk {
@@ -893,8 +791,7 @@ mod tests {
         let rev0 = icon_pack_rev();
         let custom_cp = char::from_u32(0xea99).unwrap();
         let mut ov = IconPackOverlay::default();
-        ov.outline_codepoints
-            .insert("custom-star".into(), custom_cp);
+        ov.outline_codepoints.insert("custom-star".into(), custom_cp);
         set_icon_overlay(ov);
         assert!(icon_pack_rev() > rev0);
         assert!(has("custom-star"));

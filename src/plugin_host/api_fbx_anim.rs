@@ -34,18 +34,12 @@ use rustudio_core::fbx_anim::{Clip, Xf};
 use rustudio_core::math::Xform;
 
 fn enum_value(e: &str, name: &str) -> Variant {
-    let v = rustudio_engine::ltypes::LEnumItem::from_name(e, name)
-        .map(|i| i.value as u32)
-        .unwrap_or(0);
+    let v = rustudio_engine::ltypes::LEnumItem::from_name(e, name).map(|i| i.value as u32).unwrap_or(0);
     Variant::Enum(Enum::from_u32(v))
 }
 
 fn cframe(x: &Xf) -> CFrame {
-    Xform {
-        pos: x.pos.as_vec3(),
-        rot: x.rot.as_mat3(),
-    }
-    .to_cframe()
+    Xform { pos: x.pos.as_vec3(), rot: x.rot.as_mat3() }.to_cframe()
 }
 
 /// The AnimationRigData Studio puts in an R15 import (binary properties as
@@ -68,15 +62,11 @@ fn rig_data(lower_torso_height: Option<f64>, one: bool) -> InstanceBuilder {
     }
     let mut xf = le(&[2, count]);
     for _ in 0..count {
-        for f in [
-            1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0,
-        ] {
+        for f in [1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0] {
             xf.extend_from_slice(&f.to_le_bytes());
         }
     }
-    let floor = lower_torso_height
-        .map(|h| -(h as f32) - 1.0)
-        .unwrap_or(-1.0);
+    let floor = lower_torso_height.map(|h| -(h as f32) - 1.0).unwrap_or(-1.0);
     let mut generic = le(&[3]);
     for f in [floor, 2.0, 2.0, 1.0, 0.0, 0.0, 0.0, 1.0] {
         generic.extend_from_slice(&f.to_le_bytes());
@@ -100,10 +90,7 @@ fn rig_data(lower_torso_height: Option<f64>, one: bool) -> InstanceBuilder {
 pub fn build(lua: &Lua, clip: &Clip, stem: &str, r15: bool) -> Result<Ref, String> {
     let mut w = world(lua).map_err(|e| e.to_string())?;
     let d = w.dm();
-    let ease = (
-        enum_value("PoseEasingStyle", "Linear"),
-        enum_value("PoseEasingDirection", "In"),
-    );
+    let ease = (enum_value("PoseEasingStyle", "Linear"), enum_value("PoseEasingDirection", "In"));
     let mut seq = InstanceBuilder::new("KeyframeSequence")
         .with_name(format!("{stem}_{}", clip.name))
         .with_property("Loop", Variant::Bool(true))
@@ -135,10 +122,7 @@ pub fn build(lua: &Lua, clip: &Clip, stem: &str, r15: bool) -> Result<Ref, Strin
             }
         }
         if clip.file_root {
-            let turn = Xf {
-                rot: glam::DMat3::from_diagonal(glam::DVec3::new(-1.0, 1.0, -1.0)),
-                pos: glam::DVec3::ZERO,
-            };
+            let turn = Xf { rot: glam::DMat3::from_diagonal(glam::DVec3::new(-1.0, 1.0, -1.0)), pos: glam::DVec3::ZERO };
             kf = kf.with_child(
                 InstanceBuilder::new("Pose")
                     .with_name(stem)

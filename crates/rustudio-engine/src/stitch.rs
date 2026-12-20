@@ -1,5 +1,4 @@
-//! Instance stitching under Server Authority (`InstanceStitchingHandler`,
-//! Studio binary ).
+//! Instance stitching under Server Authority.
 //!
 //! `Instance.new`, `Clone`, and `Instance.fromExisting` inside a simulation
 //! callback create the instance speculatively on the client right away and
@@ -8,22 +7,22 @@
 //!
 //! Matches Studio 1:1:
 //! - `studio_guid_hash`: Boost `hash_combine` (seed `0xabcdef`,
-//!   `0x9e3779b9`) over `(source_id, class_id, frame, counter)`.
+//!  `0x9e3779b9`) over `(source_id, class_id, frame, counter)`.
 //! - `is_speculative`: O(1) lookup used by `sim_access.rs` so
-//!   unparented client instances are only writable in simulation callbacks if
-//!   they are tracked speculative instances.
+//!  unparented client instances are only writable in simulation callbacks if
+//!  they are tracked speculative instances.
 //! - `rollback_to`: resets per-source counters at
-//!   `frame >= rollback_frame`, marks speculative entries created at
-//!   `entry.frame >= rollback_frame` as `rolled_back = true`, and returns their
-//!   refs so the caller temporarily sets `Parent = nil` while preserving them.
+//!  `frame >= rollback_frame`, marks speculative entries created at
+//!  `entry.frame >= rollback_frame` as `rolled_back = true`, and returns their
+//!  refs so the caller temporarily sets `Parent = nil` while preserving them.
 //! - `try_recycle`: during resimulation, when a simulation
-//!   callback recreates the same `(source, class, frame, counter)`, clears
-//!   `rolled_back = false` and returns the **exact existing `Ref`** so Lua
-//!   references remain identity-equal.
+//!  callback recreates the same `(source, class, frame, counter)`, clears
+//!  `rolled_back = false` and returns the **exact existing `Ref`** so Lua
+//!  references remain identity-equal.
 //! - `confirm_stitched`: removes a speculative entry once the
-//!   authoritative server instance arrives and stitches onto it.
+//!  authoritative server instance arrives and stitches onto it.
 //! - `expire_before`: removes speculative entries older than
-//!   the server's confirmed frame (or still `rolled_back` after resimulation).
+//!  the server's confirmed frame (or still `rolled_back` after resimulation).
 
 use rbx_dom_weak::types::Ref;
 use rbx_dom_weak::Ustr;
@@ -62,19 +61,9 @@ pub struct StitchKey {
 pub fn studio_guid_hash(source_id: u32, class_id: u32, frame: u32, counter: u32) -> u32 {
     const GOLDEN: u32 = 0x9e37_79b9;
     let mut h = source_id.wrapping_add(0xc955_e8f4) ^ 0x00ab_cdef;
-    h ^= (h >> 2)
-        .wrapping_add(GOLDEN)
-        .wrapping_add(h.wrapping_shl(6))
-        .wrapping_add(frame);
-    h ^= (h >> 2)
-        .wrapping_add(h.wrapping_shl(6))
-        .wrapping_add(GOLDEN)
-        .wrapping_add(counter);
-    h ^= h
-        .wrapping_shl(6)
-        .wrapping_add(GOLDEN)
-        .wrapping_add(class_id)
-        .wrapping_add(h >> 2);
+    h ^= (h >> 2).wrapping_add(GOLDEN).wrapping_add(h.wrapping_shl(6)).wrapping_add(frame);
+    h ^= (h >> 2).wrapping_add(h.wrapping_shl(6)).wrapping_add(GOLDEN).wrapping_add(counter);
+    h ^= h.wrapping_shl(6).wrapping_add(GOLDEN).wrapping_add(class_id).wrapping_add(h >> 2);
     h
 }
 
@@ -108,12 +97,7 @@ impl Stitch {
     /// counter.
     fn peek_key(&self, class: Ustr, source: Source, frame: u64) -> StitchKey {
         let counter = self.counters.get(&(source, frame)).copied().unwrap_or(0);
-        StitchKey {
-            class,
-            source,
-            frame,
-            counter,
-        }
+        StitchKey { class, source, frame, counter }
     }
 
     /// The key for an instance made now at `frame`; bumps its source's
@@ -127,12 +111,7 @@ impl Stitch {
         let n = self.counters.entry((source, frame)).or_insert(0);
         let counter = *n;
         *n += 1;
-        StitchKey {
-            class,
-            source,
-            frame,
-            counter,
-        }
+        StitchKey { class, source, frame, counter }
     }
 
     /// Studio : whether `r` is currently a client-side speculative
@@ -146,12 +125,7 @@ impl Stitch {
     /// `(class, source, frame)`. If found with matching class, advances the
     /// counter, marks it active (`rolled_back = false`), records it in `made`,
     /// and returns the existing `Ref` to reuse!
-    pub fn try_recycle(
-        &mut self,
-        class: Ustr,
-        source: Source,
-        frame: u64,
-    ) -> Option<(Ref, StitchKey)> {
+    pub fn try_recycle(&mut self, class: Ustr, source: Source, frame: u64) -> Option<(Ref, StitchKey)> {
         let candidate = self.peek_key(class, source, frame);
         let inst = {
             let entry = self.speculative.get_mut(&candidate)?;
@@ -176,12 +150,7 @@ impl Stitch {
         if is_client {
             self.speculative.insert(
                 key.clone(),
-                SpeculativeEntry {
-                    inst: r,
-                    class,
-                    frame,
-                    rolled_back: false,
-                },
+                SpeculativeEntry { inst: r, class, frame, rolled_back: false },
             );
             self.by_ref.insert(r, key);
         }
@@ -273,10 +242,7 @@ mod tests {
     fn two_scripts_with_the_same_text_get_different_keys() {
         let mut s = Stitch::default();
         let (a, b) = (Source::Script(Ref::new()), Source::Script(Ref::new()));
-        assert_ne!(
-            s.next_key(ustr("Part"), a, 1),
-            s.next_key(ustr("Part"), b, 1)
-        );
+        assert_ne!(s.next_key(ustr("Part"), a, 1), s.next_key(ustr("Part"), b, 1));
     }
 
     #[test]
@@ -288,10 +254,7 @@ mod tests {
         let mut server = Stitch::default();
         let ck = client.next_key(ustr("Part"), Source::Script(cs), 7);
         let sk = server.next_key(ustr("Part"), Source::Script(ss), 7);
-        let mapped = StitchKey {
-            source: ck.source.mapped(&c2s).unwrap(),
-            ..ck
-        };
+        let mapped = StitchKey { source: ck.source.mapped(&c2s).unwrap(), ..ck };
         assert_eq!(mapped, sk);
     }
 

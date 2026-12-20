@@ -85,18 +85,15 @@ impl<'a> RootIndex<'a> {
 
         let mut stack: Vec<Ref> = tops.iter().rev().copied().collect();
         while let Some(r) = stack.pop() {
-            let Some(inst) = d.dom.get_by_ref(r) else {
-                continue;
-            };
+            let Some(inst) = d.dom.get_by_ref(r) else { continue };
             let cls = inst.class;
             if skip_non_ui_class(cls.as_str()) {
                 continue;
             }
             // Path2D accepts style rules but does not inherit GuiBase2d or UIBase.
-            let is_styleable = cls == "Path2D"
-                || *isa_cache
-                    .entry((cls, k_gui))
-                    .or_insert_with(|| doc::is_a(cls.as_str(), "GuiBase2d"))
+            let is_styleable = cls == "Path2D" || *isa_cache
+                .entry((cls, k_gui))
+                .or_insert_with(|| doc::is_a(cls.as_str(), "GuiBase2d"))
                 || *isa_cache
                     .entry((cls, k_ui))
                     .or_insert_with(|| doc::is_a(cls.as_str(), "UIBase"));
@@ -116,13 +113,7 @@ impl<'a> RootIndex<'a> {
                     by_tag.entry(t).or_default().push(idx);
                 }
                 ref_to_idx.insert(r, idx);
-                nodes.push(StyleNode {
-                    r,
-                    class: cls,
-                    name,
-                    parent: inst.parent(),
-                    tags,
-                });
+                nodes.push(StyleNode { r, class: cls, name, parent: inst.parent(), tags });
             }
             for &child in inst.children().iter().rev() {
                 stack.push(child);
@@ -197,9 +188,7 @@ impl<'a> RootIndex<'a> {
         let (cls, name) = match idx {
             Some(i) => (self.nodes[i].class, self.nodes[i].name),
             None => {
-                let Some(inst) = self.d.dom.get_by_ref(r) else {
-                    return false;
-                };
+                let Some(inst) = self.d.dom.get_by_ref(r) else { return false };
                 (inst.class, ustr(&inst.name))
             }
         };
@@ -227,14 +216,13 @@ impl<'a> RootIndex<'a> {
                     }
                 }
                 None => {
-                    let Some(inst) = self.d.dom.get_by_ref(r) else {
-                        return false;
-                    };
+                    let Some(inst) = self.d.dom.get_by_ref(r) else { return false };
                     let k_tags = ustr("Tags");
                     let has = |t: Ustr| match inst.properties.get(&k_tags) {
                         Some(Variant::Tags(ts)) => ts.iter().any(|x| x == t.as_str()),
-                        Some(Variant::BinaryString(b)) => Tags::decode(b.as_ref())
-                            .is_ok_and(|ts| ts.iter().any(|x| x == t.as_str())),
+                        Some(Variant::BinaryString(b)) => {
+                            Tags::decode(b.as_ref()).is_ok_and(|ts| ts.iter().any(|x| x == t.as_str()))
+                        }
                         _ => false,
                     };
                     for &t in &seg.tags {
@@ -316,11 +304,7 @@ impl<'a> RootIndex<'a> {
         }
         if let Some(cls) = seg.class {
             if let Some(cached) = self.class_cands.get(&cls) {
-                return if cached.is_empty() {
-                    None
-                } else {
-                    Some(Ok(cached.clone()))
-                };
+                return if cached.is_empty() { None } else { Some(Ok(cached.clone())) };
             }
             let classes: Vec<Ustr> = self.by_class.keys().copied().collect();
             let mut out = Vec::new();
@@ -360,10 +344,7 @@ fn read_specs(rules_tbl: &Table) -> mlua::Result<Vec<RuleSpec>> {
             None => cached_parse(""),
         };
         let parent_1: Option<usize> = rt.raw_get("parent").ok();
-        let composed = match parent_1
-            .and_then(|p| p.checked_sub(1))
-            .and_then(|pi| specs.get(pi))
-        {
+        let composed = match parent_1.and_then(|p| p.checked_sub(1)).and_then(|pi| specs.get(pi)) {
             Some(parent_spec) => selector::compose(&parent_spec.composed, &own),
             None => (*own).clone(),
         };
@@ -404,9 +385,7 @@ fn match_into(
         phits.clear();
         let mut hit_set: FxHashSet<Ref> = FxHashSet::default();
         for group in &spec.composed.groups {
-            let Some(last) = group.segments.last() else {
-                continue;
-            };
+            let Some(last) = group.segments.last() else { continue };
             if last.combinator == Combinator::Pseudo {
                 let Some(pcls) = last.class else { continue };
                 let pkey = pseudo_key(pcls, last.name);
@@ -470,9 +449,7 @@ fn within_root(d: &Document, root: Ref, r: Ref, memo: &mut FxHashMap<Ref, bool>)
         if let Some(&v) = memo.get(&cur) {
             break v;
         }
-        let Some(inst) = d.dom.get_by_ref(cur) else {
-            break false;
-        };
+        let Some(inst) = d.dom.get_by_ref(cur) else { break false };
         path.push(cur);
         cur = inst.parent();
         if cur.is_none() {
@@ -549,10 +526,7 @@ pub(crate) fn match_update(
     let full = st.root != Some(root) || queries_changed;
     let (hovered, pressed) = {
         let sh = crate::gui::share();
-        (
-            sh.hovered.iter().copied().collect::<FxHashSet<_>>(),
-            sh.pressed,
-        )
+        (sh.hovered.iter().copied().collect::<FxHashSet<_>>(), sh.pressed)
     };
     let mut tops: Vec<Ref> = match &tops {
         Value::Table(t) => t
@@ -579,18 +553,12 @@ pub(crate) fn match_update(
         st.need_hover = st.specs.iter().any(|s| {
             s.active
                 && s.composed.valid
-                && s.composed
-                    .groups
-                    .iter()
-                    .any(|g| g.segments.iter().any(|seg| seg.states != 0))
+                && s.composed.groups.iter().any(|g| g.segments.iter().any(|seg| seg.states != 0))
         });
         st.need_queries = st.specs.iter().any(|s| {
             s.active
                 && s.composed.valid
-                && s.composed
-                    .groups
-                    .iter()
-                    .any(|g| g.segments.iter().any(|seg| !seg.queries.is_empty()))
+                && s.composed.groups.iter().any(|g| g.segments.iter().any(|seg| !seg.queries.is_empty()))
         });
     }
     let mut old_nodes: FxHashMap<Ref, Vec<u32>> = FxHashMap::default();
@@ -601,22 +569,10 @@ pub(crate) fn match_update(
         if full {
             old_nodes = std::mem::take(&mut st.nodes);
             old_pseudo = std::mem::take(&mut st.pseudo);
-            let mut idx = RootIndex::build(
-                d,
-                root,
-                &[root],
-                hovered.clone(),
-                pressed,
-                active_queries.clone(),
-            );
+            let mut idx = RootIndex::build(d, root, &[root], hovered.clone(), pressed, active_queries.clone());
             match_into(&mut idx, &st.specs, &mut st.nodes, &mut st.pseudo);
         } else {
-            let LinkMatch {
-                nodes,
-                pseudo,
-                specs,
-                ..
-            } = &mut *st;
+            let LinkMatch { nodes, pseudo, specs, .. } = &mut *st;
             let mut memo: FxHashMap<Ref, bool> = FxHashMap::default();
             let gone: Vec<Ref> = nodes
                 .keys()
@@ -624,13 +580,12 @@ pub(crate) fn match_update(
                 .copied()
                 .filter(|&r| !within_root(d, root, r, &mut memo))
                 .collect();
-            let mut drop_node =
-                |r: Ref, old_nodes: &mut FxHashMap<Ref, Vec<u32>>, old_pseudo: &mut Pseudos| {
-                    let rules = nodes.remove(&r).unwrap_or_default();
-                    old_nodes.entry(r).or_insert(rules);
-                    let was = pseudo.remove(&r).unwrap_or_default();
-                    old_pseudo.entry(r).or_insert(was);
-                };
+            let mut drop_node = |r: Ref, old_nodes: &mut FxHashMap<Ref, Vec<u32>>, old_pseudo: &mut Pseudos| {
+                let rules = nodes.remove(&r).unwrap_or_default();
+                old_nodes.entry(r).or_insert(rules);
+                let was = pseudo.remove(&r).unwrap_or_default();
+                old_pseudo.entry(r).or_insert(was);
+            };
             for r in gone {
                 drop_node(r, &mut old_nodes, &mut old_pseudo);
             }
@@ -651,14 +606,7 @@ pub(crate) fn match_update(
                 true
             });
             if !tops.is_empty() {
-                let mut idx = RootIndex::build(
-                    d,
-                    root,
-                    &tops,
-                    hovered.clone(),
-                    pressed,
-                    active_queries.clone(),
-                );
+                let mut idx = RootIndex::build(d, root, &tops, hovered.clone(), pressed, active_queries.clone());
                 for n in &idx.nodes {
                     drop_node(n.r, &mut old_nodes, &mut old_pseudo);
                 }
@@ -674,10 +622,7 @@ pub(crate) fn match_update(
     let specs = &st.specs;
     let emitted = |rules: Option<&Vec<u32>>| -> Vec<u32> {
         rules.map_or_else(Vec::new, |r| {
-            r.iter()
-                .filter(|&&ri| specs[ri as usize].emit)
-                .map(|ri| ri + 1)
-                .collect()
+            r.iter().filter(|&&ri| specs[ri as usize].emit).map(|ri| ri + 1).collect()
         })
     };
     let mut node_keys: Vec<Ref> = old_nodes.keys().copied().collect();
@@ -704,12 +649,7 @@ pub(crate) fn match_update(
     }
     let mut host_keys: Vec<(Ref, ())> = old_pseudo.keys().map(|&r| (r, ())).collect();
     if full {
-        host_keys.extend(
-            st.pseudo
-                .keys()
-                .filter(|r| !old_pseudo.contains_key(r))
-                .map(|&r| (r, ())),
-        );
+        host_keys.extend(st.pseudo.keys().filter(|r| !old_pseudo.contains_key(r)).map(|&r| (r, ())));
     }
     if host_keys.len() > 1 {
         post_order_sort(lua, &mut host_keys)?;
@@ -720,11 +660,7 @@ pub(crate) fn match_update(
         let was = old_pseudo.get(&host).unwrap_or(&none);
         let now = st.pseudo.get(&host).unwrap_or(&none);
         let mut keys: Vec<Ustr> = was.iter().map(|e| e.0).collect();
-        keys.extend(
-            now.iter()
-                .map(|e| e.0)
-                .filter(|c| !was.iter().any(|e| e.0 == *c)),
-        );
+        keys.extend(now.iter().map(|e| e.0).filter(|c| !was.iter().any(|e| e.0 == *c)));
         for key in keys {
             let a = was.iter().find(|e| e.0 == key).map(|e| &e.1);
             let b = now.iter().find(|e| e.0 == key).map(|e| &e.1);
@@ -735,9 +671,7 @@ pub(crate) fn match_update(
             ph_host.raw_set(n, inst_value(lua, host)?)?;
             ph_cls.raw_set(n, key.as_str())?;
             match b {
-                Some(list) => {
-                    ph_rules.raw_set(n, lua.create_sequence_from(list.iter().map(|ri| ri + 1))?)?
-                }
+                Some(list) => ph_rules.raw_set(n, lua.create_sequence_from(list.iter().map(|ri| ri + 1))?)?,
                 None => ph_rules.raw_set(n, false)?,
             }
         }
@@ -764,13 +698,11 @@ fn post_order_sort<T>(lua: &Lua, items: &mut Vec<(Ref, T)>) -> mlua::Result<()> 
         path
     };
     let mut keyed: Vec<(Vec<u32>, (Ref, T))> = items.drain(..).map(|it| (path(it.0), it)).collect();
-    keyed.sort_by(
-        |(a, _), (b, _)| match a.iter().zip(b).find(|(x, y)| x != y) {
-            Some((x, y)) => x.cmp(y),
-            // (one holds the other: the descendant's longer path goes first)
-            None => b.len().cmp(&a.len()),
-        },
-    );
+    keyed.sort_by(|(a, _), (b, _)| match a.iter().zip(b).find(|(x, y)| x != y) {
+        Some((x, y)) => x.cmp(y),
+        // (one holds the other: the descendant's longer path goes first)
+        None => b.len().cmp(&a.len()),
+    });
     items.extend(keyed.into_iter().map(|(_, it)| it));
     Ok(())
 }
@@ -779,11 +711,10 @@ fn post_order_sort<T>(lua: &Lua, items: &mut Vec<(Ref, T)>) -> mlua::Result<()> 
 pub(crate) fn is_anchored(s: &str) -> bool {
     let parsed = cached_parse(s);
     parsed.valid
-        && parsed.groups.iter().any(|g| {
-            g.segments
-                .first()
-                .is_some_and(|seg| seg.combinator == Combinator::Child)
-        })
+        && parsed
+            .groups
+            .iter()
+            .any(|g| g.segments.first().is_some_and(|seg| seg.combinator == Combinator::Child))
 }
 
 #[cfg(test)]
@@ -792,8 +723,7 @@ mod tests {
 
     #[test]
     fn parses_compound_child_pseudo_and_state_selectors() {
-        let p =
-            selector::parse("Frame.card#Main > TextLabel:hover, Frame.active::UIStroke#Outline");
+        let p = selector::parse("Frame.card#Main > TextLabel:hover, Frame.active::UIStroke#Outline");
         assert!(p.valid);
         assert_eq!(p.error, None);
         assert_eq!(p.groups.len(), 2);

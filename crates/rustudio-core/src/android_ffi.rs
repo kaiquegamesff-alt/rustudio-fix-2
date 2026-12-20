@@ -9,10 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use jni_sys::{
-    jclass, jfloatArray, jint, jobject, jstring, JNIEnv, JavaVM, JNI_EDETACHED, JNI_OK,
-    JNI_VERSION_1_6,
-};
+use jni_sys::{jclass, jfloatArray, jint, jobject, jstring, JNIEnv, JavaVM, JNI_EDETACHED, JNI_OK, JNI_VERSION_1_6};
 
 struct AndroidRuntime {
     vm: *mut JavaVM,
@@ -88,8 +85,7 @@ pub unsafe fn init(
     }
     let vm_ptr = vm as *mut JavaVM;
     let (global_activity, global_class) = with_env_raw(vm_ptr, |env| {
-        let (Some(new_global), Some(get_class)) = ((**env).NewGlobalRef, (**env).GetObjectClass)
-        else {
+        let (Some(new_global), Some(get_class)) = ((**env).NewGlobalRef, (**env).GetObjectClass) else {
             return (std::ptr::null_mut(), std::ptr::null_mut());
         };
         let g_act = new_global(env, activity as jobject);
@@ -136,24 +132,15 @@ pub unsafe fn init(
 }
 
 pub fn files_dir() -> Option<PathBuf> {
-    RUNTIME
-        .read()
-        .ok()
-        .and_then(|g| g.as_ref().map(|r| r.files_dir.clone()))
+    RUNTIME.read().ok().and_then(|g| g.as_ref().map(|r| r.files_dir.clone()))
 }
 
 pub fn cache_dir() -> Option<PathBuf> {
-    RUNTIME
-        .read()
-        .ok()
-        .and_then(|g| g.as_ref().map(|r| r.cache_dir.clone()))
+    RUNTIME.read().ok().and_then(|g| g.as_ref().map(|r| r.cache_dir.clone()))
 }
 
 pub fn resource_dir() -> Option<PathBuf> {
-    RUNTIME
-        .read()
-        .ok()
-        .and_then(|g| g.as_ref().map(|r| r.resource_dir.clone()))
+    RUNTIME.read().ok().and_then(|g| g.as_ref().map(|r| r.resource_dir.clone()))
 }
 
 pub fn set_low_memory(low: bool) {
@@ -188,20 +175,11 @@ unsafe fn with_env_raw<R>(vm: *mut JavaVM, f: impl FnOnce(*mut JNIEnv) -> R) -> 
     }
     let mut env: *mut JNIEnv = std::ptr::null_mut();
     let get_env = (**vm).GetEnv?;
-    let status = get_env(
-        vm,
-        (&mut env as *mut *mut JNIEnv).cast(),
-        JNI_VERSION_1_6 as jint,
-    );
+    let status = get_env(vm, (&mut env as *mut *mut JNIEnv).cast(), JNI_VERSION_1_6 as jint);
     let mut attached = false;
     if status == JNI_EDETACHED {
         let attach = (**vm).AttachCurrentThread?;
-        if attach(
-            vm,
-            (&mut env as *mut *mut JNIEnv).cast(),
-            std::ptr::null_mut(),
-        ) != JNI_OK
-        {
+        if attach(vm, (&mut env as *mut *mut JNIEnv).cast(), std::ptr::null_mut()) != JNI_OK {
             return None;
         }
         attached = true;
@@ -264,6 +242,22 @@ fn call_void(method: &str) {
     });
 }
 
+fn call_void_bool(method: &str, arg: bool) {
+    let Ok(m) = CString::new(method) else { return };
+    let sig = c"(Z)V";
+    let _ = with_activity(|env, act, cls| unsafe {
+        let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallVoidMethod) else {
+            return;
+        };
+        let mid = get_mid(env, cls, m.as_ptr(), sig.as_ptr());
+        if mid.is_null() || clear_exc(env) {
+            return;
+        }
+        call(env, act, mid, jni_sys::jint::from(arg));
+        clear_exc(env);
+    });
+}
+
 fn call_void_int(method: &str, arg: i32) {
     let Ok(m) = CString::new(method) else { return };
     let sig = c"(I)V";
@@ -301,9 +295,7 @@ fn call_void_str(method: &str, arg: &str) {
 }
 
 fn call_bool(method: &str) -> bool {
-    let Ok(m) = CString::new(method) else {
-        return false;
-    };
+    let Ok(m) = CString::new(method) else { return false };
     let sig = c"()Z";
     with_activity(|env, act, cls| unsafe {
         let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallBooleanMethod) else {
@@ -320,9 +312,7 @@ fn call_bool(method: &str) -> bool {
 }
 
 fn call_int(method: &str) -> i32 {
-    let Ok(m) = CString::new(method) else {
-        return 0;
-    };
+    let Ok(m) = CString::new(method) else { return 0 };
     let sig = c"()I";
     with_activity(|env, act, cls| unsafe {
         let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallIntMethod) else {
@@ -333,19 +323,13 @@ fn call_int(method: &str) -> i32 {
             return 0;
         }
         let v = call(env, act, mid);
-        if clear_exc(env) {
-            0
-        } else {
-            v
-        }
+        if clear_exc(env) { 0 } else { v }
     })
     .unwrap_or(0)
 }
 
 fn call_float(method: &str) -> f32 {
-    let Ok(m) = CString::new(method) else {
-        return 0.0;
-    };
+    let Ok(m) = CString::new(method) else { return 0.0 };
     let sig = c"()F";
     with_activity(|env, act, cls| unsafe {
         let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallFloatMethod) else {
@@ -356,19 +340,13 @@ fn call_float(method: &str) -> f32 {
             return 0.0;
         }
         let v = call(env, act, mid);
-        if clear_exc(env) {
-            0.0
-        } else {
-            v
-        }
+        if clear_exc(env) { 0.0 } else { v }
     })
     .unwrap_or(0.0)
 }
 
 fn call_string(method: &str) -> Option<String> {
-    let Ok(m) = CString::new(method) else {
-        return None;
-    };
+    let Ok(m) = CString::new(method) else { return None };
     let sig = c"()Ljava/lang/String;";
     with_activity(|env, act, cls| unsafe {
         let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallObjectMethod) else {
@@ -500,6 +478,10 @@ pub fn reset_ime_composition() {
     call_void("resetImeComposition");
 }
 
+pub fn set_keyboard_autocorrect(enabled: bool) {
+    call_void_bool("setKeyboardAutocorrect", enabled);
+}
+
 /// Engages or releases Android API 26+ hardware pointer capture on `RustudioActivity`.
 pub fn set_pointer_capture(capture: bool) {
     let _ = with_activity(|env, act, cls| unsafe {
@@ -616,12 +598,7 @@ pub fn take_pending_open_url() -> Option<PathBuf> {
     call_string("takePendingOpenPath").map(PathBuf::from)
 }
 
-pub fn file_dialog(
-    mode: u8,
-    title: &str,
-    default_name: &str,
-    extensions_csv: &str,
-) -> Vec<PathBuf> {
+pub fn file_dialog(mode: u8, title: &str, default_name: &str, extensions_csv: &str) -> Vec<PathBuf> {
     let raw = with_activity(|env, act, cls| unsafe {
         let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallObjectMethod) else {
             return None;
@@ -767,11 +744,7 @@ pub fn app_version_code() -> u64 {
             return 0u64;
         }
         let v = call(env, act, mid);
-        if clear_exc(env) || v < 0 {
-            0
-        } else {
-            v as u64
-        }
+        if clear_exc(env) || v < 0 { 0 } else { v as u64 }
     })
     .unwrap_or(0)
 }
@@ -831,4 +804,60 @@ pub fn install_apk(apk_path: &std::path::Path) -> Result<(), String> {
         Some(other) => Err(other.to_string()),
         None => Err("Android installer bridge unavailable".into()),
     }
+}
+
+/// Calls a `String -> String` method on `RustudioActivity`.
+fn call_string_with_string(method: &str, arg: &str) -> Option<String> {
+    let Ok(m) = CString::new(method) else {
+        return None;
+    };
+    with_activity(|env, act, cls| unsafe {
+        let (Some(get_mid), Some(call)) = ((**env).GetMethodID, (**env).CallObjectMethod) else {
+            return None;
+        };
+        let mid = get_mid(
+            env,
+            cls,
+            m.as_ptr(),
+            c"(Ljava/lang/String;)Ljava/lang/String;".as_ptr(),
+        );
+        if mid.is_null() || clear_exc(env) {
+            return None;
+        }
+        let ja = new_jstring(env, arg);
+        let out = if !ja.is_null() {
+            let obj = call(env, act, mid, ja);
+            if clear_exc(env) {
+                None
+            } else {
+                take_jstring(env, obj as jstring)
+            }
+        } else {
+            None
+        };
+        delete_local_ref(env, ja);
+        out
+    })
+    .flatten()
+}
+
+/// Opens an exposed Rustudio folder or file in Android's Files app via
+/// `RustudioDocumentsProvider`.
+pub fn open_path(path: &std::path::Path) -> Result<(), String> {
+    let Some(path_str) = path.to_str() else {
+        return Err("invalid path".into());
+    };
+    match call_string_with_string("openLocalPath", path_str).as_deref() {
+        Some("OK") => Ok(()),
+        Some(s) if s.starts_with("ERR:") => Err(s[4..].to_string()),
+        Some(other) => Err(other.to_string()),
+        None => Err("Android file manager bridge unavailable".into()),
+    }
+}
+
+/// Copies a saved PNG screenshot into Android's shared `Pictures/Rustudio`
+/// gallery via `MediaStore` (API 29+). Returns the gallery path when published.
+pub fn save_screenshot_to_gallery(path: &std::path::Path) -> Option<String> {
+    let path_str = path.to_str()?;
+    call_string_with_string("saveScreenshotToGallery", path_str)
 }

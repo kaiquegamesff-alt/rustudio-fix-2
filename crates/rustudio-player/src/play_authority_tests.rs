@@ -25,11 +25,7 @@ fn server_place() -> Game {
 #[test]
 fn game_scripts_can_read_authority_mode() {
     for (server, want) in [(true, "Server"), (false, "Automatic")] {
-        let mut game = if server {
-            server_place()
-        } else {
-            Game::new(None)
-        };
+        let mut game = if server { server_place() } else { Game::new(None) };
         game.start_play_joined();
         tick(&mut game, 3);
         for side in [Side::Server, Side::Client] {
@@ -51,10 +47,8 @@ fn play_uses_the_required_settings_whatever_the_file_says() {
     let mut game = server_place();
     let ws = game.doc.workspace().unwrap();
     let inst = game.doc.dom.get_by_ref_mut(ws).unwrap();
-    inst.properties
-        .insert(ustr("SignalBehavior"), Variant::Enum(Enum::from_u32(1)));
-    inst.properties
-        .insert(ustr("StreamingEnabled"), Variant::Bool(false));
+    inst.properties.insert(ustr("SignalBehavior"), Variant::Enum(Enum::from_u32(1)));
+    inst.properties.insert(ustr("StreamingEnabled"), Variant::Bool(false));
     game.start_play_joined();
     tick(&mut game, 10);
     let play = game.play.as_ref().unwrap();
@@ -74,12 +68,7 @@ fn play_uses_the_required_settings_whatever_the_file_says() {
     let saved = game.play.as_ref().unwrap().saved_doc.as_ref().unwrap();
     let ws = saved.workspace().unwrap();
     assert_eq!(
-        saved
-            .dom
-            .get_by_ref(ws)
-            .unwrap()
-            .properties
-            .get(&ustr("SignalBehavior")),
+        saved.dom.get_by_ref(ws).unwrap().properties.get(&ustr("SignalBehavior")),
         Some(&Variant::Enum(Enum::from_u32(1)))
     );
 }
@@ -89,11 +78,7 @@ fn play_uses_the_required_settings_whatever_the_file_says() {
 /// A Play session ticking `dt` on the calling thread (`fixed_dt`: no
 /// physics job, so each tick finishes inside `play_tick`).
 fn fixed_play(server: bool, dt: f32) -> Game {
-    let mut game = if server {
-        server_place()
-    } else {
-        Game::new(None)
-    };
+    let mut game = if server { server_place() } else { Game::new(None) };
     game.fixed_dt = Some(dt);
     game.start_play_joined();
     game
@@ -108,13 +93,7 @@ fn tick_dt(game: &mut Game, n: usize, dt: f32) {
 
 /// A Luau expression's value on one side, as text.
 fn read(game: &mut Game, side: Side, expr: &str) -> String {
-    let e = game
-        .run_luau_as(
-            side,
-            &format!("error('V[' .. tostring({expr}) .. ']', 0)"),
-            GAME,
-        )
-        .unwrap_or_default();
+    let e = game.run_luau_as(side, &format!("error('V[' .. tostring({expr}) .. ']', 0)"), GAME).unwrap_or_default();
     let start = e.find("V[").map(|i| i + 2).unwrap_or(0);
     let end = e.rfind(']').unwrap_or(e.len());
     e[start..end].to_string()
@@ -135,8 +114,7 @@ fn count_hz60(game: &mut Game, side: Side) {
 
 fn num(game: &mut Game, side: Side, expr: &str) -> f64 {
     let v = read(game, side, expr);
-    v.parse()
-        .unwrap_or_else(|_| panic!("{side:?} {expr} = {v}"))
+    v.parse().unwrap_or_else(|_| panic!("{side:?} {expr} = {v}"))
 }
 
 /// Review Focus 2: a 144 Hz display and a 20 fps one both run 60
@@ -161,10 +139,7 @@ fn sixty_frames_per_simulated_second_at_any_frame_rate() {
         assert!((119.0..=121.0).contains(&n), "{side:?} 20 Hz: {n}");
         assert_eq!(num(&mut game, side, "_G.offgrid"), 0.0, "{side:?}");
         let t = num(&mut game, side, "time()");
-        assert!(
-            (t - (t * 60.0).round() / 60.0).abs() < 1e-6,
-            "{side:?} time() {t}"
-        );
+        assert!((t - (t * 60.0).round() / 60.0).abs() < 1e-6, "{side:?} time() {t}");
     }
 }
 
@@ -188,11 +163,7 @@ fn events_follow_studios_frame_shape() {
     let frames = |game: &mut Game| -> Vec<String> {
         let all = read(game, Side::Server, "table.concat(_G.ev, ' ')");
         // (Whole frames: from one Heartbeat to the next.)
-        let mut v: Vec<String> = all
-            .split('|')
-            .skip(1)
-            .map(|f| f.trim().to_string())
-            .collect();
+        let mut v: Vec<String> = all.split('|').skip(1).map(|f| f.trim().to_string()).collect();
         v.pop();
         v
     };
@@ -211,10 +182,7 @@ fn events_follow_studios_frame_shape() {
     tick_dt(&mut game, 5, 1.0 / 30.0);
     let two = "PreAnimation:0.0333 PreSimulation:0.0333 anim sim anim sim PostSimulation:0.0333";
     let seen = frames(&mut game);
-    assert!(
-        !seen.is_empty() && seen.iter().all(|f| f == two),
-        "{seen:?}"
-    );
+    assert!(!seen.is_empty() && seen.iter().all(|f| f == two), "{seen:?}");
 }
 
 /// Studio 0.749: a long frame runs at most four simulation frames and
@@ -242,10 +210,7 @@ fn the_character_walks_under_fixed_simulation() {
     let ctx = egui::Context::default();
     let focused_tick = |game: &mut Game, n: usize| {
         for _ in 0..n {
-            ctx.begin_pass(egui::RawInput {
-                focused: true,
-                ..Default::default()
-            });
+            ctx.begin_pass(egui::RawInput { focused: true, ..Default::default() });
             game.play_tick(&ctx, 1.0 / 60.0, &mut (), true, false);
             let mut out = ctx.end_pass();
             out.textures_delta.clear();
@@ -254,13 +219,7 @@ fn the_character_walks_under_fixed_simulation() {
     focused_tick(&mut game, 90);
     let key = egui::Key::W;
     game.phys.ingest(&egui::RawInput {
-        events: vec![egui::Event::Key {
-            key,
-            physical_key: Some(key),
-            pressed: true,
-            repeat: false,
-            modifiers: Default::default(),
-        }],
+        events: vec![egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: Default::default() }],
         ..Default::default()
     });
     focused_tick(&mut game, 20);
@@ -274,15 +233,8 @@ fn the_character_walks_under_fixed_simulation() {
     focused_tick(&mut game, 60);
     let p1 = at(&mut game);
     let speed = ((p1.0 - p0.0).powi(2) + (p1.1 - p0.1).powi(2)).sqrt();
-    let walk_speed = num(
-        &mut game,
-        Side::Client,
-        "game.Players.LocalPlayer.Character:FindFirstChildOfClass('Humanoid').WalkSpeed",
-    );
-    assert!(
-        (speed - walk_speed).abs() <= walk_speed * 0.1,
-        "{speed} studs/s at WalkSpeed {walk_speed}"
-    );
+    let walk_speed = num(&mut game, Side::Client, "game.Players.LocalPlayer.Character:FindFirstChildOfClass('Humanoid').WalkSpeed");
+    assert!((speed - walk_speed).abs() <= walk_speed * 0.1, "{speed} studs/s at WalkSpeed {walk_speed}");
 }
 
 /// A classic place (no fixed simulation) steps as before: time() follows

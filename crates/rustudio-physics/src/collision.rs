@@ -7,7 +7,7 @@
 //!   own HACD, tuned by fast-ints read from Studio:
 //!   HACDConcavityMillionth 10 000 000 against HACDNormalizationDistanceMillionth
 //!   1 000 000 000, i.e. pieces may be at most 1% of the mesh's size concave;
-//!   rustudio decomposes at that concavity (docs/MECHANICS.md, "Collision").
+//!  rustudio decomposes at that concavity .
 //!
 //! Hulls are kept in the mesh's unit box (−0.5..0.5, the same space as
 //! assets::mesh_triangles), so one decomposition serves every part using the
@@ -61,38 +61,38 @@ fn store() -> &'static Store {
         // directly and moving/Hull meshes compute a single convex hull.
         #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
         {
-            let workers = std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(4)
-                .saturating_sub(2)
-                .clamp(1, 8);
-            for _ in 0..workers {
-                std::thread::Builder::new()
-                    .name("collision".into())
-                    .spawn(|| loop {
-                        let job = {
-                            let s = store();
-                            let mut q = s.queue.lock().expect("collision queue");
-                            loop {
-                                if let Some(j) = q.pop_front() {
-                                    break j;
-                                }
-                                q = s.wake.wait(q).expect("collision queue");
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .saturating_sub(2)
+            .clamp(1, 8);
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                .name("collision".into())
+                .spawn(|| loop {
+                    let job = {
+                        let s = store();
+                        let mut q = s.queue.lock().expect("collision queue");
+                        loop {
+                            if let Some(j) = q.pop_front() {
+                                break j;
                             }
-                        };
-                        let result = compute(&job.0, job.1);
-                        let st = match result {
-                            Some(h) => State::Ready(Arc::new(h)),
-                            None => State::Failed,
-                        };
-                        store()
-                            .states
-                            .lock()
-                            .expect("collision states")
-                            .insert(job, st);
-                    })
-                    .ok();
-            }
+                            q = s.wake.wait(q).expect("collision queue");
+                        }
+                    };
+                    let result = compute(&job.0, job.1);
+                    let st = match result {
+                        Some(h) => State::Ready(Arc::new(h)),
+                        None => State::Failed,
+                    };
+                    store()
+                        .states
+                        .lock()
+                        .expect("collision states")
+                        .insert(job, st);
+                })
+                .ok();
+        }
         }
         Store {
             states: Mutex::new(HashMap::new()),
@@ -272,10 +272,7 @@ fn decompose_geometry(
     label: &str,
 ) -> Option<Vec<Vec<Vec3>>> {
     if fidelity != FIDELITY_HULL && is_convex(verts, faces) {
-        return Some(vec![verts
-            .iter()
-            .map(|v| Vec3::new(v.x, v.y, v.z))
-            .collect()]);
+        return Some(vec![verts.iter().map(|v| Vec3::new(v.x, v.y, v.z)).collect()]);
     }
     let hulls: Vec<Vec<Vec3>> = if fidelity == FIDELITY_HULL {
         vec![verts.iter().map(|v| Vec3::new(v.x, v.y, v.z)).collect()]
@@ -342,25 +339,12 @@ fn is_convex(verts: &[rp::Vector], faces: &[[u32; 3]]) -> bool {
         return false;
     }
     // How deep a point lies under the hull's surface.
-    let depth = |p: rp::Vector| {
-        planes
-            .iter()
-            .map(|(a, n)| n.dot(*a - p))
-            .fold(f32::INFINITY, f32::min)
-    };
+    let depth = |p: rp::Vector| planes.iter().map(|(a, n)| n.dot(*a - p)).fold(f32::INFINITY, f32::min);
     faces.iter().all(|f| {
         let [a, b, c] = f.map(|i| verts[i as usize]);
-        [
-            a,
-            b,
-            c,
-            (a + b) * 0.5,
-            (b + c) * 0.5,
-            (c + a) * 0.5,
-            (a + b + c) / 3.0,
-        ]
-        .into_iter()
-        .all(|p| depth(p) <= CONVEX_TOLERANCE)
+        [a, b, c, (a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5, (a + b + c) / 3.0]
+            .into_iter()
+            .all(|p| depth(p) <= CONVEX_TOLERANCE)
     })
 }
 
@@ -368,15 +352,10 @@ fn is_convex(verts: &[rp::Vector], faces: &[[u32; 3]]) -> bool {
 fn compute(id: &str, fidelity: u32) -> Option<Vec<Vec<Vec3>>> {
     // A convex mesh is its own hull at every fidelity (checked before the
     // disk cache: older cache files hold V-HACD's pieces of these).
-    let geometry = (fidelity != FIDELITY_HULL)
-        .then(|| mesh_geometry(id))
-        .flatten();
+    let geometry = (fidelity != FIDELITY_HULL).then(|| mesh_geometry(id)).flatten();
     if let Some((verts, faces)) = &geometry {
         if is_convex(verts, faces) {
-            return Some(vec![verts
-                .iter()
-                .map(|v| Vec3::new(v.x, v.y, v.z))
-                .collect()]);
+            return Some(vec![verts.iter().map(|v| Vec3::new(v.x, v.y, v.z)).collect()]);
         }
     }
     if let Some(h) = load_cached(id, fidelity) {
@@ -458,18 +437,14 @@ pub fn hulls(id: &str, fidelity: u32) -> Lookup {
             Some(State::Ready(h)) => return Lookup::Ready(h.clone()),
             Some(State::Pending) => return Lookup::Pending,
             Some(State::Failed) => return Lookup::Unavailable,
-            Some(State::Missing(t)) if t.elapsed() < std::time::Duration::from_millis(500) => {
-                return Lookup::Unavailable
-            }
+            Some(State::Missing(t)) if t.elapsed() < std::time::Duration::from_millis(500) => return Lookup::Unavailable,
             Some(State::Missing(_)) | None => {}
         }
         // Hull is cheap: do it here; decompositions go to the workers.
         if fidelity == FIDELITY_HULL {
             let st = match compute(id, fidelity) {
                 Some(h) => State::Ready(Arc::new(h)),
-                None if rustudio_core::assets::mesh_triangles(id).is_none() => {
-                    State::Missing(rustudio_core::time::Instant::now())
-                }
+                None if rustudio_core::assets::mesh_triangles(id).is_none() => State::Missing(rustudio_core::time::Instant::now()),
                 None => State::Failed,
             };
             #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -507,19 +482,13 @@ pub fn wait_ready(id: &str, fidelity: u32, timeout: std::time::Duration) -> Look
             // than taking the box and asking again 500 ms of wall clock later — that made a
             // part change shape on a load-dependent tick (RUSTUDIO_DETERMINISTIC runs,
             // CHAR-NOTES round CHAR-5 §4).
-            Lookup::Unavailable
-                if !fetched && rustudio_core::assets::mesh_triangles(id).is_none() =>
-            {
+            Lookup::Unavailable if !fetched && rustudio_core::assets::mesh_triangles(id).is_none() => {
                 fetched = true;
                 let _ = rustudio_core::assets::content_blocking(id);
                 if rustudio_core::assets::mesh_triangles(id).is_none() {
                     return Lookup::Unavailable;
                 }
-                store()
-                    .states
-                    .lock()
-                    .expect("collision states")
-                    .remove(&(id.to_string(), fidelity));
+                store().states.lock().expect("collision states").remove(&(id.to_string(), fidelity));
             }
             other => return other,
         }
@@ -551,8 +520,7 @@ pub fn shape_from_hulls(hulls: &Hulls, size: Vec3) -> Option<rp::SharedShape> {
 /// kept per hull set. The set is held with its entry, so its address isn't
 /// reused while listed.
 type UnitPieces = Arc<Vec<rapier3d::parry::shape::ConvexPolyhedron>>;
-static UNIT_PIECES_DONE: OnceLock<std::sync::RwLock<HashMap<usize, (Hulls, UnitPieces)>>> =
-    OnceLock::new();
+static UNIT_PIECES_DONE: OnceLock<std::sync::RwLock<HashMap<usize, (Hulls, UnitPieces)>>> = OnceLock::new();
 
 fn unit_pieces(hulls: &Hulls) -> UnitPieces {
     let cache = UNIT_PIECES_DONE.get_or_init(Default::default);
@@ -566,8 +534,7 @@ fn unit_pieces(hulls: &Hulls) -> UnitPieces {
         hulls
             .iter()
             .filter_map(|h| {
-                let pts: Vec<rp::Vector> =
-                    h.iter().map(|p| rp::Vector::new(p.x, p.y, p.z)).collect();
+                let pts: Vec<rp::Vector> = h.iter().map(|p| rp::Vector::new(p.x, p.y, p.z)).collect();
                 rapier3d::parry::shape::ConvexPolyhedron::from_convex_hull(&pts)
             })
             .collect(),
@@ -604,11 +571,7 @@ pub fn touch_hull(s: &rp::SharedShape) -> rp::SharedShape {
     }
     let out = touch_hull_uncached(s);
     if let Ok(mut m) = cache.write() {
-        let cap = if cfg!(any(target_os = "ios", target_os = "android")) {
-            256
-        } else {
-            4096
-        };
+        let cap = if cfg!(any(target_os = "ios", target_os = "android")) { 256 } else { 4096 };
         if m.len() >= cap {
             m.clear();
         }
@@ -618,9 +581,7 @@ pub fn touch_hull(s: &rp::SharedShape) -> rp::SharedShape {
 }
 
 fn touch_hull_uncached(s: &rp::SharedShape) -> rp::SharedShape {
-    let Some(c) = s.as_convex_polyhedron() else {
-        return s.clone();
-    };
+    let Some(c) = s.as_convex_polyhedron() else { return s.clone() };
     let pts = c.points();
     if pts.len() <= 50 {
         return s.clone();
@@ -646,11 +607,7 @@ fn touch_hull_uncached(s: &rp::SharedShape) -> rp::SharedShape {
     }
     let mut keep: Vec<rp::Vector> = Vec::new();
     for d in dirs {
-        if let Some(p) = pts
-            .iter()
-            .copied()
-            .max_by(|a, b| a.dot(d).total_cmp(&b.dot(d)))
-        {
+        if let Some(p) = pts.iter().copied().max_by(|a, b| a.dot(d).total_cmp(&b.dot(d))) {
             if !keep.iter().any(|k| (*k - p).length_squared() < 1e-8) {
                 keep.push(p);
             }
@@ -664,8 +621,7 @@ fn touch_hull_uncached(s: &rp::SharedShape) -> rp::SharedShape {
 /// and its tree built once at unit size; each size stretches a copy (a
 /// tree stretched per axis still bounds its triangles), where welding and
 /// building it again for every part size cost ~15-25 ms a streamed batch.
-static TRIMESH_UNIT: OnceLock<std::sync::RwLock<HashMap<String, rapier3d::parry::shape::TriMesh>>> =
-    OnceLock::new();
+static TRIMESH_UNIT: OnceLock<std::sync::RwLock<HashMap<String, rapier3d::parry::shape::TriMesh>>> = OnceLock::new();
 
 pub fn trimesh(id: &str, size: Vec3) -> Option<rp::SharedShape> {
     use rapier3d::parry::shape::TriMesh;
@@ -685,9 +641,7 @@ pub fn trimesh(id: &str, size: Vec3) -> Option<rp::SharedShape> {
             u
         }
     };
-    Some(rp::SharedShape::new(
-        unit.scaled(rp::Vector::new(size.x, size.y, size.z)),
-    ))
+    Some(rp::SharedShape::new(unit.scaled(rp::Vector::new(size.x, size.y, size.z))))
 }
 
 /// An L-shaped prism as OBJ text (our own geometry, for the tests): the
@@ -743,31 +697,16 @@ mod tests {
     fn stretched_unit_shapes_match_shapes_of_stretched_points() {
         let id = "rbxtemp://rustudio/test/l-shape-stretch.obj";
         rustudio_core::assets::register_generated(id, l_prism_obj().into_bytes());
-        std::env::set_var(
-            "RUSTUDIO_CACHE_DIR",
-            std::env::temp_dir().join("rustudio-collision-test"),
-        );
-        let Lookup::Ready(dec) =
-            wait_ready(id, FIDELITY_PRECISE, std::time::Duration::from_secs(60))
-        else {
+        std::env::set_var("RUSTUDIO_CACHE_DIR", std::env::temp_dir().join("rustudio-collision-test"));
+        let Lookup::Ready(dec) = wait_ready(id, FIDELITY_PRECISE, std::time::Duration::from_secs(60)) else {
             panic!("decomposition")
         };
         let iso = rp::Pose::IDENTITY;
-        for size in [
-            Vec3::new(3.0, 1.0, 7.0),
-            Vec3::new(0.2, 12.0, 1.5),
-            Vec3::splat(2.0),
-        ] {
+        for size in [Vec3::new(3.0, 1.0, 7.0), Vec3::new(0.2, 12.0, 1.5), Vec3::splat(2.0)] {
             let s = rp::Vector::new(size.x, size.y, size.z);
             let old: Vec<(rp::Pose, rp::SharedShape)> = dec
                 .iter()
-                .filter_map(|h| {
-                    rp::SharedShape::convex_hull(
-                        &h.iter()
-                            .map(|p| rp::Vector::new(p.x, p.y, p.z) * s)
-                            .collect::<Vec<_>>(),
-                    )
-                })
+                .filter_map(|h| rp::SharedShape::convex_hull(&h.iter().map(|p| rp::Vector::new(p.x, p.y, p.z) * s).collect::<Vec<_>>()))
                 .map(|sh| (iso, sh))
                 .collect();
             let old = rp::SharedShape::compound(old);
@@ -779,15 +718,8 @@ mod tests {
                 for f in stretched.faces() {
                     let d: Vec<f32> = stretched.points().iter().map(|p| p.dot(f.normal)).collect();
                     let top = d.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-                    let on = d
-                        .iter()
-                        .filter(|x| **x > top - 1e-4 * size.max_element())
-                        .count();
-                    assert!(
-                        on >= 3,
-                        "{size}: face normal {} touches {on} corners",
-                        f.normal
-                    );
+                    let on = d.iter().filter(|x| **x > top - 1e-4 * size.max_element()).count();
+                    assert!(on >= 3, "{size}: face normal {} touches {on} corners", f.normal);
                 }
             }
             // (twice: the second from the kept pieces)
@@ -797,54 +729,30 @@ mod tests {
             // clear of the surface are inside or out alike.
             for _ in 0..2 {
                 let new = shape_from_hulls(&dec, size).unwrap();
-                let (va, vb) = (
-                    old.mass_properties(1.0).mass(),
-                    new.mass_properties(1.0).mass(),
-                );
+                let (va, vb) = (old.mass_properties(1.0).mass(), new.mass_properties(1.0).mass());
                 assert!((va - vb).abs() < 1e-2 * va, "{size}: volume {vb} vs {va}");
                 let (a, b) = (old.compute_local_aabb(), new.compute_local_aabb());
-                assert!(
-                    (a.mins - b.mins).length() < 1e-4 && (a.maxs - b.maxs).length() < 1e-4,
-                    "{size}: box"
-                );
+                assert!((a.mins - b.mins).length() < 1e-4 && (a.maxs - b.maxs).length() < 1e-4, "{size}: box");
                 for k in 0..200u32 {
                     let f = |i: u32| ((k * 7919 + i * 104729) % 1000) as f32 / 1000.0 - 0.5;
                     let q = rp::Vector::new(f(1), f(2), f(3)) * s;
                     if old.distance_to_local_point(q, true) < 0.05 * size.min_element() {
                         continue;
                     }
-                    assert_eq!(
-                        old.contains_local_point(q),
-                        new.contains_local_point(q),
-                        "{size}: {q}"
-                    );
+                    assert_eq!(old.contains_local_point(q), new.contains_local_point(q), "{size}: {q}");
                 }
             }
             let (verts, faces) = mesh_geometry(id).unwrap();
-            let old =
-                rp::SharedShape::trimesh(verts.iter().map(|v| *v * s).collect(), faces).unwrap();
+            let old = rp::SharedShape::trimesh(verts.iter().map(|v| *v * s).collect(), faces).unwrap();
             for _ in 0..2 {
                 let new = trimesh(id, size).unwrap();
                 let (a, b) = (old.compute_local_aabb(), new.compute_local_aabb());
-                assert!(
-                    (a.mins - b.mins).length() < 1e-4 && (a.maxs - b.maxs).length() < 1e-4,
-                    "{size}: mesh box"
-                );
+                assert!((a.mins - b.mins).length() < 1e-4 && (a.maxs - b.maxs).length() < 1e-4, "{size}: mesh box");
                 for k in 0..50u32 {
                     let f = |i: u32| ((k * 7919 + i * 104729) % 1000) as f32 / 1000.0 - 0.5;
-                    let ray = rp::Ray::new(
-                        rp::Vector::new(f(1), f(2), -1.0) * s,
-                        rp::Vector::new(0.0, 0.0, 1.0),
-                    );
-                    let (ta, tb) = (
-                        old.cast_local_ray(&ray, 100.0, true),
-                        new.cast_local_ray(&ray, 100.0, true),
-                    );
-                    assert!(
-                        ta.zip(tb)
-                            .map_or(ta.is_none() && tb.is_none(), |(x, y)| (x - y).abs() < 1e-4),
-                        "{size}: ray {ta:?} vs {tb:?}"
-                    );
+                    let ray = rp::Ray::new(rp::Vector::new(f(1), f(2), -1.0) * s, rp::Vector::new(0.0, 0.0, 1.0));
+                    let (ta, tb) = (old.cast_local_ray(&ray, 100.0, true), new.cast_local_ray(&ray, 100.0, true));
+                    assert!(ta.zip(tb).map_or(ta.is_none() && tb.is_none(), |(x, y)| (x - y).abs() < 1e-4), "{size}: ray {ta:?} vs {tb:?}");
                 }
             }
         }
@@ -857,12 +765,7 @@ mod tests {
         let mut pts = Vec::new();
         let mut s: u32 = 12345;
         for _ in 0..400 {
-            let mut r = || {
-                s ^= s << 13;
-                s ^= s >> 17;
-                s ^= s << 5;
-                (s % 10000) as f32 / 10000.0 - 0.5
-            };
+            let mut r = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s % 10000) as f32 / 10000.0 - 0.5 };
             let v = rp::Vector::new(r(), r(), r());
             pts.push(v.normalize() * 5.5);
         }
@@ -872,30 +775,13 @@ mod tests {
         let t = touch_hull(&full);
         let c = t.as_convex_polyhedron().unwrap();
         assert!(c.points().len() <= 50, "{}", c.points().len());
-        let ext = |pts: &[rp::Vector], d: rp::Vector| {
-            pts.iter().map(|p| p.dot(d)).fold(f32::MIN, f32::max)
-        };
-        for d in [
-            rp::Vector::X,
-            rp::Vector::NEG_X,
-            rp::Vector::Y,
-            rp::Vector::NEG_Y,
-            rp::Vector::Z,
-            rp::Vector::NEG_Z,
-        ] {
-            assert!(
-                (ext(c.points(), d) - ext(&pts, d)).abs() < 1e-4,
-                "extent along {d:?}"
-            );
+        let ext = |pts: &[rp::Vector], d: rp::Vector| pts.iter().map(|p| p.dot(d)).fold(f32::MIN, f32::max);
+        for d in [rp::Vector::X, rp::Vector::NEG_X, rp::Vector::Y, rp::Vector::NEG_Y, rp::Vector::Z, rp::Vector::NEG_Z] {
+            assert!((ext(c.points(), d) - ext(&pts, d)).abs() < 1e-4, "extent along {d:?}");
         }
         // A sphere-ish hull loses at most a little volume.
         let v = |s: &rp::SharedShape| s.mass_properties(1.0).mass();
-        assert!(
-            v(&t) > 0.8 * v(&full) && v(&t) <= v(&full) + 1e-3,
-            "{} vs {}",
-            v(&t),
-            v(&full)
-        );
+        assert!(v(&t) > 0.8 * v(&full) && v(&t) <= v(&full) + 1e-3, "{} vs {}", v(&t), v(&full));
     }
 
     #[test]
@@ -945,38 +831,13 @@ mod tests {
     #[test]
     fn open_convex_mesh_is_one_solid_piece() {
         let v: [[f32; 3]; 12] = [
-            [0.5, -0.5, 0.5],
-            [0.5, -0.5, -0.5],
-            [0.5, -0.437, -0.5],
-            [0.5, -0.058, -0.112],
-            [0.5, 0.5, 0.471],
-            [0.5, 0.5, 0.5],
-            [-0.5, -0.5, -0.5],
-            [-0.5, -0.5, 0.5],
-            [-0.5, -0.437, -0.5],
-            [-0.5, 0.5, 0.5],
-            [-0.5, 0.5, 0.471],
-            [-0.5, -0.058, -0.112],
+            [0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [0.5, -0.437, -0.5], [0.5, -0.058, -0.112],
+            [0.5, 0.5, 0.471], [0.5, 0.5, 0.5], [-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5],
+            [-0.5, -0.437, -0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, 0.471], [-0.5, -0.058, -0.112],
         ];
         let f: [[usize; 3]; 18] = [
-            [0, 1, 2],
-            [0, 2, 3],
-            [0, 3, 4],
-            [0, 4, 5],
-            [6, 1, 0],
-            [6, 0, 7],
-            [2, 1, 6],
-            [2, 6, 8],
-            [7, 0, 5],
-            [7, 5, 9],
-            [10, 9, 5],
-            [10, 5, 4],
-            [11, 10, 4],
-            [11, 4, 3],
-            [9, 10, 11],
-            [9, 11, 8],
-            [9, 8, 6],
-            [9, 6, 7],
+            [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5], [6, 1, 0], [6, 0, 7], [2, 1, 6], [2, 6, 8], [7, 0, 5],
+            [7, 5, 9], [10, 9, 5], [10, 5, 4], [11, 10, 4], [11, 4, 3], [9, 10, 11], [9, 11, 8], [9, 8, 6], [9, 6, 7],
         ];
         let mut obj = String::new();
         for p in v {
@@ -991,9 +852,7 @@ mod tests {
             "RUSTUDIO_CACHE_DIR",
             std::env::temp_dir().join("rustudio-collision-test"),
         );
-        let Lookup::Ready(dec) =
-            wait_ready(id, FIDELITY_DEFAULT, std::time::Duration::from_secs(60))
-        else {
+        let Lookup::Ready(dec) = wait_ready(id, FIDELITY_DEFAULT, std::time::Duration::from_secs(60)) else {
             panic!("decomposition")
         };
         assert_eq!(dec.len(), 1, "a convex brush is one piece");

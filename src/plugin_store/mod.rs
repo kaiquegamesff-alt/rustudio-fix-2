@@ -187,7 +187,7 @@ pub fn default_root() -> PathBuf {
 }
 
 /// The local Plugins folder: Studio Settings > Plugins Dir (default
-/// `<root>/Plugins`), or `<RUSTUDIO_PLUGIN_ROOT>/Plugins`.
+/// `rustudio_core::paths::plugins()`), or `<RUSTUDIO_PLUGIN_ROOT>/Plugins`.
 pub fn default_plugins_dir() -> PathBuf {
     #[cfg(target_arch = "wasm32")]
     {
@@ -199,8 +199,15 @@ pub fn default_plugins_dir() -> PathBuf {
             return PathBuf::from(r).join("Plugins");
         }
         match crate::studio_settings::get("Studio", "PluginsDir") {
-            Some(crate::studio_settings::Val::Str(s)) if !s.is_empty() => PathBuf::from(s),
-            _ => default_root().join("Plugins"),
+            Some(crate::studio_settings::Val::Str(s)) if !s.is_empty() => {
+                let p = PathBuf::from(s);
+                #[cfg(target_os = "ios")]
+                if p == rustudio_core::paths::data().join("rustudio").join("Plugins") {
+                    return rustudio_core::paths::plugins();
+                }
+                p
+            }
+            _ => rustudio_core::paths::plugins(),
         }
     }
 }
@@ -210,22 +217,14 @@ pub fn default_plugins_dir() -> PathBuf {
 /// `RUSTUDIO_PLUGIN_USER` overrides.
 pub fn current_user_id() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(u) = std::env::var("RUSTUDIO_PLUGIN_USER")
-        .ok()
-        .and_then(|v| v.parse().ok())
-    {
+    if let Some(u) = std::env::var("RUSTUDIO_PLUGIN_USER").ok().and_then(|v| v.parse().ok()) {
         return u;
     }
-    rustudio_account::Client::cached_profile()
-        .map(|c| c.profile.id)
-        .unwrap_or(0)
+    rustudio_account::Client::cached_profile().map(|c| c.profile.id).unwrap_or(0)
 }
 
 fn ext_of(p: &Path) -> String {
-    p.extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
+    p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
 fn bytes_are_roblox_model(bytes: &[u8]) -> bool {
@@ -245,13 +244,9 @@ fn has_roblox_model_magic(p: &Path) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         use std::io::Read;
-        let Ok(mut f) = std::fs::File::open(p) else {
-            return false;
-        };
+        let Ok(mut f) = std::fs::File::open(p) else { return false };
         let mut buf = [0u8; 32];
-        let Ok(n) = f.read(&mut buf) else {
-            return false;
-        };
+        let Ok(n) = f.read(&mut buf) else { return false };
         bytes_are_roblox_model(&buf[..n])
     }
 }
@@ -259,10 +254,7 @@ fn has_roblox_model_magic(p: &Path) -> bool {
 /// A file Studio would load as a plugin, `top` = directly in the Plugins
 /// folder (model files load only from there).
 pub fn is_plugin_file_at(p: &Path, top: bool) -> bool {
-    let hidden = p
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.starts_with('.'));
+    let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
     if hidden {
         return false;
     }
@@ -299,10 +291,7 @@ pub fn scan_local(dir: &Path) -> Vec<PathBuf> {
             let Ok(rd) = std::fs::read_dir(d) else { return };
             for e in rd.flatten() {
                 let p = e.path();
-                let hidden = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with('.'));
+                let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
                 match std::fs::metadata(&p) {
                     Ok(m) if m.is_dir() && !hidden && depth < 16 => walk(&p, out, depth + 1),
                     Ok(m) if m.is_file() && is_plugin_file_at(&p, depth == 0) => out.push(p),
@@ -317,26 +306,14 @@ pub fn scan_local(dir: &Path) -> Vec<PathBuf> {
         "rbxmx" => 1,
         _ => 2,
     };
-    out.sort_by_key(|p| {
-        (
-            rank(p),
-            p.strip_prefix(dir)
-                .unwrap_or(p)
-                .to_string_lossy()
-                .to_lowercase(),
-        )
-    });
+    out.sort_by_key(|p| (rank(p), p.strip_prefix(dir).unwrap_or(p).to_string_lossy().to_lowercase()));
     out
 }
 
 /// `user_<path relative to the Plugins folder>` with `/` separators.
 pub fn local_id(dir: &Path, file: &Path) -> String {
     let rel = file.strip_prefix(dir).unwrap_or(file);
-    let s = rel
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().to_string())
-        .collect::<Vec<_>>()
-        .join("/");
+    let s = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/");
     format!("user_{s}")
 }
 
@@ -346,9 +323,7 @@ pub fn cloud_id(asset_id: u64) -> String {
 
 /// A plugin's display name from its file: the name without extension.
 fn file_stem(p: &Path) -> String {
-    p.file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default()
+    p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
 
 impl Store {
@@ -358,12 +333,7 @@ impl Store {
     }
 
     pub fn open(root: PathBuf, plugins_dir: PathBuf, user_id: u64) -> Store {
-        let mut s = Store {
-            root,
-            plugins_dir,
-            user_id,
-            meta: Metadata::default(),
-        };
+        let mut s = Store { root, plugins_dir, user_id, meta: Metadata::default() };
         #[cfg(target_arch = "wasm32")]
         {
             let key = format!("rustudio.plugin_meta.v1.{user_id}");
@@ -382,9 +352,7 @@ impl Store {
     }
 
     pub fn installed_dir(&self) -> PathBuf {
-        self.root
-            .join(self.user_id.to_string())
-            .join("InstalledPlugins")
+        self.root.join(self.user_id.to_string()).join("InstalledPlugins")
     }
 
     pub fn metadata_path(&self) -> PathBuf {
@@ -404,10 +372,7 @@ impl Store {
             let p = self.metadata_path();
             std::fs::create_dir_all(p.parent().unwrap())?;
             let tmp = p.with_extension("json.tmp");
-            std::fs::write(
-                &tmp,
-                serde_json::to_vec_pretty(&self.meta).map_err(std::io::Error::other)?,
-            )?;
+            std::fs::write(&tmp, serde_json::to_vec_pretty(&self.meta).map_err(std::io::Error::other)?)?;
             std::fs::rename(tmp, p)
         }
     }
@@ -421,10 +386,7 @@ impl Store {
 
     /// Where an installed plugin's version lives.
     pub fn version_file(&self, asset_id: u64, version_id: u64) -> PathBuf {
-        self.installed_dir()
-            .join(asset_id.to_string())
-            .join(version_id.to_string())
-            .join("Plugin.rbxm")
+        self.installed_dir().join(asset_id.to_string()).join(version_id.to_string()).join("Plugin.rbxm")
     }
 
     /// The installed file to load: the metadata's version if present, else
@@ -515,12 +477,7 @@ impl Store {
                 .collect();
             extra.sort();
             for id in extra {
-                let m = InstalledMeta {
-                    plugin_asset_id: id,
-                    enabled: true,
-                    plugin_name: format!("Plugin {id}"),
-                    ..Default::default()
-                };
+                let m = InstalledMeta { plugin_asset_id: id, enabled: true, plugin_name: format!("Plugin {id}"), ..Default::default() };
                 let s = self.installed_source(&m);
                 if s.present {
                     out.push(s);
@@ -534,11 +491,7 @@ impl Store {
         let (path, version, present) = self.installed_file(m.plugin_asset_id, m.asset_version_id);
         PluginSource {
             id: cloud_id(m.plugin_asset_id),
-            name: if m.plugin_name.is_empty() {
-                format!("Plugin {}", m.plugin_asset_id)
-            } else {
-                m.plugin_name.clone()
-            },
+            name: if m.plugin_name.is_empty() { format!("Plugin {}", m.plugin_asset_id) } else { m.plugin_name.clone() },
             kind: PluginKind::Installed,
             path,
             enabled: m.enabled && !m.moderated,
@@ -550,20 +503,14 @@ impl Store {
             moderated: m.moderated,
             auto_update: m.auto_update_enabled,
             present,
-            settings_path: self
-                .installed_dir()
-                .join(m.plugin_asset_id.to_string())
-                .join("settings.json"),
+            settings_path: self.installed_dir().join(m.plugin_asset_id.to_string()).join("settings.json"),
         }
     }
 
     /// The enabled plugins whose file is there, in load order (what the
     /// runtime gets at startup).
     pub fn enabled(&self) -> Vec<PluginSource> {
-        self.list()
-            .into_iter()
-            .filter(|p| p.enabled && p.present)
-            .collect()
+        self.list().into_iter().filter(|p| p.enabled && p.present).collect()
     }
 
     pub fn get(&self, id: &str) -> Option<PluginSource> {
@@ -576,41 +523,26 @@ impl Store {
         let list = self.list();
         list.iter()
             .find(|p| p.id == what)
-            .or_else(|| {
-                list.iter()
-                    .find(|p| p.asset_id.map(|a| a.to_string()).as_deref() == Some(what))
-            })
-            .or_else(|| {
-                list.iter()
-                    .find(|p| p.id.strip_prefix("user_") == Some(what))
-            })
+            .or_else(|| list.iter().find(|p| p.asset_id.map(|a| a.to_string()).as_deref() == Some(what)))
+            .or_else(|| list.iter().find(|p| p.id.strip_prefix("user_") == Some(what)))
             .or_else(|| list.iter().find(|p| p.name.eq_ignore_ascii_case(what)))
             .cloned()
     }
 
     /// Enables / disables a plugin and saves. Err when there is no such plugin.
     pub fn set_enabled(&mut self, id: &str, on: bool) -> Result<PluginSource, String> {
-        let p = self
-            .resolve(id)
-            .ok_or_else(|| format!("no plugin {id:?}"))?;
+        let p = self.resolve(id).ok_or_else(|| format!("no plugin {id:?}"))?;
         match p.kind {
             PluginKind::Local => {
                 if on {
                     self.meta.local.remove(&p.id);
                 } else {
-                    self.meta
-                        .local
-                        .insert(p.id.clone(), LocalMeta { enabled: false });
+                    self.meta.local.insert(p.id.clone(), LocalMeta { enabled: false });
                 }
             }
             PluginKind::Installed => {
                 let aid = p.asset_id.unwrap();
-                match self
-                    .meta
-                    .plugin_metadata
-                    .iter_mut()
-                    .find(|m| m.plugin_asset_id == aid)
-                {
+                match self.meta.plugin_metadata.iter_mut().find(|m| m.plugin_asset_id == aid) {
                     Some(m) => m.enabled = on,
                     None => self.meta.plugin_metadata.push(InstalledMeta {
                         plugin_asset_id: aid,
@@ -628,12 +560,7 @@ impl Store {
     }
 
     pub fn set_auto_update(&mut self, asset_id: u64, on: bool) -> Result<(), String> {
-        let m = self
-            .meta
-            .plugin_metadata
-            .iter_mut()
-            .find(|m| m.plugin_asset_id == asset_id)
-            .ok_or("not installed")?;
+        let m = self.meta.plugin_metadata.iter_mut().find(|m| m.plugin_asset_id == asset_id).ok_or("not installed")?;
         m.auto_update_enabled = on;
         self.save().map_err(|e| e.to_string())
     }
@@ -647,12 +574,7 @@ impl Store {
     }
 
     pub fn mark_cloud_synced(&mut self, asset_id: u64) {
-        if let Some(m) = self
-            .meta
-            .plugin_metadata
-            .iter_mut()
-            .find(|m| m.plugin_asset_id == asset_id)
-        {
+        if let Some(m) = self.meta.plugin_metadata.iter_mut().find(|m| m.plugin_asset_id == asset_id) {
             if m.local_only {
                 m.local_only = false;
                 let _ = self.save();
@@ -693,11 +615,7 @@ impl Store {
     /// Stores a downloaded plugin version and records it (installs, or
     /// updates to that version). Keeps the account's flags when the row
     /// exists; a new row is enabled.
-    pub fn install_bytes(
-        &mut self,
-        meta: InstalledMeta,
-        bytes: &[u8],
-    ) -> Result<PluginSource, String> {
+    pub fn install_bytes(&mut self, meta: InstalledMeta, bytes: &[u8]) -> Result<PluginSource, String> {
         if meta.asset_version_id == 0 {
             return Err("no asset version id".into());
         }
@@ -715,23 +633,13 @@ impl Store {
             std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
             std::fs::rename(&tmp, &f).map_err(|e| e.to_string())?;
         }
-        match self
-            .meta
-            .plugin_metadata
-            .iter_mut()
-            .find(|m| m.plugin_asset_id == meta.plugin_asset_id)
-        {
+        match self.meta.plugin_metadata.iter_mut().find(|m| m.plugin_asset_id == meta.plugin_asset_id) {
             Some(m) => {
                 m.asset_version_id = meta.asset_version_id;
                 if meta.latest_version != 0 {
                     m.latest_version = meta.latest_version;
                 }
-                for (dst, src) in [
-                    (&mut m.plugin_name, &meta.plugin_name),
-                    (&mut m.creator_name, &meta.creator_name),
-                    (&mut m.updated, &meta.updated),
-                    (&mut m.description, &meta.description),
-                ] {
+                for (dst, src) in [(&mut m.plugin_name, &meta.plugin_name), (&mut m.creator_name, &meta.creator_name), (&mut m.updated, &meta.updated), (&mut m.description, &meta.description)] {
                     if !src.is_empty() {
                         *dst = src.clone();
                     }
@@ -740,24 +648,18 @@ impl Store {
             None => self.meta.plugin_metadata.push(meta.clone()),
         }
         self.save().map_err(|e| e.to_string())?;
-        self.get(&cloud_id(meta.plugin_asset_id))
-            .ok_or_else(|| "installed plugin not listed".into())
+        self.get(&cloud_id(meta.plugin_asset_id)).ok_or_else(|| "installed plugin not listed".into())
     }
 
     /// Removes an installed plugin: its row and its folder (Remove in
     /// Manage Plugins). Its settings.json goes with the folder, as in Studio.
     pub fn uninstall(&mut self, asset_id: u64) -> Result<(), String> {
         let before = self.meta.plugin_metadata.len();
-        self.meta
-            .plugin_metadata
-            .retain(|m| m.plugin_asset_id != asset_id);
+        self.meta.plugin_metadata.retain(|m| m.plugin_asset_id != asset_id);
         let dir = self.installed_dir().join(asset_id.to_string());
         #[cfg(target_arch = "wasm32")]
         let had_dir = {
-            web_fs::local_storage_remove(&format!(
-                "rustudio.plugin_settings.v1.{}.{asset_id}",
-                self.user_id
-            ));
+            web_fs::local_storage_remove(&format!("rustudio.plugin_settings.v1.{}.{asset_id}", self.user_id));
             web_fs::remove_prefix(&dir)
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -778,10 +680,7 @@ impl Store {
     /// Removes a local plugin file and its metadata entry (used on Web where
     /// there is no native OS Plugins folder to delete files from).
     pub fn remove_local(&mut self, id: &str) -> Result<(), String> {
-        let p = self
-            .get(id)
-            .filter(|p| p.kind == PluginKind::Local)
-            .ok_or_else(|| format!("no local plugin {id:?}"))?;
+        let p = self.get(id).filter(|p| p.kind == PluginKind::Local).ok_or_else(|| format!("no local plugin {id:?}"))?;
         #[cfg(target_arch = "wasm32")]
         {
             web_fs::remove(&p.path);
@@ -800,21 +699,11 @@ impl Store {
     /// flag set in rustudio wins for rows already here.
     pub fn merge_cloud(&mut self, rows: &[rustudio_account::plugins::CloudPlugin]) {
         let removed = self.meta.uninstalled.clone();
-        let rows: Vec<&rustudio_account::plugins::CloudPlugin> = rows
-            .iter()
-            .filter(|r| !removed.contains(&r.plugin_asset_id))
-            .collect();
+        let rows: Vec<&rustudio_account::plugins::CloudPlugin> = rows.iter().filter(|r| !removed.contains(&r.plugin_asset_id)).collect();
         let ids: std::collections::HashSet<u64> = rows.iter().map(|r| r.plugin_asset_id).collect();
-        self.meta
-            .plugin_metadata
-            .retain(|m| m.local_only || ids.contains(&m.plugin_asset_id));
+        self.meta.plugin_metadata.retain(|m| m.local_only || ids.contains(&m.plugin_asset_id));
         for r in rows.iter().copied() {
-            match self
-                .meta
-                .plugin_metadata
-                .iter_mut()
-                .find(|m| m.plugin_asset_id == r.plugin_asset_id)
-            {
+            match self.meta.plugin_metadata.iter_mut().find(|m| m.plugin_asset_id == r.plugin_asset_id) {
                 Some(m) => {
                     m.moderated = r.moderated;
                     if !r.plugin_name.is_empty() {
@@ -844,14 +733,8 @@ impl Store {
             }
         }
         // The account's order (Manage Plugins lists them so); rustudio's own after.
-        let order: std::collections::HashMap<u64, usize> = rows
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (r.plugin_asset_id, i))
-            .collect();
-        self.meta
-            .plugin_metadata
-            .sort_by_key(|m| order.get(&m.plugin_asset_id).copied().unwrap_or(usize::MAX));
+        let order: std::collections::HashMap<u64, usize> = rows.iter().enumerate().map(|(i, r)| (r.plugin_asset_id, i)).collect();
+        self.meta.plugin_metadata.sort_by_key(|m| order.get(&m.plugin_asset_id).copied().unwrap_or(usize::MAX));
     }
 
     /// Fills newest versions / creators / dates from Roblox.
@@ -879,21 +762,8 @@ impl Store {
 
     /// The next free `<name>.rbxmx` in the local folder (Save as Local Plugin).
     pub fn local_save_path(&self, name: &str, ext: &str) -> PathBuf {
-        let clean: String = name
-            .chars()
-            .map(|c| {
-                if r#"\/:*?"<>|"#.contains(c) || c.is_control() {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
-        let clean = if clean.trim().is_empty() {
-            "Plugin".to_string()
-        } else {
-            clean.trim().to_string()
-        };
+        let clean: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) || c.is_control() { '_' } else { c }).collect();
+        let clean = if clean.trim().is_empty() { "Plugin".to_string() } else { clean.trim().to_string() };
         self.plugins_dir.join(format!("{clean}.{ext}"))
     }
 }
@@ -914,20 +784,14 @@ pub fn check_model_bytes(bytes: &[u8]) -> Result<usize, String> {
 /// `Script`, the way Studio wraps a script plugin: ).
 pub fn read_plugin_file(path: &Path) -> Result<rbx_dom_weak::WeakDom, String> {
     #[cfg(target_arch = "wasm32")]
-    let bytes = web_fs::read(path)
-        .ok_or_else(|| format!("{}: not found in browser plugin storage", path.display()))?;
+    let bytes = web_fs::read(path).ok_or_else(|| format!("{}: not found in browser plugin storage", path.display()))?;
     #[cfg(not(target_arch = "wasm32"))]
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "lua" | "luau" => {
             let src = String::from_utf8_lossy(&bytes).to_string();
-            let mut dom =
-                rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
+            let mut dom = rbx_dom_weak::WeakDom::new(rbx_dom_weak::InstanceBuilder::new("DataModel"));
             let root = dom.root_ref();
             dom.insert(
                 root,
@@ -959,10 +823,7 @@ pub(crate) mod tests {
     use super::*;
 
     pub fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!(
-            "rustudio-plugin-store-{name}-{}",
-            std::process::id()
-        ));
+        let d = std::env::temp_dir().join(format!("rustudio-plugin-store-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -973,12 +834,7 @@ pub(crate) mod tests {
         let root = dom.root_ref();
         let s = dom.insert(
             root,
-            rbx_dom_weak::InstanceBuilder::new("Script")
-                .with_name("P")
-                .with_property(
-                    "Source",
-                    rbx_dom_weak::types::Variant::String("print('hi')".into()),
-                ),
+            rbx_dom_weak::InstanceBuilder::new("Script").with_name("P").with_property("Source", rbx_dom_weak::types::Variant::String("print('hi')".into())),
         );
         let mut out = Vec::new();
         rbx_binary::to_writer(&mut out, &dom, &[s]).unwrap();
@@ -992,80 +848,31 @@ pub(crate) mod tests {
         std::fs::create_dir_all(dir.join("Sub")).unwrap();
         std::fs::create_dir_all(dir.join(".git")).unwrap();
         std::fs::create_dir_all(dir.join("Sub/Deeper")).unwrap();
-        for f in [
-            "b.lua",
-            "A.rbxm",
-            "c.luau",
-            "notes.txt",
-            ".hidden.lua",
-            "Sub/z.rbxmx",
-            "Sub/y.rbxm",
-            ".git/x.lua",
-            "d.RBXM",
-            "E.LUA",
-            "m.rbxmx",
-            "Sub/Deeper/deep.lua",
-            "Sub/a.lua",
-        ] {
+        for f in ["b.lua", "A.rbxm", "c.luau", "notes.txt", ".hidden.lua", "Sub/z.rbxmx", "Sub/y.rbxm", ".git/x.lua", "d.RBXM", "E.LUA", "m.rbxmx", "Sub/Deeper/deep.lua", "Sub/a.lua"] {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         let mut s = Store::open(root.clone(), dir.clone(), 42);
         let ids: Vec<String> = s.list().iter().map(|p| p.id.clone()).collect();
         // .lua/.luau anywhere by path, then top-level .rbxmx, then top-level .rbxm;
         // no model files in subfolders, nothing hidden.
-        assert_eq!(
-            ids,
-            [
-                "user_b.lua",
-                "user_c.luau",
-                "user_E.LUA",
-                "user_Sub/a.lua",
-                "user_Sub/Deeper/deep.lua",
-                "user_m.rbxmx",
-                "user_A.rbxm",
-                "user_d.RBXM"
-            ]
-        );
+        assert_eq!(ids, ["user_b.lua", "user_c.luau", "user_E.LUA", "user_Sub/a.lua", "user_Sub/Deeper/deep.lua", "user_m.rbxmx", "user_A.rbxm", "user_d.RBXM"]);
         assert_eq!(s.list()[0].name, "b");
-        assert!(s
-            .list()
-            .iter()
-            .all(|p| p.enabled && p.kind == PluginKind::Local));
+        assert!(s.list().iter().all(|p| p.enabled && p.kind == PluginKind::Local));
         // Installed after local, keyed by asset id + version.
-        let meta = InstalledMeta {
-            plugin_asset_id: 7,
-            asset_version_id: 70,
-            plugin_name: "Seven".into(),
-            enabled: true,
-            ..Default::default()
-        };
+        let meta = InstalledMeta { plugin_asset_id: 7, asset_version_id: 70, plugin_name: "Seven".into(), enabled: true, ..Default::default() };
         let p = s.install_bytes(meta, &tiny_rbxm()).unwrap();
         assert_eq!(p.id, "cloud_7");
         assert_eq!(p.path, root.join("42/InstalledPlugins/7/70/Plugin.rbxm"));
-        assert_eq!(
-            p.settings_path,
-            root.join("42/InstalledPlugins/7/settings.json")
-        );
+        assert_eq!(p.settings_path, root.join("42/InstalledPlugins/7/settings.json"));
         assert_eq!(s.list().last().unwrap().id, "cloud_7");
-        assert_eq!(
-            s.list()[0].settings_path,
-            root.join("42/InstalledPlugins/0/settings.json")
-        );
+        assert_eq!(s.list()[0].settings_path, root.join("42/InstalledPlugins/0/settings.json"));
         // A newer version beside the old one becomes the current one.
-        let meta = InstalledMeta {
-            plugin_asset_id: 7,
-            asset_version_id: 71,
-            ..Default::default()
-        };
+        let meta = InstalledMeta { plugin_asset_id: 7, asset_version_id: 71, ..Default::default() };
         s.install_bytes(meta, &tiny_rbxm()).unwrap();
         assert_eq!(s.get("cloud_7").unwrap().version, Some(71));
         assert!(root.join("42/InstalledPlugins/7/70/Plugin.rbxm").is_file());
         // Not a model: refused.
-        let bad = InstalledMeta {
-            plugin_asset_id: 8,
-            asset_version_id: 1,
-            ..Default::default()
-        };
+        let bad = InstalledMeta { plugin_asset_id: 8, asset_version_id: 1, ..Default::default() };
         assert!(s.install_bytes(bad, b"hello").is_err());
         // Reopen: persisted.
         let s2 = Store::open(root.clone(), dir.clone(), 42);
@@ -1085,16 +892,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("one.lua"), b"print(1)").unwrap();
         let mut s = Store::open(root.clone(), dir.clone(), 0);
-        s.install_bytes(
-            InstalledMeta {
-                plugin_asset_id: 5,
-                asset_version_id: 50,
-                enabled: true,
-                ..Default::default()
-            },
-            &tiny_rbxm(),
-        )
-        .unwrap();
+        s.install_bytes(InstalledMeta { plugin_asset_id: 5, asset_version_id: 50, enabled: true, ..Default::default() }, &tiny_rbxm()).unwrap();
         assert_eq!(s.enabled().len(), 2);
         s.set_enabled("one.lua", false).unwrap();
         s.set_enabled("5", false).unwrap();
@@ -1104,12 +902,7 @@ pub(crate) mod tests {
         assert!(s.enabled().is_empty());
         let mut s = s;
         s.set_enabled("user_one.lua", true).unwrap();
-        assert!(
-            Store::open(root, dir, 0)
-                .get("user_one.lua")
-                .unwrap()
-                .enabled
-        );
+        assert!(Store::open(root, dir, 0).get("user_one.lua").unwrap().enabled);
         assert!(s.set_enabled("nope", true).is_err());
     }
 
@@ -1118,53 +911,22 @@ pub(crate) mod tests {
         use rustudio_account::plugins::CloudPlugin;
         let root = tmp("merge");
         let mut s = Store::open(root.clone(), root.join("Plugins"), 1);
-        let row = |id, en| CloudPlugin {
-            plugin_asset_id: id,
-            asset_version_id: id * 10,
-            latest_version: 0,
-            enabled: en,
-            moderated: false,
-            plugin_name: format!("P{id}"),
-            auto_update_enabled: false,
-        };
+        let row = |id, en| CloudPlugin { plugin_asset_id: id, asset_version_id: id * 10, latest_version: 0, enabled: en, moderated: false, plugin_name: format!("P{id}"), auto_update_enabled: false };
         s.merge_cloud(&[row(1, true), row(2, false)]);
         assert_eq!(s.list().len(), 2);
         assert!(!s.get("cloud_2").unwrap().present);
         assert!(s.enabled().is_empty(), "nothing downloaded yet");
-        s.install_bytes(
-            InstalledMeta {
-                plugin_asset_id: 3,
-                asset_version_id: 30,
-                local_only: true,
-                enabled: true,
-                ..Default::default()
-            },
-            &tiny_rbxm(),
-        )
-        .unwrap();
+        s.install_bytes(InstalledMeta { plugin_asset_id: 3, asset_version_id: 30, local_only: true, enabled: true, ..Default::default() }, &tiny_rbxm()).unwrap();
         s.set_enabled("cloud_1", false).unwrap();
         s.merge_cloud(&[row(1, true)]);
         let ids: Vec<_> = s.list().iter().map(|p| p.id.clone()).collect();
-        assert_eq!(
-            ids,
-            ["cloud_1", "cloud_3"],
-            "2 left the account; 3 was installed by rustudio"
-        );
+        assert_eq!(ids, ["cloud_1", "cloud_3"], "2 left the account; 3 was installed by rustudio");
         assert!(!s.get("cloud_1").unwrap().enabled, "rustudio's choice wins");
         // Uninstalled in rustudio: a sync doesn't bring it back; installing does.
         s.uninstall(1).unwrap();
         s.merge_cloud(&[row(1, true)]);
         assert!(s.get("cloud_1").is_none());
-        s.install_bytes(
-            InstalledMeta {
-                plugin_asset_id: 1,
-                asset_version_id: 10,
-                enabled: true,
-                ..Default::default()
-            },
-            &tiny_rbxm(),
-        )
-        .unwrap();
+        s.install_bytes(InstalledMeta { plugin_asset_id: 1, asset_version_id: 10, enabled: true, ..Default::default() }, &tiny_rbxm()).unwrap();
         s.merge_cloud(&[row(1, true)]);
         assert!(s.get("cloud_1").is_some());
     }
@@ -1215,59 +977,14 @@ pub(crate) mod tests {
         .unwrap();
 
         let cloud = vec![
-            CloudPlugin {
-                plugin_asset_id: 1,
-                asset_version_id: 10,
-                latest_version: 10,
-                enabled: true,
-                moderated: false,
-                plugin_name: "P1".into(),
-                auto_update_enabled: false,
-            },
-            CloudPlugin {
-                plugin_asset_id: 2,
-                asset_version_id: 20,
-                latest_version: 20,
-                enabled: true,
-                moderated: false,
-                plugin_name: "P2".into(),
-                auto_update_enabled: false,
-            },
-            CloudPlugin {
-                plugin_asset_id: 3,
-                asset_version_id: 30,
-                latest_version: 30,
-                enabled: true,
-                moderated: false,
-                plugin_name: "P3".into(),
-                auto_update_enabled: false,
-            },
+            CloudPlugin { plugin_asset_id: 1, asset_version_id: 10, latest_version: 10, enabled: true, moderated: false, plugin_name: "P1".into(), auto_update_enabled: false },
+            CloudPlugin { plugin_asset_id: 2, asset_version_id: 20, latest_version: 20, enabled: true, moderated: false, plugin_name: "P2".into(), auto_update_enabled: false },
+            CloudPlugin { plugin_asset_id: 3, asset_version_id: 30, latest_version: 30, enabled: true, moderated: false, plugin_name: "P3".into(), auto_update_enabled: false },
         ];
         let mut info = std::collections::HashMap::new();
-        info.insert(
-            1,
-            PluginInfo {
-                id: 1,
-                version_id: 20,
-                ..Default::default()
-            },
-        );
-        info.insert(
-            2,
-            PluginInfo {
-                id: 2,
-                version_id: 20,
-                ..Default::default()
-            },
-        );
-        info.insert(
-            3,
-            PluginInfo {
-                id: 3,
-                version_id: 30,
-                ..Default::default()
-            },
-        );
+        info.insert(1, PluginInfo { id: 1, version_id: 20, ..Default::default() });
+        info.insert(2, PluginInfo { id: 2, version_id: 20, ..Default::default() });
+        info.insert(3, PluginInfo { id: 3, version_id: 30, ..Default::default() });
         s.merge_cloud(&cloud);
         s.merge_details(&info, &std::collections::HashMap::new());
 

@@ -32,8 +32,8 @@
 
 use crate::render::LightRaw;
 use rustudio_core::mech::{
-    LIGHT_CELL_DIMS, LIGHT_CELL_FAR_DIMS, LIGHT_CELL_MAX_ENTRIES, LIGHT_CELL_MID_DIMS,
-    LIGHT_CELL_MID_STUDS, LIGHT_CELL_STUDS,
+    LIGHT_CELL_DIMS, LIGHT_CELL_FAR_DIMS, LIGHT_CELL_MAX_ENTRIES, LIGHT_CELL_MID_DIMS, LIGHT_CELL_MID_STUDS,
+    LIGHT_CELL_STUDS,
 };
 
 pub const HEADER: usize = 28;
@@ -85,13 +85,7 @@ fn sphere_meets_cell(p_rel: [f32; 3], r_pad: f32, cell_size: [f32; 3], c: [i64; 
     d2 <= r_pad * r_pad
 }
 
-fn cell_inside_box(
-    origin: [f32; 3],
-    cell_size: [f32; 3],
-    c: [i64; 3],
-    inner_min: [f32; 3],
-    inner_max: [f32; 3],
-) -> bool {
+fn cell_inside_box(origin: [f32; 3], cell_size: [f32; 3], c: [i64; 3], inner_min: [f32; 3], inner_max: [f32; 3]) -> bool {
     (0..3).all(|a| {
         let lo = origin[a] + c[a] as f32 * cell_size[a];
         let hi = lo + cell_size[a];
@@ -122,8 +116,7 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
     let size0 = LIGHT_CELL_STUDS;
     let dims0 = LIGHT_CELL_DIMS.map(|d| d as i64);
     let n0 = cell_count(LIGHT_CELL_DIMS);
-    let origin0: [f32; 3] =
-        std::array::from_fn(|a| ((camera[a] / size0).floor() - (dims0[a] / 2) as f32) * size0);
+    let origin0: [f32; 3] = std::array::from_fn(|a| ((camera[a] / size0).floor() - (dims0[a] / 2) as f32) * size0);
     let max0: [f32; 3] = std::array::from_fn(|a| origin0[a] + dims0[a] as f32 * size0);
 
     let mut spans0 = Vec::new();
@@ -151,13 +144,7 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
             }
         }
         if overlaps {
-            spans0.push(CascadeSpan {
-                light: i as u32,
-                lo,
-                hi,
-                p_rel,
-                r_pad,
-            });
+            spans0.push(CascadeSpan { light: i as u32, lo, hi, p_rel, r_pad });
         }
     }
 
@@ -182,11 +169,7 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
     let has_c1 = !beyond0.is_empty();
     let size1 = if has_c1 { LIGHT_CELL_MID_STUDS } else { 0.0 };
     let dims1 = LIGHT_CELL_MID_DIMS.map(|d| d as i64);
-    let n1 = if has_c1 {
-        cell_count(LIGHT_CELL_MID_DIMS)
-    } else {
-        0
-    };
+    let n1 = if has_c1 { cell_count(LIGHT_CELL_MID_DIMS) } else { 0 };
     let origin1: [f32; 3] = if has_c1 {
         std::array::from_fn(|a| ((camera[a] / size1).floor() - (dims1[a] / 2) as f32) * size1)
     } else {
@@ -216,13 +199,7 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
                 }
             }
             if overlaps {
-                spans1.push(CascadeSpan {
-                    light,
-                    lo,
-                    hi,
-                    p_rel,
-                    r_pad,
-                });
+                spans1.push(CascadeSpan { light, lo, hi, p_rel, r_pad });
             }
         }
         let idx1 = |x: i64, y: i64, z: i64| (x + dims1[0] * (y + dims1[1] * z)) as usize;
@@ -246,11 +223,7 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
     // ---- Cascade 2 (far, fitted to tight world AABB of lights extending past Cascade 1)
     let has_c2 = !beyond1.is_empty();
     let dims2 = LIGHT_CELL_FAR_DIMS.map(|d| d as i64);
-    let n2 = if has_c2 {
-        cell_count(LIGHT_CELL_FAR_DIMS)
-    } else {
-        0
-    };
+    let n2 = if has_c2 { cell_count(LIGHT_CELL_FAR_DIMS) } else { 0 };
     let mut origin2 = [0.0f32; 3];
     let mut csize2 = [1.0f32; 3];
     let mut inv_size2 = [0.0f32; 3];
@@ -294,13 +267,7 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
                     }
                 }
             }
-            spans2.push(CascadeSpan {
-                light,
-                lo,
-                hi,
-                p_rel,
-                r_pad,
-            });
+            spans2.push(CascadeSpan { light, lo, hi, p_rel, r_pad });
         }
     }
 
@@ -427,24 +394,8 @@ pub fn build(lights: &[LightRaw], camera: [f32; 3], out: &mut Vec<u32>) {
         let l = &lights[out[indices_start as usize + k] as usize];
         let surface = l.color[3] > 1.5;
         let r = (reach(l) * 1.0001 + 1e-3) * if surface { -1.0 } else { 1.0 };
-        let cone = if l.color[3] > 0.5 && !surface {
-            l.dir[3]
-        } else {
-            -2.0
-        };
-        out.extend(
-            [
-                l.pos_range[0],
-                l.pos_range[1],
-                l.pos_range[2],
-                r,
-                l.dir[0],
-                l.dir[1],
-                l.dir[2],
-                cone,
-            ]
-            .map(f32::to_bits),
-        );
+        let cone = if l.color[3] > 0.5 && !surface { l.dir[3] } else { -2.0 };
+        out.extend([l.pos_range[0], l.pos_range[1], l.pos_range[2], r, l.dir[0], l.dir[1], l.dir[2], cone].map(f32::to_bits));
     }
 }
 
@@ -453,11 +404,7 @@ mod tests {
     use super::*;
 
     fn light(pos: [f32; 3], range: f32) -> LightRaw {
-        LightRaw {
-            pos_range: [pos[0], pos[1], pos[2], range],
-            color: [1.0, 1.0, 1.0, 0.0],
-            ..Default::default()
-        }
+        LightRaw { pos_range: [pos[0], pos[1], pos[2], range], color: [1.0, 1.0, 1.0, 0.0], ..Default::default() }
     }
 
     /// The lights a point's cell lists across all cascades, as `light_span`
@@ -468,11 +415,7 @@ mod tests {
             return None;
         }
         // Cascade 0
-        let o0 = [
-            f32::from_bits(buf[0]),
-            f32::from_bits(buf[1]),
-            f32::from_bits(buf[2]),
-        ];
+        let o0 = [f32::from_bits(buf[0]), f32::from_bits(buf[1]), f32::from_bits(buf[2])];
         let d0 = [buf[4] as i64, buf[5] as i64, buf[6] as i64];
         let c0: [i64; 3] = std::array::from_fn(|a| ((p[a] - o0[a]) / size0).floor() as i64);
         if (0..3).all(|a| c0[a] >= 0 && c0[a] < d0[a]) {
@@ -482,11 +425,7 @@ mod tests {
         // Cascade 1
         let size1 = f32::from_bits(buf[11]);
         if size1 > 0.0 {
-            let o1 = [
-                f32::from_bits(buf[8]),
-                f32::from_bits(buf[9]),
-                f32::from_bits(buf[10]),
-            ];
+            let o1 = [f32::from_bits(buf[8]), f32::from_bits(buf[9]), f32::from_bits(buf[10])];
             let d1 = [buf[12] as i64, buf[13] as i64, buf[14] as i64];
             let c1: [i64; 3] = std::array::from_fn(|a| ((p[a] - o1[a]) / size1).floor() as i64);
             if (0..3).all(|a| c1[a] >= 0 && c1[a] < d1[a]) {
@@ -497,16 +436,8 @@ mod tests {
         // Cascade 2
         let starts2 = buf[19] as usize;
         if starts2 > 0 {
-            let o2 = [
-                f32::from_bits(buf[16]),
-                f32::from_bits(buf[17]),
-                f32::from_bits(buf[18]),
-            ];
-            let inv2 = [
-                f32::from_bits(buf[20]),
-                f32::from_bits(buf[21]),
-                f32::from_bits(buf[22]),
-            ];
+            let o2 = [f32::from_bits(buf[16]), f32::from_bits(buf[17]), f32::from_bits(buf[18])];
+            let inv2 = [f32::from_bits(buf[20]), f32::from_bits(buf[21]), f32::from_bits(buf[22])];
             let d2 = [buf[24] as i64, buf[25] as i64, buf[26] as i64];
             let c2: [i64; 3] = std::array::from_fn(|a| ((p[a] - o2[a]) * inv2[a]).floor() as i64);
             if (0..3).all(|a| c2[a] >= 0 && c2[a] < d2[a]) {
@@ -569,9 +500,7 @@ mod tests {
         // Mid light in Cascade 1
         assert!(listed(&buf, [935.0, 50.0, 0.0]).unwrap().contains(&1));
         // Far light in Cascade 2
-        assert!(listed(&buf, [11_550.0, 100.0, -500.0])
-            .unwrap()
-            .contains(&2));
+        assert!(listed(&buf, [11_550.0, 100.0, -500.0]).unwrap().contains(&2));
         // Distant mountain at (-1500, 350, -300) is far from all lights: empty list!
         assert_eq!(listed(&buf, [-1500.0, 350.0, -300.0]), Some(vec![]));
         // Empty space beyond everything: empty list!
@@ -619,36 +548,20 @@ mod tests {
         surface.surface_v = [0.0, 0.0, 1.0, 4.0];
         let far = light([900.0, 50.0, 0.0], 25.0);
         let mut buf = Vec::new();
-        build(
-            &[light([0.0, 5.0, 0.0], 20.0), spot, surface, far],
-            [0.0, 5.0, 0.0],
-            &mut buf,
-        );
+        build(&[light([0.0, 5.0, 0.0], 20.0), spot, surface, far], [0.0, 5.0, 0.0], &mut buf);
         assert!(buf.len() <= capacity_words());
         let first = buf[23] as usize;
         let base = buf[7] as usize;
         let total = base - first;
         assert_eq!(buf.len(), base + total * CULL_WORDS);
         for k in 0..total {
-            let rec: Vec<f32> = buf[base + k * CULL_WORDS..base + (k + 1) * CULL_WORDS]
-                .iter()
-                .map(|w| f32::from_bits(*w))
-                .collect();
+            let rec: Vec<f32> = buf[base + k * CULL_WORDS..base + (k + 1) * CULL_WORDS].iter().map(|w| f32::from_bits(*w)).collect();
             match buf[first + k] {
-                0 => assert_eq!(
-                    (rec[0], rec[1], rec[3] >= 20.0, rec[7]),
-                    (0.0, 5.0, true, -2.0)
-                ),
-                1 => assert_eq!(
-                    (rec[1], rec[3] >= 30.0, rec[5], rec[7]),
-                    (10.0, true, -1.0, 0.5)
-                ),
+                0 => assert_eq!((rec[0], rec[1], rec[3] >= 20.0, rec[7]), (0.0, 5.0, true, -2.0)),
+                1 => assert_eq!((rec[1], rec[3] >= 30.0, rec[5], rec[7]), (10.0, true, -1.0, 0.5)),
                 // (a SurfaceLight's reach is its range and its face's half diagonal, negated)
                 2 => assert!(rec[3] <= -13.0 && rec[7] == -2.0, "{rec:?}"),
-                3 => assert_eq!(
-                    (rec[0], rec[1], rec[3] >= 25.0, rec[7]),
-                    (900.0, 50.0, true, -2.0)
-                ),
+                3 => assert_eq!((rec[0], rec[1], rec[3] >= 25.0, rec[7]), (900.0, 50.0, true, -2.0)),
                 other => panic!("unexpected light index {other}"),
             }
         }

@@ -90,6 +90,8 @@ enum Body {
 struct Delta {
     marks: Vec<Mark>,
     tree: AHashMap<Ref, Instance>,
+    // Parent, final length, affected slot, final child (none for truncation).
+    slots: Vec<(Ref, usize, usize, Ref)>,
     deleted: Vec<Ref>,
     properties: Vec<PropertyEdit>,
 }
@@ -129,9 +131,15 @@ impl SnapshotSource {
         let _scope = rustudio_core::bench::scope("render_snapshot_capture");
         let marks = displayed.marks_for(Reader::RenderSnapshot);
         let prior_id = self.document_id.replace(displayed.id);
-        let body = match marks {
-            Marks::Some(marks) if prior_id == Some(displayed.id) => {
-                Body::Delta(Delta::capture(displayed, marks, &mut self.scratch))
+        let body = match (marks, displayed.dom.take_departures()) {
+            (Marks::Some(marks), Some(departures)) if prior_id == Some(displayed.id) => {
+                let mut delta = Delta::capture(displayed, marks, &mut self.scratch);
+                for (r, at) in departures {
+                    if let Some(parent) = displayed.dom.get_by_ref(r) {
+                        delta.child_slot(parent, at);
+                    }
+                }
+                Body::Delta(delta)
             }
             _ => {
                 // Share immutable property payloads via COW before cloning so
@@ -150,10 +158,7 @@ impl SnapshotSource {
                 mirror.kind = displayed.kind;
                 mirror.path.clone_from(&displayed.path);
                 mirror.cloud.clone_from(&displayed.cloud);
-                Body::Replace {
-                    mirror: Box::new(mirror),
-                    rekey: None,
-                }
+                Body::Replace { mirror: Box::new(mirror), rekey: None }
             }
         };
         self.serial += 1;
@@ -222,6 +227,17 @@ impl RenderSnapshot {
 }
 
 impl Delta {
+    fn child_slot(&mut self, parent: &Instance, at: usize) {
+        let r = parent.referent();
+        let children = parent.children();
+        if at == usize::MAX || children.len() <= 32 {
+            self.tree.entry(r).or_insert_with(|| parent.clone());
+        } else if !self.tree.contains_key(&r) {
+            let child = children.get(at).copied().unwrap_or_else(Ref::none);
+            self.slots.push((r, children.len(), at, child));
+        }
+    }
+
     fn capture(doc: &Document, marks: Vec<Mark>, scratch: &mut CaptureScratch) -> Self {
         scratch.reset();
         let mut delta = Self {
@@ -241,19 +257,19 @@ impl Delta {
                     delta.marks.push(mark);
                     if let Some(node) = doc.dom.get_by_ref(r) {
                         pending.push(r);
-                        // Capture order from the actual target parent. An
-                        // unchanged sibling can still move in the child list.
                         if let Some(parent) = doc.dom.get_by_ref(node.parent()) {
-                            delta
-                                .tree
-                                .entry(parent.referent())
-                                .or_insert_with(|| parent.clone());
+                            delta.child_slot(parent, node.index_in(parent).unwrap_or(usize::MAX));
                         }
                     } else {
                         delta.deleted.push(r);
                     }
                 }
                 Mark::Prop(r, key) if prop_keys.insert((r, key)) => {
+                    // Render/scene/GUI readers never consume instance Attributes;
+                    // avoid cloning the whole property map on every SetAttribute.
+                    if matches!(key.as_str(), "Attributes" | "AttributesSerialize") {
+                        continue;
+                    }
                     delta.marks.push(mark);
                     // These frequent independent writes can travel as values.
                     // Name lives outside the map. Other setters may also change
@@ -324,6 +340,7 @@ impl Delta {
                 );
             }
         }
+        doc.dom.apply_child_slots(&self.slots);
         for edit in self.properties {
             match edit {
                 PropertyEdit::Value(r, key, value) => {
@@ -612,5 +629,91 @@ mod tests {
         assert!(source
             .capture(&mut Document::new_place(), &view)
             .replaces_document());
+    }
+
+    #[test]
+    fn incremental_attach_detach_for_large_folder_and_skips_attributes_map() {
+        let mut live = Document::new_place();
+        let workspace = live.find_child(live.dom.root_ref(), "Workspace").unwrap();
+        let folder = live.dom.insert(workspace, InstanceBuilder::new("Folder"));
+        let mut parts = Vec::new();
+        for _ in 0..40 {
+            parts.push(live.dom.insert(folder, InstanceBuilder::new("Part")));
+        }
+
+        let mut source = SnapshotSource::default();
+        let mut receiver = SnapshotReceiver::default();
+        let mut mirror = Document::empty();
+        let mut camera = Camera::default();
+        let mut scene = Scene::default();
+        source
+            .capture(&mut live, &camera)
+            .apply(&mut receiver, &mut mirror, &mut camera)
+            .unwrap();
+        scene.sync(&mut mirror);
+        scene.take_changes();
+
+        // Add a new part, detach an early part, and write Attributes on another.
+        let added = live.dom.insert(folder, InstanceBuilder::new("Part"));
+        live.mark_tree(added);
+        let removed = parts[2];
+        live.dom.transfer_within(removed, Ref::none());
+        live.mark_tree(removed);
+        let attr_key = ustr("Attributes");
+        live.mark_prop(parts[5], attr_key);
+
+        let snap = source.capture(&mut live, &camera);
+        if let Body::Delta(d) = &snap.body {
+            assert!(
+                !d.tree.contains_key(&folder),
+                "large non-GUI folder should not be cloned into delta.tree"
+            );
+            assert!(
+                d.properties.is_empty(),
+                "Attributes mark should not emit PropertyEdit::Map"
+            );
+        } else {
+            panic!("expected Delta snapshot");
+        }
+        snap.apply(&mut receiver, &mut mirror, &mut camera).unwrap();
+
+        assert_eq!(mirror.dom.get_by_ref(folder).unwrap().children().len(), 40);
+        assert_eq!(mirror.dom.get_by_ref(folder).unwrap().children(), live.dom.get_by_ref(folder).unwrap().children());
+        assert!(mirror.dom.get_by_ref(folder).unwrap().children().contains(&added));
+        assert!(!mirror.dom.get_by_ref(folder).unwrap().children().contains(&removed));
+        assert_eq!(mirror.dom.get_by_ref(added).unwrap().parent(), folder);
+        assert!(mirror.dom.get_by_ref(removed).unwrap().parent().is_none());
+        scene.sync(&mut mirror);
+        let changes = scene.take_changes();
+        assert!(changes.removed.contains(&removed));
+        assert!(scene.get(added).is_some());
+        assert!(scene.get(removed).is_none());
+
+        // GUI LayerCollector containers with > 32 children still preserve exact order.
+        let sg = live.dom.insert(workspace, InstanceBuilder::new("ScreenGui"));
+        let mut frames = Vec::new();
+        for _ in 0..35 {
+            frames.push(live.dom.insert(sg, InstanceBuilder::new("Frame")));
+        }
+        live.mark_tree(sg);
+        source
+            .capture(&mut live, &camera)
+            .apply(&mut receiver, &mut mirror, &mut camera)
+            .unwrap();
+        for i in [4, 30, 14, 5] {
+            live.dom.transfer_within(frames[i], Ref::none());
+            live.mark_tree(frames[i]);
+        }
+        live.dom.transfer_within(frames[0], Ref::none());
+        live.dom.transfer_within(frames[0], sg);
+        live.mark_tree(frames[0]);
+        source
+            .capture(&mut live, &camera)
+            .apply(&mut receiver, &mut mirror, &mut camera)
+            .unwrap();
+        assert_eq!(
+            mirror.dom.get_by_ref(sg).unwrap().children(),
+            live.dom.get_by_ref(sg).unwrap().children()
+        );
     }
 }

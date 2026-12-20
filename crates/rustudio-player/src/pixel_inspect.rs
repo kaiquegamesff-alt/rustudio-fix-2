@@ -50,10 +50,7 @@ impl Game {
 
         let u = req.uv[0].clamp(0.0, 1.0);
         let v = req.uv[1].clamp(0.0, 1.0);
-        let screen_p = Pos2::new(
-            rect.min.x + u * rect.width(),
-            rect.min.y + v * rect.height(),
-        );
+        let screen_p = Pos2::new(rect.min.x + u * rect.width(), rect.min.y + v * rect.height());
         let tx = ((u * size[0] as f32).floor() as i32).clamp(0, size[0] as i32 - 1) as u32;
         let ty = ((v * size[1] as f32).floor() as i32).clamp(0, size[1] as i32 - 1) as u32;
 
@@ -172,12 +169,7 @@ impl Game {
                 Color32::from_rgba_unmultiplied(0, 0, 0, 80),
             );
             painter.rect_filled(pill_r, CornerRadius::same(15), pill_bg);
-            painter.rect_stroke(
-                pill_r,
-                CornerRadius::same(15),
-                Stroke::new(1.0, pill_border),
-                StrokeKind::Inside,
-            );
+            painter.rect_stroke(pill_r, CornerRadius::same(15), Stroke::new(1.0, pill_border), StrokeKind::Inside);
 
             let icon_r = Rect::from_center_size(
                 Pos2::new(pill_r.left() + 12.0 + icon_w * 0.5, pill_r.center().y),
@@ -195,22 +187,10 @@ impl Game {
                 Pos2::new(tx_x + title_g.size().x + 10.0, pill_r.center().y - 9.0),
                 Vec2::new(key_w, 18.0),
             );
-            painter.rect_filled(
-                key_r,
-                CornerRadius::same(4),
-                Color32::from_rgba_unmultiplied(255, 255, 255, 18),
-            );
-            painter.rect_stroke(
-                key_r,
-                CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 36)),
-                StrokeKind::Inside,
-            );
+            painter.rect_filled(key_r, CornerRadius::same(4), Color32::from_rgba_unmultiplied(255, 255, 255, 18));
+            painter.rect_stroke(key_r, CornerRadius::same(4), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 36)), StrokeKind::Inside);
             painter.galley(
-                Pos2::new(
-                    key_r.center().x - esc_g.size().x * 0.5,
-                    key_r.center().y - esc_g.size().y * 0.5,
-                ),
+                Pos2::new(key_r.center().x - esc_g.size().x * 0.5, key_r.center().y - esc_g.size().y * 0.5),
                 esc_g,
                 Color32::WHITE,
             );
@@ -240,26 +220,14 @@ impl Game {
                     let tx = ((u * tw as f32).floor() as i32).clamp(0, tw as i32 - 1);
                     let ty = ((v * th as f32).floor() as i32).clamp(0, th as i32 - 1);
                     let tag = format!("{tx}, {ty}");
-                    let g = painter.layout_no_wrap(
-                        tag,
-                        FontId::monospace(11.0),
-                        Color32::from_rgb(230, 235, 245),
-                    );
+                    let g = painter.layout_no_wrap(tag, FontId::monospace(11.0), Color32::from_rgb(230, 235, 245));
                     let lp = Pos2::new(
                         (p.x + 14.0).min(rect.right() - g.size().x - 14.0),
                         (p.y + 14.0).min(rect.bottom() - g.size().y - 12.0),
                     );
-                    let lr = Rect::from_min_size(
-                        lp - Vec2::new(6.0, 3.0),
-                        g.size() + Vec2::new(12.0, 6.0),
-                    );
+                    let lr = Rect::from_min_size(lp - Vec2::new(6.0, 3.0), g.size() + Vec2::new(12.0, 6.0));
                     painter.rect_filled(lr, CornerRadius::same(4), pill_bg);
-                    painter.rect_stroke(
-                        lr,
-                        CornerRadius::same(4),
-                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 34)),
-                        StrokeKind::Inside,
-                    );
+                    painter.rect_stroke(lr, CornerRadius::same(4), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 34)), StrokeKind::Inside);
                     painter.galley(lp, g, Color32::WHITE);
                 }
             }
@@ -279,48 +247,24 @@ impl Game {
             if !rect.contains(p) {
                 return;
             }
-            painter.circle_stroke(
-                p,
-                8.0,
-                Stroke::new(2.5, Color32::from_rgba_unmultiplied(0, 0, 0, 175)),
-            );
+            painter.circle_stroke(p, 8.0, Stroke::new(2.5, Color32::from_rgba_unmultiplied(0, 0, 0, 175)));
             painter.circle_stroke(p, 7.5, Stroke::new(1.5, accent));
             painter.circle_filled(p, 1.8, Color32::WHITE);
 
-            let hex = format!(
-                "#{:02X}{:02X}{:02X}",
-                res.final_srgb[0], res.final_srgb[1], res.final_srgb[2]
-            );
-            let g = painter.layout_no_wrap(
-                hex,
-                FontId::monospace(10.5),
-                Color32::from_rgb(238, 241, 247),
-            );
+            let hex = format!("#{:02X}{:02X}{:02X}", res.final_srgb[0], res.final_srgb[1], res.final_srgb[2]);
+            let g = painter.layout_no_wrap(hex, FontId::monospace(10.5), Color32::from_rgb(238, 241, 247));
             let bx = (p.x + 12.0).min(rect.right() - g.size().x - 28.0);
             let by = (p.y - 22.0).max(rect.top() + 6.0);
             let br = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(g.size().x + 24.0, 20.0));
             painter.rect_filled(br, CornerRadius::same(4), pill_bg);
-            painter.rect_stroke(
-                br,
-                CornerRadius::same(4),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 36)),
-                StrokeKind::Inside,
-            );
-            let sw = Rect::from_min_size(
-                Pos2::new(br.left() + 5.0, br.center().y - 5.0),
-                Vec2::splat(10.0),
-            );
+            painter.rect_stroke(br, CornerRadius::same(4), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 36)), StrokeKind::Inside);
+            let sw = Rect::from_min_size(Pos2::new(br.left() + 5.0, br.center().y - 5.0), Vec2::splat(10.0));
             painter.rect_filled(
                 sw,
                 CornerRadius::same(2),
                 Color32::from_rgb(res.final_srgb[0], res.final_srgb[1], res.final_srgb[2]),
             );
-            painter.rect_stroke(
-                sw,
-                CornerRadius::same(2),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 60)),
-                StrokeKind::Inside,
-            );
+            painter.rect_stroke(sw, CornerRadius::same(2), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 60)), StrokeKind::Inside);
             painter.galley(
                 Pos2::new(sw.right() + 5.0, br.center().y - g.size().y * 0.5),
                 g,
@@ -364,11 +308,7 @@ pub fn multi_hit_world(
                 h.occluded_by_opaque = true;
             }
         }
-        if !h.occluded_by_opaque
-            && h.transparency <= 0.001
-            && !h.render_path.contains("Glass")
-            && !h.render_path.contains("Water")
-        {
+        if !h.occluded_by_opaque && h.transparency <= 0.001 && !h.render_path.contains("Glass") && !h.render_path.contains("Water") {
             first_opaque_dist = Some(h.distance);
         }
     }
@@ -436,11 +376,7 @@ fn build_part_hit(doc: &Document, sp: &ScenePart, ray: &Ray, t: f32, normal: Vec
     let hit_face = normal_id_of(local_n);
     for d in &sp.decals {
         if d.face == hit_face && !d.id.is_empty() && d.transparency < 0.999 {
-            let kind = if d.tiling.is_some() {
-                "Texture"
-            } else {
-                "Decal"
-            };
+            let kind = if d.tiling.is_some() { "Texture" } else { "Decal" };
             assets.push(format!("{kind} (face {hit_face}): {}", d.id));
         }
     }
@@ -467,17 +403,9 @@ fn normal_id_of(n: Vec3) -> u32 {
     let ay = n.y.abs();
     let az = n.z.abs();
     if ax >= ay && ax >= az {
-        if n.x >= 0.0 {
-            0
-        } else {
-            3
-        } // Right / Left
+        if n.x >= 0.0 { 0 } else { 3 } // Right / Left
     } else if ay >= ax && ay >= az {
-        if n.y >= 0.0 {
-            1
-        } else {
-            4
-        } // Top / Bottom
+        if n.y >= 0.0 { 1 } else { 4 } // Top / Bottom
     } else if n.z >= 0.0 {
         2 // Back (+Z)
     } else {
@@ -570,7 +498,11 @@ fn ray_scene_part_exact(doc: &Document, ray: &Ray, sp: &ScenePart) -> Option<(f3
         let kind = rustudio_physics::query_shapes::kind_of(doc, sp.r, cls);
         if kind != rustudio_physics::query_shapes::BOX {
             return rustudio_physics::query_shapes::ray_part(
-                &sp.xf, sp.size, kind, ray.origin, ray.dir,
+                &sp.xf,
+                sp.size,
+                kind,
+                ray.origin,
+                ray.dir,
             );
         }
     }
@@ -634,12 +566,7 @@ fn collect_terrain_hits(
     let vox = rustudio_core::terrain::VOXEL;
     let pad = vox * 2.0;
     let lo = Vec3::new(vlo[0] as f32, vlo[1] as f32, vlo[2] as f32) * vox - Vec3::splat(pad);
-    let hi = Vec3::new(
-        (vhi[0] + 1) as f32,
-        (vhi[1] + 1) as f32,
-        (vhi[2] + 1) as f32,
-    ) * vox
-        + Vec3::splat(pad);
+    let hi = Vec3::new((vhi[0] + 1) as f32, (vhi[1] + 1) as f32, (vhi[2] + 1) as f32) * vox + Vec3::splat(pad);
 
     let (mut t0, mut t1) = (0.0f32, 2000.0f32);
     for k in 0..3 {
@@ -649,10 +576,7 @@ fn collect_terrain_hits(
             }
             continue;
         }
-        let (a, b) = (
-            (lo[k] - ray.origin[k]) / dir[k],
-            (hi[k] - ray.origin[k]) / dir[k],
-        );
+        let (a, b) = ((lo[k] - ray.origin[k]) / dir[k], (hi[k] - ray.origin[k]) / dir[k]);
         t0 = t0.max(a.min(b));
         t1 = t1.min(a.max(b));
     }

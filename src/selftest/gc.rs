@@ -97,7 +97,9 @@ impl SelfTest {
             let sss = doc
                 .find_child(root, "ServerScriptService")
                 .expect("ServerScriptService");
-            let src = format!("return (function(...)\n{SRC}\nend)({PER_WAVE}, {WAVES})");
+            let src = format!(
+                "return (function(...)\n{SRC}\nend)({PER_WAVE}, {WAVES})"
+            );
             doc.insert(
                 sss,
                 InstanceBuilder::new("Script")
@@ -122,16 +124,12 @@ impl SelfTest {
         let tree = ed.game.doc.dom.descendants().count();
         let counts = ed.game.play.as_ref().map(|s| s.gc_counts());
         if self.gc.base.is_none() {
-            if let (Some(l), Some((orphans, freed, slots))) =
-                (lines.iter().find(|l| l.contains("base")), counts)
-            {
+            if let (Some(l), Some((orphans, freed, slots))) = (lines.iter().find(|l| l.contains("base")), counts) {
                 self.gc.base = Some((tree, slots, orphans, freed, kb(l)));
             }
         }
         if self.gc.done.is_none() {
-            if let (Some(l), Some((orphans, freed, slots))) =
-                (lines.iter().find(|l| l.contains("done")), counts)
-            {
+            if let (Some(l), Some((orphans, freed, slots))) = (lines.iter().find(|l| l.contains("done")), counts) {
                 self.gc.done = Some((tree, slots, orphans, freed, kb(l)));
             }
         }
@@ -160,16 +158,9 @@ impl SelfTest {
                     ),
                 )
             }
-            _ => (
-                false,
-                format!("no GCTEST base/done lines in 60 s: {lines:?}"),
-            ),
+            _ => (false, format!("no GCTEST base/done lines in 60 s: {lines:?}")),
         };
-        self.steps.push(Step {
-            step: "gc",
-            passed: ok,
-            detail,
-        });
+        self.steps.push(Step { step: "gc", passed: ok, detail });
         self.r4.phase = 97;
         false
     }

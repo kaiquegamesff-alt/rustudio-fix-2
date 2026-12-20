@@ -194,19 +194,13 @@ pub fn voxel_center(v: [i32; 3]) -> [f32; 3] {
 
 /// The box enclosing two inclusive voxel boxes.
 pub fn bounds_union(a: ([i32; 3], [i32; 3]), b: ([i32; 3], [i32; 3])) -> ([i32; 3], [i32; 3]) {
-    (
-        std::array::from_fn(|i| a.0[i].min(b.0[i])),
-        std::array::from_fn(|i| a.1[i].max(b.1[i])),
-    )
+    (std::array::from_fn(|i| a.0[i].min(b.0[i])), std::array::from_fn(|i| a.1[i].max(b.1[i])))
 }
 
 /// The world box (studs) of inclusive voxel bounds, as `Voxels::world_bounds`
 /// gives it.
 pub fn voxel_bounds_to_world((lo, hi): ([i32; 3], [i32; 3])) -> ([f32; 3], [f32; 3]) {
-    (
-        lo.map(|c| c as f32 * VOXEL),
-        hi.map(|c| (c + 1) as f32 * VOXEL),
-    )
+    (lo.map(|c| c as f32 * VOXEL), hi.map(|c| (c + 1) as f32 * VOXEL))
 }
 
 #[inline]
@@ -254,11 +248,7 @@ struct Mixed {
 /// A uniform layer's bytes as a slice (one shared table per value).
 fn same_bytes(v: u8) -> &'static [u8] {
     static T: std::sync::OnceLock<Box<[u8]>> = std::sync::OnceLock::new();
-    let t = T.get_or_init(|| {
-        (0..=255u8)
-            .flat_map(|b| std::iter::repeat_n(b, LAYER))
-            .collect()
-    });
+    let t = T.get_or_init(|| (0..=255u8).flat_map(|b| std::iter::repeat_n(b, LAYER)).collect());
     &t[v as usize * LAYER..(v as usize + 1) * LAYER]
 }
 
@@ -268,11 +258,7 @@ fn same_water(v: u16) -> Option<&'static [u16]> {
     if v == 0 {
         return None;
     }
-    let t = T.get_or_init(|| {
-        (0..=256u16)
-            .flat_map(|w| std::iter::repeat_n(w, LAYER))
-            .collect()
-    });
+    let t = T.get_or_init(|| (0..=256u16).flat_map(|w| std::iter::repeat_n(w, LAYER)).collect());
     Some(&t[v as usize * LAYER..(v as usize + 1) * LAYER])
 }
 
@@ -506,9 +492,7 @@ impl Chunk {
     /// too with `with_water`).
     fn same_as(&self, other: &Chunk, with_water: bool) -> bool {
         (0..CS).all(|y| match (&self.layers[y], &other.layers[y]) {
-            (Layer::Same(m, o, w), Layer::Same(m2, o2, w2)) => {
-                m == m2 && o == o2 && (!with_water || w == w2)
-            }
+            (Layer::Same(m, o, w), Layer::Same(m2, o2, w2)) => m == m2 && o == o2 && (!with_water || w == w2),
             _ => {
                 let (a, b) = (self.layer(y), other.layer(y));
                 a.0 == b.0 && a.1 == b.1 && (!with_water || same_water_slices(a.2, b.2))
@@ -748,8 +732,7 @@ impl Voxels {
                 Some(b) if mat != 0 => (mat, b),
                 _ => (0, 0),
             };
-            self.chunk_mut(chunk_key(v))
-                .write(local_index(v), 1, mat, occ, 0);
+            self.chunk_mut(chunk_key(v)).write(local_index(v), 1, mat, occ, 0);
         }
         self.finish();
     }
@@ -825,8 +808,7 @@ impl Voxels {
     pub fn same_solid(&self, other: &Voxels) -> bool {
         let keys: std::collections::HashSet<&[i32; 3]> =
             self.chunks.keys().chain(other.chunks.keys()).collect();
-        keys.into_iter()
-            .all(|k| !solid_differs(self.chunks.get(k), other.chunks.get(k)))
+        keys.into_iter().all(|k| !solid_differs(self.chunks.get(k), other.chunks.get(k)))
     }
 
     /// World-space (studs) box enclosing every voxel whose solid material or
@@ -839,8 +821,7 @@ impl Voxels {
         };
         let mut lo = [i32::MAX; 3];
         let mut hi = [i32::MIN; 3];
-        let keys: std::collections::HashSet<&[i32; 3]> =
-            self.chunks.keys().chain(other.chunks.keys()).collect();
+        let keys: std::collections::HashSet<&[i32; 3]> = self.chunks.keys().chain(other.chunks.keys()).collect();
         for k in keys {
             let (a, b) = (self.chunks.get(k), other.chunks.get(k));
             if !solid_differs(a, b) {
@@ -862,12 +843,7 @@ impl Voxels {
                 }
             }
         }
-        (lo[0] <= hi[0]).then(|| {
-            (
-                lo.map(|c| c as f32 * VOXEL),
-                hi.map(|c| (c + 1) as f32 * VOXEL),
-            )
-        })
+        (lo[0] <= hi[0]).then(|| (lo.map(|c| c as f32 * VOXEL), hi.map(|c| (c + 1) as f32 * VOXEL)))
     }
 
     /// A reader for many nearby `get`s (ray marches): it keeps the last
@@ -955,12 +931,7 @@ impl Voxels {
     /// made from) is stored: if not, the chunk has no surface at all.
     pub fn chunk_near(&self, key: [i32; 3]) -> bool {
         (-1..=1).any(|dx| {
-            (-1..=1).any(|dy| {
-                (-1..=1).any(|dz| {
-                    self.chunks
-                        .contains_key(&[key[0] + dx, key[1] + dy, key[2] + dz])
-                })
-            })
+            (-1..=1).any(|dy| (-1..=1).any(|dz| self.chunks.contains_key(&[key[0] + dx, key[1] + dy, key[2] + dz])))
         })
     }
 
@@ -974,10 +945,7 @@ impl Voxels {
 
     /// Inclusive min/max voxel coordinates of non-Air voxels.
     pub fn bounds(&self) -> Option<([i32; 3], [i32; 3])> {
-        self.chunks
-            .keys()
-            .filter_map(|&k| self.chunk_bounds(k))
-            .reduce(bounds_union)
+        self.chunks.keys().filter_map(|&k| self.chunk_bounds(k)).reduce(bounds_union)
     }
 
     /// Inclusive min/max voxel coordinates of chunk `key`'s non-Air voxels
@@ -1095,11 +1063,7 @@ impl Voxels {
                 n += 1;
             }
         }
-        let mut fp = if n > 0 {
-            sum.map(|s| s / n as f32)
-        } else {
-            [0.5; 3]
-        };
+        let mut fp = if n > 0 { sum.map(|s| s / n as f32) } else { [0.5; 3] };
         let nrm = gradient_normal(&d, fp)
             .or_else(|| gradient_normal(&d, [0.5; 3]))
             .unwrap_or([0.0, 1.0, 0.0]);
@@ -1311,10 +1275,7 @@ impl Voxels {
             return Vec::new();
         }
         let mut set: rustc_hash::FxHashSet<[i32; 3]> =
-            rustc_hash::FxHashSet::with_capacity_and_hasher(
-                self.chunks.len() * 2,
-                Default::default(),
-            );
+            rustc_hash::FxHashSet::with_capacity_and_hasher(self.chunks.len() * 2, Default::default());
         for (&k, c) in &self.chunks {
             if !c.has_solid() {
                 continue;
@@ -1359,18 +1320,14 @@ impl Voxels {
     /// Finds Workspace.Terrain and decodes its SmoothGrid. `None` when there is
     /// no Terrain or it has no SmoothGrid property.
     pub fn from_dom(dom: &rbx_dom_weak::WeakDom) -> Option<Result<Voxels, String>> {
-        Some(
-            Self::smooth_grid_bytes(dom)?
-                .map_err(|kind| format!("SmoothGrid has unexpected type {kind:?}"))
-                .and_then(Self::decode),
-        )
+        Some(Self::smooth_grid_bytes(dom)?.map_err(|kind| {
+            format!("SmoothGrid has unexpected type {kind:?}")
+        }).and_then(Self::decode))
     }
 
     /// Borrows the serialized grid so consumers can detect identical terrain
     /// across a general document invalidation without decoding it again.
-    pub fn smooth_grid_bytes(
-        dom: &rbx_dom_weak::WeakDom,
-    ) -> Option<Result<&[u8], rbx_types::VariantType>> {
+    pub fn smooth_grid_bytes(dom: &rbx_dom_weak::WeakDom) -> Option<Result<&[u8], rbx_types::VariantType>> {
         let ws = dom
             .root()
             .children()
@@ -1418,9 +1375,7 @@ impl Voxels {
         let mut out = vec![1u8, CHUNK_SHIFT as u8];
         let mut prev = [0i32; 3];
         for &key in keys {
-            let Some(c) = self.chunks.get(&key) else {
-                continue;
-            };
+            let Some(c) = self.chunks.get(&key) else { continue };
             let d = [0, 1, 2].map(|a| key[a].wrapping_sub(prev[a]) as u32);
             prev = key;
             for k in 0..4 {
@@ -1433,11 +1388,7 @@ impl Voxels {
             while i < CV {
                 let (m, o, _) = c.at(i);
                 let (mat, occ) = (m, if m == 0 { 255 } else { o });
-                let w = if mat != 0 && mat != WATER && occ != 255 {
-                    water(i)
-                } else {
-                    0
-                };
+                let w = if mat != 0 && mat != WATER && occ != 255 { water(i) } else { 0 };
                 let mut flag = mat;
                 if occ != 255 {
                     flag |= 0x40;
@@ -1500,28 +1451,16 @@ impl Voxels {
                             continue;
                         }
                         match occupancy_to_byte(left) {
-                            Some(b) => {
-                                self.chunk_mut(chunk_key(v))
-                                    .write(local_index(v), 1, old, b, 0)
-                            }
-                            None => self
-                                .chunk_mut(chunk_key(v))
-                                .write(local_index(v), 1, 0, 0, 0),
+                            Some(b) => self.chunk_mut(chunk_key(v)).write(local_index(v), 1, old, b, 0),
+                            None => self.chunk_mut(chunk_key(v)).write(local_index(v), 1, 0, 0, 0),
                         }
                     } else if old == 0 {
-                        self.chunk_mut(chunk_key(v))
-                            .write(local_index(v), 1, mat, new_byte, 0);
+                        self.chunk_mut(chunk_key(v)).write(local_index(v), 1, mat, new_byte, 0);
                     } else if new_byte > old_byte {
-                        self.chunk_mut(chunk_key(v))
-                            .write(local_index(v), 1, mat, new_byte, 0);
+                        self.chunk_mut(chunk_key(v)).write(local_index(v), 1, mat, new_byte, 0);
                     } else if old != mat {
-                        let w = if mat == WATER || old_byte == 255 {
-                            0
-                        } else {
-                            old_water
-                        };
-                        self.chunk_mut(chunk_key(v))
-                            .write(local_index(v), 1, mat, old_byte, w);
+                        let w = if mat == WATER || old_byte == 255 { 0 } else { old_water };
+                        self.chunk_mut(chunk_key(v)).write(local_index(v), 1, mat, old_byte, w);
                     }
                 }
             }
@@ -1564,12 +1503,8 @@ impl Voxels {
                         continue;
                     }
                     match occupancy_to_byte(left) {
-                        Some(b) => self
-                            .chunk_mut(chunk_key(v))
-                            .write(local_index(v), 1, old, b, 0),
-                        None => self
-                            .chunk_mut(chunk_key(v))
-                            .write(local_index(v), 1, 0, 0, 0),
+                        Some(b) => self.chunk_mut(chunk_key(v)).write(local_index(v), 1, old, b, 0),
+                        None => self.chunk_mut(chunk_key(v)).write(local_index(v), 1, 0, 0, 0),
                     }
                     changed = true;
                 }
@@ -1628,11 +1563,7 @@ impl Voxels {
                         } else if from == 0 {
                             self.chunk_mut(key).write(local_index(v), 1, to, 255, 0);
                         } else {
-                            let w = if to == WATER || occ_b == 255 {
-                                0
-                            } else {
-                                water
-                            };
+                            let w = if to == WATER || occ_b == 255 { 0 } else { water };
                             self.chunk_mut(key).write(local_index(v), 1, to, occ_b, w);
                         }
                     }
@@ -1742,8 +1673,7 @@ impl Voxels {
             Some(b) if mat != 0 => (mat, b),
             _ => (0, 0),
         };
-        self.chunk_mut(chunk_key(v))
-            .write(local_index(v), 1, mat, occ, 0);
+        self.chunk_mut(chunk_key(v)).write(local_index(v), 1, mat, occ, 0);
     }
 }
 
@@ -1776,8 +1706,7 @@ impl Voxels {
             if mat == 0 && !self.chunks.contains_key(&key) {
                 continue;
             }
-            self.chunk_mut(key)
-                .write(local_index(v), 1, mat, occ, water);
+            self.chunk_mut(key).write(local_index(v), 1, mat, occ, water);
         }
         self.finish();
     }
@@ -1785,35 +1714,23 @@ impl Voxels {
     /// Writes stored bytes as `set_raw_many` does, counting as it goes and
     /// recounting only the chunks it changed (a big grid's full recount was
     /// most of a small write's cost). The chunks whose voxels changed, sorted.
-    pub fn write_raw_cells(
-        &mut self,
-        cells: impl IntoIterator<Item = ([i32; 3], (u8, u8, u16))>,
-    ) -> Vec<[i32; 3]> {
+    pub fn write_raw_cells(&mut self, cells: impl IntoIterator<Item = ([i32; 3], (u8, u8, u16))>) -> Vec<[i32; 3]> {
         let mut touched: rustc_hash::FxHashSet<[i32; 3]> = Default::default();
         for (v, (mat, occ, water)) in cells {
-            let new = if mat == 0 {
-                (0, 0, 0)
-            } else {
-                (mat, occ, water)
-            };
+            let new = if mat == 0 { (0, 0, 0) } else { (mat, occ, water) };
             let old = self.get_raw(v);
             if old == new {
                 continue;
             }
             let key = chunk_key(v);
-            self.chunk_mut(key)
-                .write(local_index(v), 1, new.0, new.1, new.2);
+            self.chunk_mut(key).write(local_index(v), 1, new.0, new.1, new.2);
             self.count = self.count + usize::from(new.0 != 0) - usize::from(old.0 != 0);
             touched.insert(key);
         }
         let mut keys: Vec<[i32; 3]> = touched.into_iter().collect();
         keys.sort_unstable();
         for k in &keys {
-            if self
-                .chunks
-                .get_mut(k)
-                .is_some_and(|c| c.recompute_meta() == 0)
-            {
+            if self.chunks.get_mut(k).is_some_and(|c| c.recompute_meta() == 0) {
                 self.chunks.remove(k);
             }
         }
@@ -1834,11 +1751,7 @@ impl Voxels {
             if lo[0] >= hi[0] || lo[1] >= hi[1] || lo[2] >= hi[2] {
                 continue;
             }
-            let (mat, occ, water) = if mat == 0 {
-                (0, 0, 0)
-            } else {
-                (mat, occ, water)
-            };
+            let (mat, occ, water) = if mat == 0 { (0, 0, 0) } else { (mat, occ, water) };
             let c0 = lo.map(|v| v >> CHUNK_SHIFT);
             let c1 = hi.map(|v| (v - 1) >> CHUNK_SHIFT);
             for cx in c0[0]..=c1[0] {
@@ -1858,9 +1771,7 @@ impl Voxels {
                             continue;
                         }
                         let chunk = self.chunks.entry(key).or_insert_with(Chunk::new);
-                        let state = touched
-                            .entry(key)
-                            .or_insert_with(|| (chunk.voxel_count(), false));
+                        let state = touched.entry(key).or_insert_with(|| (chunk.voxel_count(), false));
                         if lx0 == 0 && lx1 == CS && lz0 == 0 && lz1 == CS {
                             state.1 |= chunk.write_tracked(
                                 ly0 * LAYER,
@@ -2108,8 +2019,7 @@ impl Grid {
             for dz in -1..=1 {
                 for dy in -1..=1 {
                     for dx in -1..=1 {
-                        let Some(ch) = v.chunks.get(&[key[0] + dx, key[1] + dy, key[2] + dz])
-                        else {
+                        let Some(ch) = v.chunks.get(&[key[0] + dx, key[1] + dy, key[2] + dz]) else {
                             continue;
                         };
                         let (rx, ry, rz) = (copy_range_q(dx), copy_range_q(dy), copy_range_q(dz));
@@ -2123,8 +2033,7 @@ impl Grid {
                                         if let Some(w) = water_slice {
                                             let wb = w[x];
                                             if wb != 0 {
-                                                self.water_raw[d + x] =
-                                                    (1, wb as f32 / 256.0, false);
+                                                self.water_raw[d + x] = (1, wb as f32 / 256.0, false);
                                             }
                                         }
                                         continue;
@@ -2154,61 +2063,36 @@ impl Grid {
             let raw = &self.water_raw;
             let continued = &mut self.water_cont;
             continued.copy_from_slice(raw);
-            for z in 1..Q - 1 {
-                for y in 1..Q - 1 {
-                    for x in 1..Q - 1 {
-                        let i = qi(x, y, z);
-                        if raw[i].0 == 0 || (raw[i].0 == 1 && !raw[i].2) {
-                            continue;
-                        }
-                        if raw[qi(x, y + 1, z)].0 == 1 {
-                            continued[i] = (1, 1.0, raw[i].2);
-                        } else {
-                            let mut o = 0.0f32;
-                            for dz in -1i32..=1 {
-                                for dx in -1i32..=1 {
-                                    if dx == 0 && dz == 0 {
-                                        continue;
-                                    }
-                                    let n = raw
-                                        [qi((x as i32 + dx) as usize, y, (z as i32 + dz) as usize)];
-                                    if n.0 == 1 {
-                                        o = o.max(n.1);
-                                    }
-                                }
-                            }
-                            if o > 0.0 {
-                                continued[i] = (1, o, raw[i].2);
-                            }
-                        }
-                    }
+            for z in 1..Q-1 { for y in 1..Q-1 { for x in 1..Q-1 {
+                let i = qi(x,y,z);
+                if raw[i].0 == 0 || (raw[i].0 == 1 && !raw[i].2) { continue; }
+                if raw[qi(x,y+1,z)].0 == 1 {
+                    continued[i] = (1,1.0,raw[i].2);
+                } else {
+                    let mut o = 0.0f32;
+                    for dz in -1i32..=1 { for dx in -1i32..=1 {
+                        if dx == 0 && dz == 0 { continue; }
+                        let n = raw[qi((x as i32+dx) as usize,y,(z as i32+dz) as usize)];
+                        if n.0 == 1 { o = o.max(n.1); }
+                    }}
+                    if o > 0.0 { continued[i] = (1,o,raw[i].2); }
                 }
-            }
-            for z in 0..P {
-                for y in 0..P {
-                    for x in 0..P {
-                        let (xx, yy, zz) = (x + 2, y + 2, z + 2);
-                        let (mut kind, mut o, _) = continued[qi(xx, yy, zz)];
-                        // The native second pass opens exposed remaining solid samples
-                        // to air, retaining only fully occupied enclosed bank samples.
-                        if kind == 2
-                            && (o < 1.0
-                                || continued[qi(xx - 1, yy, zz)].0 == 0
-                                || continued[qi(xx + 1, yy, zz)].0 == 0
-                                || continued[qi(xx, yy - 1, zz)].0 != 2
-                                || continued[qi(xx, yy + 1, zz)].0 == 0
-                                || continued[qi(xx, yy, zz - 1)].0 == 0
-                                || continued[qi(xx, yy, zz + 1)].0 == 0)
-                        {
-                            kind = 0;
-                            o = 0.0;
-                        }
-                        let i = pidx(x, y, z);
-                        self.water_kind[i] = kind;
-                        self.water[i] = if kind != 0 { 0.5 + 0.5 * o } else { 0.0 };
-                    }
+            }}}
+            for z in 0..P { for y in 0..P { for x in 0..P {
+                let (xx,yy,zz) = (x+2,y+2,z+2);
+                let (mut kind,mut o,_) = continued[qi(xx,yy,zz)];
+                // The native second pass opens exposed remaining solid samples
+                // to air, retaining only fully occupied enclosed bank samples.
+                if kind == 2 && (o < 1.0 ||
+                    continued[qi(xx-1,yy,zz)].0 == 0 || continued[qi(xx+1,yy,zz)].0 == 0 ||
+                    continued[qi(xx,yy-1,zz)].0 != 2 || continued[qi(xx,yy+1,zz)].0 == 0 ||
+                    continued[qi(xx,yy,zz-1)].0 == 0 || continued[qi(xx,yy,zz+1)].0 == 0) {
+                    kind = 0; o = 0.0;
                 }
-            }
+                let i = pidx(x,y,z);
+                self.water_kind[i] = kind;
+                self.water[i] = if kind != 0 { 0.5 + 0.5*o } else { 0.0 };
+            }}}
         }
         let (mut any_s, mut all_s, mut any_w) = (false, true, false);
         if need_water {
@@ -2240,21 +2124,16 @@ impl Grid {
             *di = f[sample];
         }
         let kinds = std::array::from_fn::<_, 8, _>(|i| {
-            if field == 0 {
-                (d[i] >= ISO) as u8
-            } else {
-                self.water_kind[base + (i & 1) + ((i >> 1) & 1) * P + ((i >> 2) & 1) * PP]
+            if field == 0 { (d[i] >= ISO) as u8 } else {
+                self.water_kind[base + (i & 1) + ((i >> 1) & 1)*P + ((i >> 2) & 1)*PP]
             }
         });
         let mut sum = [0f32; 3];
         let mut n = 0u32;
         for &(a, b) in &CUBE_EDGES {
             let (da, db) = (d[a], d[b]);
-            let crossing = if field == 0 {
-                kinds[a] != kinds[b]
-            } else {
-                matches!((kinds[a], kinds[b]), (0, 1) | (1, 0))
-            };
+            let crossing = if field == 0 { kinds[a] != kinds[b] }
+                else { matches!((kinds[a], kinds[b]), (0,1) | (1,0)) };
             if crossing {
                 // Solid: the surface crosses an edge from an occupied voxel
                 // to air at its occupancy's share of the way (solid samples
@@ -2342,9 +2221,7 @@ pub fn use2022() -> bool {
 
 fn shape_of(m: u8) -> Shape {
     let use2022 = SHAPE_2022.load(std::sync::atomic::Ordering::Relaxed);
-    crate::terrain_mat::material(m, use2022)
-        .map(|t| t.shape)
-        .unwrap_or_default()
+    crate::terrain_mat::material(m, use2022).map(|t| t.shape).unwrap_or_default()
 }
 
 /// Outward normal (minus the trilinear density gradient) at `f` in the cell.
@@ -2442,9 +2319,7 @@ impl State {
                     let a_in = density(p) >= ISO;
                     for axis in 0..3 {
                         let q = p + STRIDE[axis];
-                        if field == 1
-                            && !matches!((g.water_kind[p], g.water_kind[q]), (0, 1) | (1, 0))
-                        {
+                        if field == 1 && !matches!((g.water_kind[p], g.water_kind[q]), (0,1) | (1,0)) {
                             continue;
                         }
                         if (density(q) >= ISO) == a_in {
@@ -2481,11 +2356,7 @@ impl State {
                         // q1 and q3 share a cell material q0 or q2 also has.
                         let flip = field == 1 || {
                             let cm = [c00, c10, c11, c01].map(|c| g.cell_material(c));
-                            let m = if a_in {
-                                cm
-                            } else {
-                                [cm[0], cm[3], cm[2], cm[1]]
-                            };
+                            let m = if a_in { cm } else { [cm[0], cm[3], cm[2], cm[1]] };
                             m[1] == m[3] && (m[1] == m[2] || m[1] == m[0])
                         };
                         let b = &mut self.builders[mat as usize];
@@ -2502,6 +2373,7 @@ impl State {
         }
     }
 }
+
 
 /// Smooth surface (surface nets over occupancy, iso 0.5, samples at voxel
 /// centres) in world studs, one mesh per material. Water is its own mesh
@@ -2523,9 +2395,7 @@ pub fn build_water_meshes(v: &Voxels) -> Vec<MaterialMesh> {
     // Native water vertex producer Studio adds -0.5 voxel after placement.
     // Solid terrain remains at its own net surface elevation.
     for mesh in &mut meshes {
-        for p in &mut mesh.positions {
-            p[1] -= WATER_RAY_DROP;
-        }
+        for p in &mut mesh.positions { p[1] -= WATER_RAY_DROP; }
     }
     meshes
 }
@@ -2659,11 +2529,7 @@ pub fn chunk_water_meshes_many(v: &Voxels, keys: &[[i32; 3]]) -> Vec<Option<Mate
     per_chunk(keys, |key| chunk_water_mesh(v, key))
 }
 
-fn chunk_water_mesh_with(
-    sc: &mut SingleFieldScratch,
-    v: &Voxels,
-    key: [i32; 3],
-) -> Option<MaterialMesh> {
+fn chunk_water_mesh_with(sc: &mut SingleFieldScratch, v: &Voxels, key: [i32; 3]) -> Option<MaterialMesh> {
     let (_, _, any_w) = sc.grid.fill(v, key, true);
     if !any_w {
         return None;
@@ -2791,11 +2657,7 @@ pub fn chunk_solid_collision_meshes_with_mats_many(
 
 #[inline]
 fn dominant_tri_mat(m0: u8, m1: u8, m2: u8) -> u8 {
-    if m1 == m2 {
-        m1
-    } else {
-        m0
-    }
+    if m1 == m2 { m1 } else { m0 }
 }
 
 fn chunk_solid_collision_mesh_with_mats_scratch(
@@ -2829,20 +2691,19 @@ fn chunk_solid_collision_mesh_with_mats_scratch(
         id
     };
 
-    let mut emit_tri =
-        |positions: &[[f32; 3]], i0: u32, i1: u32, i2: u32, m0: u8, m1: u8, m2: u8| {
-            if i0 == i1 || i1 == i2 || i2 == i0 {
-                return;
-            }
-            let a = glam::Vec3::from_array(positions[i0 as usize]);
-            let b = glam::Vec3::from_array(positions[i1 as usize]);
-            let c = glam::Vec3::from_array(positions[i2 as usize]);
-            if (b - a).cross(c - a).length_squared() <= 1e-12 {
-                return;
-            }
-            indices.extend_from_slice(&[i0, i1, i2]);
-            tri_mats.push(dominant_tri_mat(m0, m1, m2));
-        };
+    let mut emit_tri = |positions: &[[f32; 3]], i0: u32, i1: u32, i2: u32, m0: u8, m1: u8, m2: u8| {
+        if i0 == i1 || i1 == i2 || i2 == i0 {
+            return;
+        }
+        let a = glam::Vec3::from_array(positions[i0 as usize]);
+        let b = glam::Vec3::from_array(positions[i1 as usize]);
+        let c = glam::Vec3::from_array(positions[i2 as usize]);
+        if (b - a).cross(c - a).length_squared() <= 1e-12 {
+            return;
+        }
+        indices.extend_from_slice(&[i0, i1, i2]);
+        tri_mats.push(dominant_tri_mat(m0, m1, m2));
+    };
 
     for z in 1..=CS {
         for y in 1..=CS {
@@ -2934,49 +2795,21 @@ pub fn palette(material: u8, face: u8) -> u8 {
 /// diagonals, exactly as stored): 0 +X, 1 −X, 2 +Z, 3 −Z, 4–7 the XZ
 /// diagonals, 8 up, 9–12 tilted up (+X, −X, +Z, −Z), 13 down, 14–17 tilted
 /// down. Texture coordinate = (P·U, P·V) × tiling (Studio 0.744:
-/// tables at .rdata Studio, filled by Studio).
+/// tables at , filled).
 pub const AXIS_U: [[f32; 3]; 18] = [
-    [0.0, 0.0, -1.0],
-    [0.0, 0.0, 1.0],
-    [1.0, 0.0, 0.0],
-    [-1.0, 0.0, 0.0],
-    [0.7, 0.0, -0.7],
-    [-0.7, 0.0, -0.7],
-    [0.7, 0.0, 0.7],
-    [-0.7, 0.0, 0.7],
-    [-1.0, 0.0, 0.0],
-    [-0.7, 0.7, 0.0],
-    [-0.7, -0.7, 0.0],
-    [-1.0, 0.0, 0.0],
-    [-1.0, 0.0, 0.0],
-    [-1.0, 0.0, 0.0],
-    [-0.7, -0.7, 0.0],
-    [-0.7, 0.7, 0.0],
-    [-1.0, 0.0, 0.0],
-    [-1.0, 0.0, 0.0],
+    [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0],
+    [0.7, 0.0, -0.7], [-0.7, 0.0, -0.7], [0.7, 0.0, 0.7], [-0.7, 0.0, 0.7],
+    [-1.0, 0.0, 0.0], [-0.7, 0.7, 0.0], [-0.7, -0.7, 0.0], [-1.0, 0.0, 0.0], [-1.0, 0.0, 0.0],
+    [-1.0, 0.0, 0.0], [-0.7, -0.7, 0.0], [-0.7, 0.7, 0.0], [-1.0, 0.0, 0.0], [-1.0, 0.0, 0.0],
 ];
 pub const AXIS_V: [[f32; 3]; 18] = [
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, -1.0, 0.0],
-    [0.0, 0.0, -1.0],
-    [0.0, 0.0, -1.0],
-    [0.0, 0.0, -1.0],
-    [0.0, 0.7, -0.7],
-    [0.0, -0.7, -0.7],
-    [0.0, 0.0, 1.0],
-    [0.0, 0.0, 1.0],
-    [0.0, 0.0, 1.0],
-    [0.0, 0.7, 0.7],
-    [0.0, -0.7, 0.7],
+    [0.0, -1.0, 0.0], [0.0, -1.0, 0.0], [0.0, -1.0, 0.0], [0.0, -1.0, 0.0],
+    [0.0, -1.0, 0.0], [0.0, -1.0, 0.0], [0.0, -1.0, 0.0], [0.0, -1.0, 0.0],
+    [0.0, 0.0, -1.0], [0.0, 0.0, -1.0], [0.0, 0.0, -1.0], [0.0, 0.7, -0.7], [0.0, -0.7, -0.7],
+    [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.7, 0.7], [0.0, -0.7, 0.7],
 ];
 
-/// Studio's projection axis for a corner normal (Studio): bands on the
+/// Studio's projection axis for a corner normal : bands on the
 /// normal's Y (up above 0.9, tilted up above 0.4, side down to −0.6, tilted
 /// down to −0.8, else down); on the side ±X / ±Z unless the other component
 /// is at least half, then a diagonal. Cube-mapped materials (Brick,
@@ -2988,35 +2821,19 @@ pub fn studio_axis(n: [f32; 3], cube: bool) -> u8 {
         if ax < y && az < y {
             8
         } else if y >= -ax || y >= -az {
-            if ax <= az {
-                2 + neg(n[2])
-            } else {
-                neg(n[0])
-            }
+            if ax <= az { 2 + neg(n[2]) } else { neg(n[0]) }
         } else {
             13
         }
     } else if y > 0.9 {
         8
     } else if y > 0.4 {
-        if ax <= az {
-            11 + neg(n[2])
-        } else {
-            9 + neg(n[0])
-        }
+        if ax <= az { 11 + neg(n[2]) } else { 9 + neg(n[0]) }
     } else if y >= -0.8 {
         if y < -0.6 {
-            if ax <= az {
-                16 + neg(n[2])
-            } else {
-                14 + neg(n[0])
-            }
+            if ax <= az { 16 + neg(n[2]) } else { 14 + neg(n[0]) }
         } else if ax <= 2.0 * az {
-            if az <= 2.0 * ax {
-                4 + 2 * neg(n[0]) + neg(n[2])
-            } else {
-                2 + neg(n[2])
-            }
+            if az <= 2.0 * ax { 4 + 2 * neg(n[0]) + neg(n[2]) } else { 2 + neg(n[2]) }
         } else {
             neg(n[0])
         }
@@ -3035,16 +2852,13 @@ pub fn face_of_axis(axis: u8) -> u8 {
     }
 }
 
-/// Studio's per-cell random (Studio): boost hash_combine of the cell's
+/// Studio's per-cell random : boost hash_combine of the cell's
 /// global voxel index (its lower-corner sample), then Thomas Wang's 32-bit
 /// hash. A corner's byte is the low byte of its own cell's hash.
 pub fn studio_cell_hash(gc: [i32; 3]) -> u32 {
     let (x, y) = (gc[0] as i64 as u64, gc[1] as i64 as u64);
     let s1 = 0x9e37_79b9u64.wrapping_add(x);
-    let s2 = s1
-        ^ y.wrapping_add(0x9e37_79b9)
-            .wrapping_add(s1 << 6)
-            .wrapping_add(s1 >> 2);
+    let s2 = s1 ^ y.wrapping_add(0x9e37_79b9).wrapping_add(s1 << 6).wrapping_add(s1 >> 2);
     let mut h = (gc[2] as u32)
         .wrapping_add(0x9e37_79b9)
         .wrapping_add((s2 as u32) << 6)
@@ -3075,17 +2889,13 @@ impl Grid {
         let offsets = [0, 1, 1 + P, P, PP, PP + 1, PP + 1 + P, PP + P];
         let raw = offsets.map(|o| {
             let p = base + o;
-            (
-                self.mat[p],
-                ((self.solid[p] * 2.0 - 1.0) * 256.0 - 1.0)
-                    .round()
-                    .clamp(0.0, 255.0) as u8,
-            )
+            (self.mat[p], ((self.solid[p] * 2.0 - 1.0) * 256.0 - 1.0).round().clamp(0.0, 255.0) as u8)
         });
         decoration_owner(raw)
     }
 
     fn cell_material(&self, c: [usize; 3]) -> u8 {
+
         let base = pidx(c[0], c[1], c[2]);
         let mut sums: [(u8, f32); 8] = [(0, 0.0); 8];
         let mut n = 0;
@@ -3128,13 +2938,9 @@ fn decoration_owner(raw: [(u8, u8); 8]) -> u8 {
     while width > 1 {
         for i in 0..width / 2 {
             let (a, b) = (slots[2 * i], slots[2 * i + 1]);
-            slots[i] = if a.1 == b.1 {
-                (a.0 + b.0, a.1)
-            } else if a.0 > b.0 || (a.0 == b.0 && a.1 < b.1) {
-                a
-            } else {
-                b
-            };
+            slots[i] = if a.1 == b.1 { (a.0 + b.0, a.1) }
+                else if a.0 > b.0 || (a.0 == b.0 && a.1 < b.1) { a }
+                else { b };
         }
         width /= 2;
     }
@@ -3152,32 +2958,20 @@ pub fn chunk_triangles(v: &Voxels, key: [i32; 3], cube: &dyn Fn(u8) -> bool) -> 
 /// eight threads (a place's first remesh is thousands of chunks: a large test place's
 /// took 8 s on one low-end laptop core). Each chunk's mesh depends only on the
 /// voxels, so the meshes are the same as one at a time.
-pub fn chunk_triangles_many(
-    v: &Voxels,
-    keys: &[[i32; 3]],
-    cube: &(dyn Fn(u8) -> bool + Sync),
-) -> Vec<Vec<TerrainVertex>> {
+pub fn chunk_triangles_many(v: &Voxels, keys: &[[i32; 3]], cube: &(dyn Fn(u8) -> bool + Sync)) -> Vec<Vec<TerrainVertex>> {
     per_chunk(keys, |key| chunk_triangles(v, key, cube))
 }
 
 /// `grass_geometry_density` for each of `keys`, in that order, on up to
 /// eight threads like `chunk_triangles_many` (one chunk's blades take about
 /// 18 ms on one core).
-pub fn grass_geometry_many(
-    v: &Voxels,
-    keys: &[[i32; 3]],
-    length: f32,
-    density: f32,
-) -> Vec<GrassGeometry> {
+pub fn grass_geometry_many(v: &Voxels, keys: &[[i32; 3]], length: f32, density: f32) -> Vec<GrassGeometry> {
     per_chunk(keys, |key| grass_geometry_density(v, key, length, density))
 }
 
 /// `make` for each of `keys`, in that order, on up to eight threads.
 fn per_chunk<T: Send>(keys: &[[i32; 3]], make: impl Fn([i32; 3]) -> T + Sync) -> Vec<T> {
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .clamp(1, 8)
-        .min(keys.len());
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8).min(keys.len());
     if threads <= 1 {
         return keys.iter().map(|k| make(*k)).collect();
     }
@@ -3210,9 +3004,7 @@ fn per_chunk<T: Send>(keys: &[[i32; 3]], make: impl Fn([i32; 3]) -> T + Sync) ->
             }
         }
     });
-    out.into_iter()
-        .map(|item| item.expect("every key is made"))
-        .collect()
+    out.into_iter().map(|item| item.expect("every key is made")).collect()
 }
 
 struct ChunkCorner {
@@ -3265,12 +3057,7 @@ thread_local! {
     static CHUNK_SCRATCH: std::cell::RefCell<ChunkScratch> = std::cell::RefCell::new(ChunkScratch::new());
 }
 
-fn chunk_triangles_impl(
-    v: &Voxels,
-    key: [i32; 3],
-    cube: &dyn Fn(u8) -> bool,
-    grass_domains: bool,
-) -> Vec<TerrainVertex> {
+fn chunk_triangles_impl(v: &Voxels, key: [i32; 3], cube: &dyn Fn(u8) -> bool, grass_domains: bool) -> Vec<TerrainVertex> {
     CHUNK_SCRATCH.with(|cell| {
         let mut sc = cell.borrow_mut();
         chunk_triangles_with(&mut sc, v, key, cube, grass_domains)
@@ -3309,11 +3096,7 @@ fn chunk_triangles_with(
             cells.push(ChunkCorner {
                 pos,
                 nrm,
-                mat: if grass_domains {
-                    g.decoration_material(c)
-                } else {
-                    g.cell_material(c)
-                },
+                mat: if grass_domains { g.decoration_material(c) } else { g.cell_material(c) },
                 gc,
                 c,
             });
@@ -3322,11 +3105,7 @@ fn chunk_triangles_with(
         for outer in 1..=CS {
             for middle in 1..=CS {
                 for x in 1..=CS {
-                    let (y, z) = if grass_domains {
-                        (outer, middle)
-                    } else {
-                        (middle, outer)
-                    };
+                    let (y, z) = if grass_domains { (outer, middle) } else { (middle, outer) };
                     let p = pidx(x, y, z);
                     let a_in = g.solid[p] >= ISO;
                     for axis in 0..3 {
@@ -3343,17 +3122,13 @@ fn chunk_triangles_with(
                         let mut c11 = c10;
                         c11[w] -= 1;
                         let ids = [corner(c00), corner(c10), corner(c11), corner(c01)];
-                        quads.push(if a_in {
-                            ids
-                        } else {
-                            [ids[0], ids[3], ids[2], ids[1]]
-                        });
+                        quads.push(if a_in { ids } else { [ids[0], ids[3], ids[2], ids[1]] });
                     }
                 }
             }
         }
     }
-    // Studio's quad emitter (Studio) picks the diagonal by material,
+    // Studio's quad emitter picks the diagonal by material,
     // never by length: q1–q3 when q1 and q3 share a material that q0 or q2
     // also has (so every flat one-material quad), else q0–q2. Studio's Y
     // quads list q1 / q3 the other way round; the rule is symmetric in them.
@@ -3411,23 +3186,13 @@ fn chunk_triangles_with(
         // Cells with no solid sample of their own take a neighbour's material.
         let material = |k: &ChunkCorner| k.mat;
         let fallback = c.iter().map(|k| material(k)).find(|&m| m != 0).unwrap_or(2);
-        let mats = c.map(|k| {
-            if material(k) == 0 {
-                fallback
-            } else {
-                material(k)
-            }
-        });
+        let mats = c.map(|k| if material(k) == 0 { fallback } else { material(k) });
         // Hard materials (Studio's "hard" / "hardsoft": Rock, Basalt, Brick…)
         // shade each triangle flat; the rest smooth.
-        let (a, b, d) = (
-            glam::Vec3::from(c[0].pos),
-            glam::Vec3::from(c[1].pos),
-            glam::Vec3::from(c[2].pos),
-        );
+        let (a, b, d) = (glam::Vec3::from(c[0].pos), glam::Vec3::from(c[1].pos), glam::Vec3::from(c[2].pos));
         let face = (b - a).cross(d - a).normalize_or_zero();
         // The normal a corner picks its axis (and so its face texture) from
-        // (Studio): soft the vertex normal, hard the face's, hardsoft the
+        // : soft the vertex normal, hard the face's, hardsoft the
         // vertex normal while within 0.75 of the face's.
         let axis_normal = |i: usize| {
             let sh = shape_of(mats[i]);
@@ -3454,11 +3219,7 @@ fn chunk_triangles_with(
                 palette: [pal[0], pal[1], pal[2], 0],
                 axis: [ax[0], ax[1], ax[2], 0],
                 rand: [rnd[0], rnd[1], rnd[2], 0],
-                wind_local: if grass_domains {
-                    [domain_origin[0], domain_origin[1], domain_origin[2], 0.0]
-                } else {
-                    [0.0; 4]
-                },
+                wind_local: if grass_domains { [domain_origin[0], domain_origin[1], domain_origin[2], 0.0] } else { [0.0; 4] },
             });
         }
         if grass_domains {
@@ -3467,38 +3228,20 @@ fn chunk_triangles_with(
             // The slope readback contains 32 such domains with distinct seeds.
             // Touching is not crossing: native X/Z fixtures exclude quads
             // whose maximum lies exactly on the neighboring region boundary.
-            let owner: [i32; 3] =
-                std::array::from_fn(|axis| c.iter().map(|k| k.gc[axis]).max().unwrap());
-            let original: [TerrainVertex; 3] = out[out.len() - 3..].try_into().unwrap();
+            let owner: [i32; 3] = std::array::from_fn(|axis| c.iter().map(|k| k.gc[axis]).max().unwrap());
+            let original: [TerrainVertex; 3] = out[out.len()-3..].try_into().unwrap();
             for mask in 1..8 {
-                if (0..3).any(|axis| {
-                    mask & (1 << axis) != 0
-                        && (owner[axis].rem_euclid(16) != 15
-                            || quad_hi[axis] <= domain_origin[axis] + 32.0)
-                }) {
-                    continue;
-                }
+                if (0..3).any(|axis| mask & (1 << axis) != 0 && (owner[axis].rem_euclid(16) != 15 || quad_hi[axis] <= domain_origin[axis] + 32.0)) { continue; }
                 for mut vertex in original {
-                    for axis in 0..3 {
-                        if mask & (1 << axis) != 0 {
-                            vertex.wind_local[axis] += 64.0;
-                        }
-                    }
+                    for axis in 0..3 { if mask & (1 << axis) != 0 { vertex.wind_local[axis] += 64.0; } }
                     out.push(vertex);
                 }
             }
         }
     };
     for pair in tris.chunks_exact(2) {
-        let quad_hi = std::array::from_fn(|axis| {
-            pair.iter()
-                .flatten()
-                .map(|&i| cells[i as usize].pos[axis])
-                .fold(f32::NEG_INFINITY, f32::max)
-        });
-        for t in pair {
-            tri(*t, quad_hi);
-        }
+        let quad_hi = std::array::from_fn(|axis| pair.iter().flatten().map(|&i| cells[i as usize].pos[axis]).fold(f32::NEG_INFINITY, f32::max));
+        for t in pair { tri(*t, quad_hi); }
     }
     out
 }
@@ -3534,40 +3277,23 @@ pub struct GrassCell {
     pub batch: GrassBatch,
 }
 
-pub fn grass_blades_density(
-    v: &Voxels,
-    key: [i32; 3],
-    length: f32,
-    density: f32,
-) -> Vec<TerrainVertex> {
+pub fn grass_blades_density(v: &Voxels, key: [i32; 3], length: f32, density: f32) -> Vec<TerrainVertex> {
     grass_geometry_density(v, key, length, density).vertices
 }
 
-pub fn grass_geometry_density(
-    v: &Voxels,
-    key: [i32; 3],
-    length: f32,
-    density: f32,
-) -> GrassGeometry {
+pub fn grass_geometry_density(v: &Voxels, key: [i32; 3], length: f32, density: f32) -> GrassGeometry {
     // Optional retained RenderDoc diagnostic: captured post-VS positions,
     // with zero encoded displacement, bypass generation only when requested.
     if let Ok(path) = std::env::var("RUSTUDIO_CAPTURED_GRASS") {
-        if key != [0, 0, 0] {
-            return GrassGeometry::default();
-        }
-        return GrassGeometry {
-            vertices: std::fs::read(path)
-                .expect("captured grass diagnostic")
-                .chunks_exact(28)
-                .map(|bytes| {
-                    // Retained captures use the original 28-byte terrain layout.
-                    let mut vertex: TerrainVertex = bytemuck::Zeroable::zeroed();
-                    bytemuck::bytes_of_mut(&mut vertex)[..28].copy_from_slice(bytes);
-                    vertex
-                })
-                .collect(),
-            ..Default::default()
-        };
+        if key != [0, 0, 0] { return GrassGeometry::default(); }
+        return GrassGeometry { vertices: std::fs::read(path).expect("captured grass diagnostic")
+            .chunks_exact(28)
+            .map(|bytes| {
+                // Retained captures use the original 28-byte terrain layout.
+                let mut vertex: TerrainVertex = bytemuck::Zeroable::zeroed();
+                bytemuck::bytes_of_mut(&mut vertex)[..28].copy_from_slice(bytes);
+                vertex
+            }).collect(), ..Default::default() };
     }
 
     let export = std::env::var_os("RUSTUDIO_COVERAGE_EXPORT");
@@ -3582,61 +3308,37 @@ pub fn grass_geometry_density(
     let mut blade_domains: [Vec<usize>; 2] = Default::default();
     let mut fillers: [Vec<(usize, usize, usize)>; 2] = Default::default();
 
-    let scale = (crate::mech::GRASS_LENGTH_SCALE_BASE
-        + length * crate::mech::GRASS_LENGTH_SCALE_SLOPE)
-        .max(0.0);
+    let scale = (crate::mech::GRASS_LENGTH_SCALE_BASE + length * crate::mech::GRASS_LENGTH_SCALE_SLOPE).max(0.0);
     for (ti, t) in tris.chunks_exact(3).enumerate() {
         if t[0].palette[..3].iter().all(|&p| p / 3 != grass_top / 3) {
             continue;
         }
-        let (a, b, c) = (
-            glam::Vec3::from(t[0].pos),
-            glam::Vec3::from(t[1].pos),
-            glam::Vec3::from(t[2].pos),
-        );
+        let (a, b, c) = (glam::Vec3::from(t[0].pos), glam::Vec3::from(t[1].pos), glam::Vec3::from(t[2].pos));
         let n = (b - a).cross(c - a);
         let area = n.length() * 0.5;
         // Decoration producer Studio compares normalized up dot against
-        // f32(0.7) at Studio; terrain texture top threshold is separate.
+        // f32(0.7) ; terrain texture top threshold is separate.
         if area < 1e-4 || n.y / (2.0 * area) < 0.7 {
             continue;
         }
-        let first_origin =
-            glam::Vec3::new(t[0].wind_local[0], t[0].wind_local[1], t[0].wind_local[2]);
+        let first_origin = glam::Vec3::new(t[0].wind_local[0], t[0].wind_local[1], t[0].wind_local[2]);
         let local_first = (a - first_origin).to_array();
         // Retain the existing shade stream independently of material sampling.
-        let mut seed = (ti as u32).wrapping_mul(0x9e37_79b9)
-            ^ (key[0] as u32).wrapping_mul(0x85eb_ca6b)
-            ^ (key[1] as u32).wrapping_mul(0xc2b2_ae35)
-            ^ (key[2] as u32).wrapping_mul(0x27d4_eb2f);
-        if seed == 0 {
-            seed = 0x6d2b_79f5;
-        }
-        let mut rnd = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            (seed & 0x00ff_ffff) as f32 / 16_777_216.0
-        };
+        let mut seed = (ti as u32).wrapping_mul(0x9e37_79b9) ^ (key[0] as u32).wrapping_mul(0x85eb_ca6b)
+                ^ (key[1] as u32).wrapping_mul(0xc2b2_ae35) ^ (key[2] as u32).wrapping_mul(0x27d4_eb2f);
+        if seed == 0 { seed = 0x6d2b_79f5; }
+        let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; (seed & 0x00ff_ffff) as f32 / 16_777_216.0 };
         let _ = (rnd(), rnd());
         let indicators = std::array::from_fn(|i| {
-            if t[0].palette[i] / 3 == grass_top / 3 {
-                1.0
-            } else {
-                0.0
-            }
+            if t[0].palette[i] / 3 == grass_top / 3 { 1.0 } else { 0.0 }
         });
         let weight = crate::grass_stream::material_weight(
-            [a.to_array(), b.to_array(), c.to_array()],
-            indicators,
-        );
+            [a.to_array(), b.to_array(), c.to_array()], indicators);
         // Native retains three zero-size records at zero weight. Omit those
         // degenerate triangles instead of normalizing a zero blade plane.
         domain_cells.push(first_origin.to_array().map(|x| (x / 64.0).floor() as i32));
         let domain = domains;
-        if export.is_some() {
-            export_domains.push(serde_json::json!({"domain":domain,"triangle":ti,"vertices":[a.to_array(),b.to_array(),c.to_array()],"region":domain_cells[domain],"weight":weight,"area":area}));
-        }
+        if export.is_some() { export_domains.push(serde_json::json!({"domain":domain,"triangle":ti,"vertices":[a.to_array(),b.to_array(),c.to_array()],"region":domain_cells[domain],"weight":weight,"area":area})); }
         domains += 1;
         // Terrain queues both batches; the near batch
         // has its own 16-point domain and .85 geometry scale.
@@ -3649,24 +3351,15 @@ pub fn grass_geometry_density(
             let slots = stream.shuffled_slots(allocated);
             let batch = &mut batches[usize::from(near)];
             batch.allocated += allocated;
-            if weight == 0.0 {
-                continue;
-            }
-            let count = ((allocated as f32 * weight).floor() as usize)
-                .max(3)
-                .min(allocated);
+            if weight == 0.0 { continue; }
+            let count = ((allocated as f32 * weight).floor() as usize).max(3).min(allocated);
             let blade_scale = (scale * size) * weight;
             for (sample_index, sample) in samples.iter().take(count).enumerate() {
                 batch.blades.push((slots[sample_index], out.len()));
                 blade_domains[usize::from(near)].push(domain);
-                let (u, w) = crate::grass_stream::fold(
-                    weight * sample[0] * 0.5 + 0.5,
-                    weight * sample[1] * 0.5 + 0.5,
-                );
+                let (u, w) = crate::grass_stream::fold(weight * sample[0] * 0.5 + 0.5, weight * sample[1] * 0.5 + 0.5);
                 let p = a + (b - a) * u + (c - a) * w;
-                if export.is_some() {
-                    provenance.insert(out.len(), (domain, p.to_array()));
-                }
+                if export.is_some() { provenance.insert(out.len(), (domain, p.to_array())); }
                 let origin = first_origin;
                 let p = p - origin;
                 let (height, width, template) = stream.blade();
@@ -3681,39 +3374,21 @@ pub fn grass_geometry_density(
                 // Captured native POSITION.w: roots=51/512, tips=axis length+.1.
                 // Both batches use the same emitter; vertical
                 // height leaves regular tips above sloping terrain at full fade.
-                let encoded = grass_pack::emit(
-                    p.to_array(),
-                    base_axis.to_array(),
-                    tip_axis.to_array(),
-                    half_width,
-                    h,
-                );
+                let encoded = grass_pack::emit(p.to_array(), base_axis.to_array(), tip_axis.to_array(), half_width, h);
                 // Emit one 3-vertex triangle per blade; the dedicated grass
                 // pipeline uses `cull_mode: None` and flips normals on back
                 // faces (matching native Studio's single-sided 3-vert blades).
                 let face = (side * 2.0).cross(tip - p).normalize();
                 let vert = |index: usize, corner: i8, flag: u8| {
-                    let pos =
-                        glam::Vec3::from_array(encoded[index][..3].try_into().unwrap()) + origin;
+                    let pos = glam::Vec3::from_array(encoded[index][..3].try_into().unwrap()) + origin;
                     TerrainVertex {
-                        pos: pos.to_array(),
-                        wind_local: [
-                            pos.x - (key[0] * 128) as f32,
-                            pos.z - (key[2] * 128) as f32,
-                            scale,
-                            encoded[index][3],
-                        ],
-                        normal: [
-                            (face.x * 127.0).round() as i8,
-                            (face.y * 127.0).round() as i8,
-                            (face.z * 127.0).round() as i8,
-                            corner,
-                        ],
-                        palette: [grass_top, grass_top, grass_top, flag],
-                        axis: [8, 8, 8, u8::from(near)],
-                        rand: [shade, shade, shade, 0],
-                    }
-                };
+                    pos: pos.to_array(),
+                    wind_local: [pos.x - (key[0] * 128) as f32, pos.z - (key[2] * 128) as f32, scale, encoded[index][3]],
+                    normal: [(face.x * 127.0).round() as i8, (face.y * 127.0).round() as i8, (face.z * 127.0).round() as i8, corner],
+                    palette: [grass_top, grass_top, grass_top, flag],
+                    axis: [8, 8, 8, u8::from(near)],
+                    rand: [shade, shade, shade, 0],
+                }};
                 out.extend_from_slice(&[vert(0, 0, 1), vert(1, 1, 1), vert(2, 2, 2)]);
             }
             if count > 0 {
@@ -3732,35 +3407,20 @@ pub fn grass_geometry_density(
     let mut cells = Vec::new();
     let keys: std::collections::BTreeSet<_> = domain_cells.iter().copied().collect();
     for key in keys {
-        let ids: Vec<_> = domain_cells
-            .iter()
-            .enumerate()
-            .filter_map(|(i, k)| (*k == key).then_some(i))
-            .collect();
-        // Producer Studio..Studio shuffles each region's packed domains
+        let ids: Vec<_> = domain_cells.iter().enumerate().filter_map(|(i,k)| (*k == key).then_some(i)).collect();
+        // Producer reference shuffles each region's packed domains
         // after traversal, seeded by the integer region hash.
         let seed = (key[0] as u32).wrapping_mul(0x466f45d)
             ^ (key[1] as u32).wrapping_mul(0x127409f)
             ^ (key[2] as u32).wrapping_mul(0x4f9ffb7);
         let order = crate::grass_stream::Stream::from_seed(seed as u64).shuffled_slots(ids.len());
         let mut rank = vec![0; ids.len()];
-        for (ordinal, original) in order.into_iter().enumerate() {
-            rank[original] = ordinal;
-        }
+        for (ordinal, original) in order.into_iter().enumerate() { rank[original] = ordinal; }
         for (near, batch) in batches.iter().enumerate() {
-            let mut selected = GrassBatch {
-                allocated: if domains == 0 {
-                    0
-                } else {
-                    batch.allocated / domains * ids.len()
-                },
-                blades: Vec::new(),
-            };
+            let mut selected = GrassBatch { allocated: if domains == 0 {0} else {batch.allocated / domains * ids.len()}, blades: Vec::new() };
             for &(ordinal, first) in &batch.blades {
                 if let Ok(domain) = ids.binary_search(&(ordinal % domains)) {
-                    selected
-                        .blades
-                        .push((ordinal / domains * ids.len() + rank[domain], first));
+                    selected.blades.push((ordinal / domains * ids.len() + rank[domain], first));
                 }
             }
             // Native copies the last generated blade into unused shuffled
@@ -3768,9 +3428,7 @@ pub fn grass_geometry_density(
             // lie beyond the selected prefix while its filler lies inside.
             for &(domain, slot, first) in &fillers[near] {
                 if let Ok(local) = ids.binary_search(&domain) {
-                    selected
-                        .blades
-                        .push((slot * ids.len() + rank[local], first));
+                    selected.blades.push((slot * ids.len() + rank[local], first));
                 }
             }
             selected.blades.sort_unstable_by_key(|blade| blade.0);
@@ -3779,64 +3437,36 @@ pub fn grass_geometry_density(
             let origin = glam::Vec3::from_array(key.map(|v| v as f32 * 64.0));
             let lo = origin - glam::Vec3::splat(4.0);
             let hi = origin + glam::Vec3::splat(68.0);
-            cells.push(GrassCell {
-                lo,
-                hi,
-                near: near != 0,
-                batch: selected,
-            });
+            cells.push(GrassCell {lo, hi, near: near != 0, batch: selected});
         }
     }
     if let Some(dir) = export {
         use std::io::Write;
-        let path = std::path::Path::new(&dir)
-            .join(format!("chunk_{}_{}_{}.jsonl", key[0], key[1], key[2]));
+        let path = std::path::Path::new(&dir).join(format!("chunk_{}_{}_{}.jsonl",key[0],key[1],key[2]));
         let mut f = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-        for d in export_domains {
-            writeln!(
-                f,
-                "{}",
-                serde_json::json!({"kind":"domain","storage":key,"data":d})
-            )
-            .unwrap();
-        }
+        for d in export_domains { writeln!(f,"{}",serde_json::json!({"kind":"domain","storage":key,"data":d})).unwrap(); }
         for cell in &cells {
-            let camera = glam::Vec3::new(-12.0, 155.0, 210.0);
-            let distance = camera.distance(camera.clamp(cell.lo, cell.hi));
-            let factor = (2.0
-                / (1.0 + distance.min(crate::mech::GRASS_RADIUS) / crate::mech::GRASS_RADIUS)
-                - 1.0)
-                .clamp(0.0, 1.0);
-            let group = if cell.near { 3 } else { 1 };
-            let limit = ((cell.batch.allocated / group) as f32 * factor).trunc() as usize * group;
-            for &(ordinal, first) in &cell.batch.blades {
-                let (domain, root) = provenance[&first];
+            let camera=glam::Vec3::new(-12.0,155.0,210.0);
+            let distance=camera.distance(camera.clamp(cell.lo,cell.hi));
+            let factor=(2.0/(1.0+distance.min(crate::mech::GRASS_RADIUS)/crate::mech::GRASS_RADIUS)-1.0).clamp(0.0,1.0);
+            let group=if cell.near {3} else {1};
+            let limit=((cell.batch.allocated/group) as f32*factor).trunc() as usize*group;
+            for &(ordinal,first) in &cell.batch.blades {
+                let (domain,root)=provenance[&first];
                 // Identify real slots by their pre-region shuffled slot, independent of domain permutation.
-                let slot = ordinal
-                    / (cell.batch.allocated
-                        / crate::grass_stream::sample_count(length, density, cell.near))
-                    .max(1);
-                let filler = !batches[usize::from(cell.near)]
-                    .blades
-                    .iter()
-                    .any(|&(o, f)| f == first && o / domains == slot);
+                let slot=ordinal/(cell.batch.allocated / crate::grass_stream::sample_count(length,density,cell.near)).max(1);
+                let filler=!batches[usize::from(cell.near)].blades.iter().any(|&(o,f)| f==first && o/domains==slot);
                 writeln!(f,"{}",serde_json::json!({"kind":"blade","storage":key,"domain":domain,"root":root,"region":domain_cells[domain],"near":cell.near,"ordinal":ordinal,"allocated":cell.batch.allocated,"limit":limit,"selected":ordinal<limit,"filler":filler})).unwrap();
             }
         }
     }
-    GrassGeometry {
-        vertices: out,
-        batches,
-        cells,
-    }
+    GrassGeometry { vertices: out, batches, cells }
 }
 
 /// Whether chunk `key` has Grass on its top faces (decoration candidates).
 pub fn chunk_has_grass_top(verts: &[TerrainVertex]) -> bool {
     let g = palette(2, 0);
-    verts
-        .chunks_exact(3)
-        .any(|t| t[0].palette[..3].iter().any(|&p| p / 3 == g / 3))
+    verts.chunks_exact(3).any(|t| t[0].palette[..3].iter().any(|&p| p / 3 == g / 3))
 }
 
 /// The chunks a render must re-mesh after `old` became `new`: those whose
@@ -3899,11 +3529,8 @@ impl LodTerrain {
     pub fn write(&mut self, level: u8, cells: Vec<([i32; 3], (u8, u8, u16))>) {
         let grid = self.levels.entry(level).or_insert_with(Voxels::empty);
         let air = |(m, o, w): (u8, u8, u16)| if m == 0 { (0, 0, 0) } else { (m, o, w) };
-        let mut keys: Vec<[i32; 3]> = cells
-            .iter()
-            .filter(|(c, v)| grid.get_raw(*c) != air(*v))
-            .map(|(c, _)| chunk_key(*c))
-            .collect();
+        let mut keys: Vec<[i32; 3]> =
+            cells.iter().filter(|(c, v)| grid.get_raw(*c) != air(*v)).map(|(c, _)| chunk_key(*c)).collect();
         if keys.is_empty() {
             return;
         }
@@ -3911,10 +3538,7 @@ impl LodTerrain {
         keys.dedup();
         for k in keys {
             for d in 0..27 {
-                self.dirty.insert((
-                    level,
-                    [k[0] + d % 3 - 1, k[1] + d / 3 % 3 - 1, k[2] + d / 9 - 1],
-                ));
+                self.dirty.insert((level, [k[0] + d % 3 - 1, k[1] + d / 3 % 3 - 1, k[2] + d / 9 - 1]));
             }
         }
         grid.set_raw_many(cells);
@@ -3926,11 +3550,7 @@ impl LodTerrain {
         let mut out = Vec::new();
         let dirty = std::mem::take(&mut self.dirty);
         for (&level, grid) in &self.levels {
-            let keys: Vec<[i32; 3]> = dirty
-                .iter()
-                .filter(|(l, _)| *l == level)
-                .map(|(_, k)| *k)
-                .collect();
+            let keys: Vec<[i32; 3]> = dirty.iter().filter(|(l, _)| *l == level).map(|(_, k)| *k).collect();
             let scale = (1u32 << level) as f32;
             let solids = chunk_triangles_many(grid, &keys, cube);
             let waters = chunk_water_meshes_many(grid, &keys);
@@ -3940,18 +3560,9 @@ impl LodTerrain {
                 }
                 for p in water.iter_mut().flat_map(|m| m.positions.iter_mut()) {
                     // (the surface sits WATER_RAY_DROP below its cells at any scale)
-                    *p = [
-                        p[0] * scale,
-                        (p[1] + WATER_RAY_DROP) * scale - WATER_RAY_DROP,
-                        p[2] * scale,
-                    ];
+                    *p = [p[0] * scale, (p[1] + WATER_RAY_DROP) * scale - WATER_RAY_DROP, p[2] * scale];
                 }
-                out.push(LodMesh {
-                    level,
-                    key: *key,
-                    solid,
-                    water,
-                });
+                out.push(LodMesh { level, key: *key, solid, water });
             }
         }
         out
@@ -3978,12 +3589,7 @@ pub fn dirty_chunks(old: Option<&Voxels>, new: &Voxels) -> Vec<[i32; 3]> {
                     _ => changed.push(*k),
                 }
             }
-            changed.extend(
-                o.chunks
-                    .keys()
-                    .filter(|k| !new.chunks.contains_key(*k))
-                    .copied(),
-            );
+            changed.extend(o.chunks.keys().filter(|k| !new.chunks.contains_key(*k)).copied());
         }
     }
     let mut out: rustc_hash::FxHashSet<[i32; 3]> =
@@ -4033,9 +3639,7 @@ pub fn dirty_water_chunks(old: &Voxels, new: &Voxels) -> Vec<[i32; 3]> {
             changed.push(k);
         }
     }
-    around(changed, |cand| {
-        old.has_water_near(cand) || new.has_water_near(cand)
-    })
+    around(changed, |cand| old.has_water_near(cand) || new.has_water_near(cand))
 }
 
 /// Whether a chunk going from `a` to `b` may change a solid surface.
@@ -4058,10 +3662,7 @@ fn chunk_water_changed(a: Option<&Chunk>, b: Option<&Chunk>) -> bool {
 
 /// The chunks beside `changed` and themselves (a surface reads its
 /// neighbours' voxels) that `keep` accepts, sorted.
-fn around(
-    changed: impl IntoIterator<Item = [i32; 3]>,
-    keep: impl Fn([i32; 3]) -> bool,
-) -> Vec<[i32; 3]> {
+fn around(changed: impl IntoIterator<Item = [i32; 3]>, keep: impl Fn([i32; 3]) -> bool) -> Vec<[i32; 3]> {
     let mut out: rustc_hash::FxHashSet<[i32; 3]> = Default::default();
     for k in changed {
         for dz in -1..=1 {
@@ -4107,11 +3708,8 @@ impl Voxels {
         }
         // (a water surface reads the banks beside it, before and after)
         let water_near = around(water, |_| true);
-        let wet_before: rustc_hash::FxHashSet<[i32; 3]> = water_near
-            .iter()
-            .copied()
-            .filter(|&c| self.has_water_near(c))
-            .collect();
+        let wet_before: rustc_hash::FxHashSet<[i32; 3]> =
+            water_near.iter().copied().filter(|&c| self.has_water_near(c)).collect();
         for &k in keys {
             if let Some(old) = self.chunks.remove(&k) {
                 self.count -= old.voxel_count();
@@ -4121,26 +3719,15 @@ impl Voxels {
                 self.chunks.insert(k, c.clone());
             }
         }
-        let water = water_near
-            .into_iter()
-            .filter(|&c| wet_before.contains(&c) || self.has_water_near(c))
-            .collect();
-        ChunkChanges {
-            solid: around(solid, |_| true),
-            water,
-        }
+        let water = water_near.into_iter().filter(|&c| wet_before.contains(&c) || self.has_water_near(c)).collect();
+        ChunkChanges { solid: around(solid, |_| true), water }
     }
 
     /// Makes chunks `keys` what they are in `src` where `keep` accepts them
     /// and gone where it doesn't (a grid holding some of another's chunks:
     /// streamed terrain), comparing and copying only those chunks. The
     /// chunks whose voxels changed, sorted.
-    pub fn mirror_chunks(
-        &mut self,
-        src: &Voxels,
-        keys: impl IntoIterator<Item = [i32; 3]>,
-        keep: impl Fn([i32; 3]) -> bool,
-    ) -> Vec<[i32; 3]> {
+    pub fn mirror_chunks(&mut self, src: &Voxels, keys: impl IntoIterator<Item = [i32; 3]>, keep: impl Fn([i32; 3]) -> bool) -> Vec<[i32; 3]> {
         let mut changed = Vec::new();
         for k in keys {
             let want = if keep(k) { src.chunks.get(&k) } else { None };
@@ -4199,9 +3786,7 @@ pub fn materials_present(v: &Voxels) -> [bool; MATERIAL_SLOTS] {
 pub fn water_changed(old: Option<&Voxels>, new: &Voxels) -> bool {
     let Some(o) = old else { return true };
     // Native liquid extraction also depends on the solid bank samples.
-    if !o.same_solid(new) {
-        return true;
-    }
+    if !o.same_solid(new) { return true; }
     let water = |c: &Chunk| -> Vec<u16> {
         (0..CV)
             .map(|i| match c.at(i) {
@@ -4210,8 +3795,7 @@ pub fn water_changed(old: Option<&Voxels>, new: &Voxels) -> bool {
             })
             .collect()
     };
-    let keys: std::collections::HashSet<&[i32; 3]> =
-        o.chunks.keys().chain(new.chunks.keys()).collect();
+    let keys: std::collections::HashSet<&[i32; 3]> = o.chunks.keys().chain(new.chunks.keys()).collect();
     keys.into_iter().any(|k| {
         let a = o.chunks.get(k).map(water).unwrap_or_default();
         let b = new.chunks.get(k).map(water).unwrap_or_default();
@@ -4256,18 +3840,8 @@ mod tests {
         // One part-filled ground voxel with shoreline water in the sea layer.
         cells.push(([3, 6, 4], (2, 100, 57)));
         v.set_raw_many(cells);
-        let mixed = |v: &Voxels| {
-            v.chunks[&[0, 0, 0]]
-                .layers
-                .iter()
-                .filter(|l| matches!(l, Layer::Mixed(_)))
-                .count()
-        };
-        assert_eq!(
-            mixed(&v),
-            1,
-            "only the layer with the odd voxel is stored voxel by voxel"
-        );
+        let mixed = |v: &Voxels| v.chunks[&[0, 0, 0]].layers.iter().filter(|l| matches!(l, Layer::Mixed(_))).count();
+        assert_eq!(mixed(&v), 1, "only the layer with the odd voxel is stored voxel by voxel");
         assert_eq!(v.count(), 32 * 32 * 10);
         assert_eq!(v.get_raw([3, 6, 4]), (2, 100, 57));
         assert_eq!(v.get_raw([4, 6, 4]), (WATER, 255, 0));
@@ -4314,12 +3888,8 @@ mod tests {
         assert_eq!(by_box.chunk_count(), by_cell.chunk_count());
         assert_eq!(by_box.encode(), by_cell.encode());
         // Writing the exact same boxes again reports no chunk changes.
-        assert!(by_box
-            .write_raw_boxes([([12, 2, 10], [16, 3, 12], (2, 100, 57))])
-            .is_empty());
-        assert!(by_box
-            .write_raw_boxes([([-32, -2, -32], [32, 2, -4], (2, 255, 0))])
-            .is_empty());
+        assert!(by_box.write_raw_boxes([([12, 2, 10], [16, 3, 12], (2, 100, 57))]).is_empty());
+        assert!(by_box.write_raw_boxes([([-32, -2, -32], [32, 2, -4], (2, 255, 0))]).is_empty());
     }
 
     // The water mesh skips dry chunks without changing a byte of it.
@@ -4353,11 +3923,7 @@ mod tests {
         };
         let fast = bytes(build_fields_impl(&v, [false, true], true));
         let full = bytes(build_fields_impl(&v, [false, true], false));
-        assert!(
-            fast.len() > 1000,
-            "the lakes have a surface ({})",
-            fast.len()
-        );
+        assert!(fast.len() > 1000, "the lakes have a surface ({})", fast.len());
         assert_eq!(fast, full);
     }
 
@@ -4389,26 +3955,14 @@ mod tests {
                     let n = [t[0], t[1], t[2]].map(|i| m.normals[i as usize]);
                     let r = [t[0], t[1], t[2]].map(|i| m.rand[i as usize]);
                     let pb = [
-                        p[0][0].to_bits(),
-                        p[0][1].to_bits(),
-                        p[0][2].to_bits(),
-                        p[1][0].to_bits(),
-                        p[1][1].to_bits(),
-                        p[1][2].to_bits(),
-                        p[2][0].to_bits(),
-                        p[2][1].to_bits(),
-                        p[2][2].to_bits(),
+                        p[0][0].to_bits(), p[0][1].to_bits(), p[0][2].to_bits(),
+                        p[1][0].to_bits(), p[1][1].to_bits(), p[1][2].to_bits(),
+                        p[2][0].to_bits(), p[2][1].to_bits(), p[2][2].to_bits(),
                     ];
                     let nb = [
-                        n[0][0].to_bits(),
-                        n[0][1].to_bits(),
-                        n[0][2].to_bits(),
-                        n[1][0].to_bits(),
-                        n[1][1].to_bits(),
-                        n[1][2].to_bits(),
-                        n[2][0].to_bits(),
-                        n[2][1].to_bits(),
-                        n[2][2].to_bits(),
+                        n[0][0].to_bits(), n[0][1].to_bits(), n[0][2].to_bits(),
+                        n[1][0].to_bits(), n[1][1].to_bits(), n[1][2].to_bits(),
+                        n[2][0].to_bits(), n[2][1].to_bits(), n[2][2].to_bits(),
                     ];
                     tris.push((pb, nb, r));
                 }
@@ -4431,10 +3985,7 @@ mod tests {
             .iter()
             .flat_map(|m| m.positions.iter().map(|p| p[1]))
             .fold(f32::NEG_INFINITY, f32::max);
-        assert!(
-            (top - expected_top).abs() < 1e-4,
-            "top={top}, expected={expected_top}"
-        );
+        assert!((top - expected_top).abs() < 1e-4, "top={top}, expected={expected_top}");
         assert!(v.under_drawn_water([-40.0, top - 0.1, -40.0]));
         assert!(!v.under_drawn_water([-40.0, top + 0.1, -40.0]));
     }
@@ -4460,15 +4011,9 @@ mod tests {
                 .map(|t| {
                     let p = [t[0], t[1], t[2]].map(|i| pos[i as usize]);
                     [
-                        p[0][0].to_bits(),
-                        p[0][1].to_bits(),
-                        p[0][2].to_bits(),
-                        p[1][0].to_bits(),
-                        p[1][1].to_bits(),
-                        p[1][2].to_bits(),
-                        p[2][0].to_bits(),
-                        p[2][1].to_bits(),
-                        p[2][2].to_bits(),
+                        p[0][0].to_bits(), p[0][1].to_bits(), p[0][2].to_bits(),
+                        p[1][0].to_bits(), p[1][1].to_bits(), p[1][2].to_bits(),
+                        p[2][0].to_bits(), p[2][1].to_bits(), p[2][2].to_bits(),
                     ]
                 })
                 .collect();
@@ -4496,21 +4041,14 @@ mod tests {
         let mut v = Voxels::empty();
         let mut seed = 3u64;
         let mut rnd = || {
-            seed = seed
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             ((seed >> 33) as f32) / (1u64 << 31) as f32
         };
         for x in -40..40 {
             for z in -40..40 {
-                let h =
-                    6.0 + 4.0 * ((x as f32) * 0.21).sin() + 3.0 * ((z as f32) * 0.17).cos() + rnd();
+                let h = 6.0 + 4.0 * ((x as f32) * 0.21).sin() + 3.0 * ((z as f32) * 0.17).cos() + rnd();
                 for y in -4..(h as i32 + 1) {
-                    let occ = if y as f32 > h - 1.0 {
-                        h - y as f32
-                    } else {
-                        1.0
-                    };
+                    let occ = if y as f32 > h - 1.0 { h - y as f32 } else { 1.0 };
                     let mat = [1u8, 2, 5, 8][((x + z) as i32).rem_euclid(4) as usize];
                     v.set([x, y, z], mat, occ.clamp(0.05, 1.0));
                 }
@@ -4524,11 +4062,7 @@ mod tests {
         let mut nonempty = 0;
         for (key, mesh) in keys.iter().zip(&many) {
             let one = chunk_triangles(&v, *key, &cube);
-            assert_eq!(
-                bytemuck::cast_slice::<_, u8>(&one),
-                bytemuck::cast_slice::<_, u8>(mesh),
-                "chunk {key:?}"
-            );
+            assert_eq!(bytemuck::cast_slice::<_, u8>(&one), bytemuck::cast_slice::<_, u8>(mesh), "chunk {key:?}");
             nonempty += usize::from(!one.is_empty());
         }
         assert!(nonempty > 4, "meshes were made ({nonempty})");
@@ -4537,104 +4071,50 @@ mod tests {
     #[test]
     #[ignore = "requires checks/water-full-re native GPU evidence"]
     fn water_matches_native_gpu_positions() {
-        let root =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../checks/water-full-re");
-        let rows: Vec<(i32, i32, i32, String, f32, f32)> =
-            serde_json::from_slice(&std::fs::read(root.join("slope-voxels.json")).unwrap())
-                .unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../checks/water-full-re");
+        let rows: Vec<(i32,i32,i32,String,f32,f32)> = serde_json::from_slice(
+            &std::fs::read(root.join("slope-voxels.json")).unwrap()).unwrap();
         let mut v = Voxels::empty();
-        for (x, y, z, name, solid, liquid) in rows {
-            let mat = if solid > 0.0 {
-                material_index(&name).unwrap()
-            } else {
-                WATER
-            };
-            let occ = ((if solid > 0.0 { solid } else { liquid }) * 255.0).round() as u8;
-            let water = if solid > 0.0 && liquid > 0.0 {
-                (liquid * 255.0).round() as u16 + 1
-            } else {
-                0
-            };
-            let p = [x, y, z];
-            v.chunk_mut(chunk_key(p))
-                .write(local_index(p), 1, mat, occ, water);
+        for (x,y,z,name,solid,liquid) in rows {
+            let mat = if solid > 0.0 { material_index(&name).unwrap() } else { WATER };
+            let occ = ((if solid > 0.0 {solid} else {liquid})*255.0).round() as u8;
+            let water = if solid > 0.0 && liquid > 0.0 { (liquid*255.0).round() as u16+1 } else {0};
+            let p = [x,y,z];
+            v.chunk_mut(chunk_key(p)).write(local_index(p),1,mat,occ,water);
         }
         let meshes = build_water_meshes(&v);
-        let ours: Vec<_> = meshes
-            .iter()
-            .flat_map(|m| m.positions.iter().copied())
-            .collect();
-        let triangles: Vec<[[f32; 3]; 3]> = meshes
-            .iter()
-            .flat_map(|m| {
-                m.indices.chunks_exact(3).map(|t| {
-                    [
-                        m.positions[t[0] as usize],
-                        m.positions[t[1] as usize],
-                        m.positions[t[2] as usize],
-                    ]
-                })
-            })
-            .collect();
-        std::fs::write(
-            root.join("rustudio-water-triangles.json"),
-            serde_json::to_vec(&triangles).unwrap(),
-        )
-        .unwrap();
-        std::fs::write(
-            root.join("rustudio-water-positions.json"),
-            serde_json::to_vec(&ours).unwrap(),
-        )
-        .unwrap();
+        let ours: Vec<_> = meshes.iter().flat_map(|m| m.positions.iter().copied()).collect();
+        let triangles: Vec<[[f32;3];3]> = meshes.iter().flat_map(|m| m.indices.chunks_exact(3).map(|t| [m.positions[t[0] as usize],m.positions[t[1] as usize],m.positions[t[2] as usize]])).collect();
+        std::fs::write(root.join("rustudio-water-triangles.json"),serde_json::to_vec(&triangles).unwrap()).unwrap();
+        std::fs::write(root.join("rustudio-water-positions.json"),serde_json::to_vec(&ours).unwrap()).unwrap();
         let mut errors = Vec::new();
         for event in [499, 502, 505, 508, 511, 514, 517, 520] {
-            let native: Vec<[f32; 3]> = serde_json::from_slice(
-                &std::fs::read(root.join(format!("positions-{event}.json"))).unwrap(),
-            )
-            .unwrap();
+            let native: Vec<[f32;3]> = serde_json::from_slice(&std::fs::read(root.join(format!("positions-{event}.json"))).unwrap()).unwrap();
             for p in native {
-                let d = ours
-                    .iter()
-                    .map(|q| (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>())
-                    .fold(f32::INFINITY, f32::min)
-                    .sqrt();
+                let d = ours.iter().map(|q| (0..3).map(|k| (p[k]-q[k]).powi(2)).sum::<f32>()).fold(f32::INFINITY,f32::min).sqrt();
                 errors.push(d);
             }
         }
         errors.sort_by(f32::total_cmp);
-        let report = format!(
-            "samples={} ours={} median={} p95={} maximum={}\n",
-            errors.len(),
-            ours.len(),
-            errors[errors.len() / 2],
-            errors[errors.len() * 95 / 100],
-            errors.last().unwrap()
-        );
-        std::fs::write(root.join("geometry-comparison.txt"), &report).unwrap();
-        assert!(*errors.last().unwrap() < 0.12, "{report}");
+        let report = format!("samples={} ours={} median={} p95={} maximum={}\n",errors.len(),ours.len(),errors[errors.len()/2],errors[errors.len()*95/100],errors.last().unwrap());
+        std::fs::write(root.join("geometry-comparison.txt"),&report).unwrap();
+        assert!(*errors.last().unwrap() < 0.12,"{report}");
     }
 
     #[test]
     fn water_land_interface_has_no_internal_curtains() {
         let mut v = Voxels::empty();
-        for x in -4..=4 {
-            for y in -4..=0 {
-                for z in -4..=4 {
-                    v.set([x, y, z], if x <= 0 { WATER } else { 2 }, 1.0);
-                }
-            }
-        }
+        for x in -4..=4 { for y in -4..=0 { for z in -4..=4 {
+            v.set([x,y,z], if x <= 0 { WATER } else { 2 }, 1.0);
+        }}}
         let meshes = build_water_meshes(&v);
         let water = &meshes[0];
         let mut shoreline = 0;
         for tri in water.indices.chunks_exact(3) {
-            let p = [tri[0], tri[1], tri[2]].map(|i| water.positions[i as usize]);
-            let center = [0, 1, 2].map(|k| (p[0][k] + p[1][k] + p[2][k]) / 3.0);
+            let p = [tri[0],tri[1],tri[2]].map(|i| water.positions[i as usize]);
+            let center = [0,1,2].map(|k| (p[0][k]+p[1][k]+p[2][k])/3.0);
             if center[0] > 0.0 && center[0] < 5.0 && center[2].abs() < 8.0 && center[1] > -12.0 {
-                assert!(
-                    p.iter().all(|p| (p[1] - 4.0).abs() < 1e-5),
-                    "internal wall: {p:?}"
-                );
+                assert!(p.iter().all(|p| (p[1]-4.0).abs()<1e-5), "internal wall: {p:?}");
                 shoreline += 1;
             }
         }
@@ -4644,136 +4124,93 @@ mod tests {
     #[test]
     fn water_bank_changes_invalidate_water_mesh() {
         let mut before = Voxels::empty();
-        before.set([0, 0, 0], WATER, 1.0);
+        before.set([0,0,0],WATER,1.0);
         let mut after = Voxels::empty();
-        after.set([0, 0, 0], WATER, 1.0);
-        after.set([1, 0, 0], 2, 0.5);
-        assert!(water_changed(Some(&before), &after));
+        after.set([0,0,0],WATER,1.0);
+        after.set([1,0,0],2,0.5);
+        assert!(water_changed(Some(&before),&after));
     }
 
     #[test]
     fn mixed_liquid_occupancy_changes_invalidate_water_mesh() {
         let mut before = Voxels::empty();
         let mut after = Voxels::empty();
-        before.chunk_mut([0, 0, 0]).write(0, 1, 2, 127, 64);
-        after.chunk_mut([0, 0, 0]).write(0, 1, 2, 127, 192);
+        before.chunk_mut([0,0,0]).write(0,1,2,127,64);
+        after.chunk_mut([0,0,0]).write(0,1,2,127,192);
         assert!(before.same_solid(&after));
-        assert!(water_changed(Some(&before), &after));
+        assert!(water_changed(Some(&before),&after));
     }
 
     #[test]
     fn water_mixed_banks_agree_across_all_chunk_axes() {
         let mut v = Voxels::empty();
-        for z in -3i32..=36 {
-            for y in -3i32..=36 {
-                for x in -3i32..=36 {
-                    if y > 33 {
-                        continue;
-                    }
-                    let bank = x + z > 31;
-                    let occ = if bank {
-                        0.25 + (y.rem_euclid(4) as f32) * 0.25
-                    } else {
-                        1.0
-                    };
-                    v.set([x, y, z], if bank { 2 } else { WATER }, occ);
-                    if bank && y == 32 {
-                        let p = [x, y, z];
-                        let c = v.chunk_mut(chunk_key(p));
-                        c.write(local_index(p), 1, 2, 127, 192);
-                    }
-                }
+        for z in -3i32..=36 { for y in -3i32..=36 { for x in -3i32..=36 {
+            if y > 33 { continue; }
+            let bank = x + z > 31;
+            let occ = if bank { 0.25 + (y.rem_euclid(4) as f32)*0.25 } else { 1.0 };
+            v.set([x,y,z],if bank {2} else {WATER},occ);
+            if bank && y == 32 {
+                let p = [x,y,z];
+                let c = v.chunk_mut(chunk_key(p));
+                c.write(local_index(p),1,2,127,192);
             }
-        }
-        let mut a = Grid::new();
-        a.fill(&v, [0, 0, 0], true);
+        }}}
+        let mut a = Grid::new(); a.fill(&v,[0,0,0],true);
         for axis in 0..3 {
-            let mut key = [0, 0, 0];
-            key[axis] = 1;
-            let mut b = Grid::new();
-            b.fill(&v, key, true);
-            for u in 1..=CS {
-                for w in 1..=CS {
-                    let mut p = [0; 3];
-                    p[axis] = 32;
-                    p[(axis + 1) % 3] = u;
-                    p[(axis + 2) % 3] = w;
-                    let mut q = p;
-                    q[axis] = 0;
-                    let (i, j) = (pidx(p[0], p[1], p[2]), pidx(q[0], q[1], q[2]));
-                    assert_eq!(
-                        (a.water_kind[i], a.water[i]),
-                        (b.water_kind[j], b.water[j]),
-                        "axis {axis}, {p:?}"
-                    );
-                }
-            }
+            let mut key = [0,0,0];key[axis] = 1;
+            let mut b = Grid::new();b.fill(&v,key,true);
+            for u in 1..=CS { for w in 1..=CS {
+                let mut p = [0;3];p[axis]=32;p[(axis+1)%3]=u;p[(axis+2)%3]=w;
+                let mut q=p;q[axis]=0;
+                let (i,j)=(pidx(p[0],p[1],p[2]),pidx(q[0],q[1],q[2]));
+                assert_eq!((a.water_kind[i],a.water[i]),(b.water_kind[j],b.water[j]),"axis {axis}, {p:?}");
+            }}
         }
     }
 
     #[test]
     fn water_bank_extension_agrees_across_chunk_seam() {
         let mut v = Voxels::empty();
-        for x in 28..=35 {
-            for z in -2..=2 {
-                for y in -2..=0 {
-                    v.set([x, y, z], if x <= 30 { WATER } else { 2 }, 1.0);
-                }
-            }
-        }
+        for x in 28..=35 { for z in -2..=2 { for y in -2..=0 {
+            v.set([x,y,z], if x <= 30 { WATER } else { 2 }, 1.0);
+        }}}
         let mut a = Grid::new();
         let mut b = Grid::new();
-        a.fill(&v, [0, 0, 0], true);
-        b.fill(&v, [1, 0, 0], true);
-        assert_eq!(a.water_kind[pidx(32, 1, 1)], 1);
-        assert_eq!(a.water[pidx(32, 1, 1)], b.water[pidx(0, 1, 1)]);
-        assert_eq!(
-            a.cell_vertex(1, [32, 1, 1], [0, 0, 0]).0,
-            b.cell_vertex(1, [0, 1, 1], [1, 0, 0]).0
-        );
+        a.fill(&v, [0,0,0], true);
+        b.fill(&v, [1,0,0], true);
+        assert_eq!(a.water_kind[pidx(32,1,1)], 1);
+        assert_eq!(a.water[pidx(32,1,1)], b.water[pidx(0,1,1)]);
+        assert_eq!(a.cell_vertex(1,[32,1,1],[0,0,0]).0,
+                   b.cell_vertex(1,[0,1,1],[1,0,0]).0);
     }
 
     #[test]
     fn water_surface_keeps_its_level_beside_a_higher_bank() {
         let mut v = Voxels::empty();
-        for x in -3..=3 {
-            for z in -3..=3 {
-                for y in -3..=2 {
-                    if x > 0 {
-                        v.set([x, y, z], 2, 1.0);
-                    } else if y <= 0 {
-                        v.set([x, y, z], WATER, 1.0);
-                    }
-                }
-            }
-        }
+        for x in -3..=3 { for z in -3..=3 { for y in -3..=2 {
+            if x > 0 { v.set([x,y,z], 2, 1.0); }
+            else if y <= 0 { v.set([x,y,z], WATER, 1.0); }
+        }}}
         let mut g = Grid::new();
-        g.fill(&v, [0, 0, 0], true);
-        let (p, _) = g.cell_vertex(1, [1, 1, 1], [0, 0, 0]);
-        assert!((p[1] - 6.0).abs() < 1e-6, "bank must not lift water: {p:?}");
-        assert!(
-            g.water[pidx(2, 1, 1)] >= ISO,
-            "water must overlap the occupied bank"
-        );
+        g.fill(&v, [0,0,0], true);
+        let (p, _) = g.cell_vertex(1, [1,1,1], [0,0,0]);
+        assert!((p[1]-6.0).abs() < 1e-6, "bank must not lift water: {p:?}");
+        assert!(g.water[pidx(2,1,1)] >= ISO, "water must overlap the occupied bank");
     }
 
     #[test]
     fn water_shoreline_continues_across_solid_samples() {
         let mut voxels = Voxels::empty();
         // A level lake meets a level bank at x=1, including a chunk seam.
-        for x in -2..=3 {
-            for z in -2..=3 {
-                voxels.set([x, 0, z], if x <= 0 { WATER } else { 2 }, 1.0);
-            }
-        }
+        for x in -2..=3 { for z in -2..=3 {
+            voxels.set([x, 0, z], if x <= 0 { WATER } else { 2 }, 1.0);
+        }}
         let mut grid = Grid::new();
         grid.fill(&voxels, [0, 0, 0], true);
         let (water, _) = grid.cell_vertex(1, [1, 1, 1], [0, 0, 0]);
         let (land, _) = grid.cell_vertex(0, [2, 1, 1], [0, 0, 0]);
-        assert!(
-            (water[1] - land[1]).abs() < 1e-6,
-            "shoreline must not retract down toward the solid bank: {water:?} {land:?}"
-        );
+        assert!((water[1] - land[1]).abs() < 1e-6,
+            "shoreline must not retract down toward the solid bank: {water:?} {land:?}");
         assert!(water.iter().all(|v| v.is_finite()));
     }
     use super::*;
@@ -4789,32 +4226,24 @@ mod tests {
         }
         let blades = grass_blades(&v, [0, 0, 0], 0.7);
         assert!(!blades.is_empty());
-        assert_eq!(
-            bytemuck::cast_slice::<_, u8>(&blades),
-            bytemuck::cast_slice::<_, u8>(&grass_blades(&v, [0, 0, 0], 0.7))
-        );
+        assert_eq!(bytemuck::cast_slice::<_, u8>(&blades),
+            bytemuck::cast_slice::<_, u8>(&grass_blades(&v, [0, 0, 0], 0.7)));
         let taller = grass_blades(&v, [0, 0, 0], 0.6999);
         assert_eq!(blades.len(), taller.len());
         // Native template allocation is per triangle, including small faces.
         let surface = chunk_triangles(&v, [0, 0, 0], &|_| false);
-        let eligible_area: f32 = surface
-            .chunks_exact(3)
-            .filter_map(|t| {
-                let a = glam::Vec3::from(t[0].pos);
-                let n = (glam::Vec3::from(t[1].pos) - a).cross(glam::Vec3::from(t[2].pos) - a);
-                (n.y / n.length() >= 0.7).then_some(n.length() * 0.5)
-            })
-            .sum();
+        let eligible_area: f32 = surface.chunks_exact(3).filter_map(|t| {
+            let a = glam::Vec3::from(t[0].pos);
+            let n = (glam::Vec3::from(t[1].pos) - a).cross(glam::Vec3::from(t[2].pos) - a);
+            (n.y / n.length() >= 0.7).then_some(n.length() * 0.5)
+        }).sum();
         let count = blades.len() / 3;
         assert!(eligible_area > 0.0);
-        let eligible = surface
-            .chunks_exact(3)
-            .filter(|t| {
-                let a = glam::Vec3::from(t[0].pos);
-                let n = (glam::Vec3::from(t[1].pos) - a).cross(glam::Vec3::from(t[2].pos) - a);
-                n.y / n.length() >= 0.7
-            })
-            .count();
+        let eligible = surface.chunks_exact(3).filter(|t| {
+            let a = glam::Vec3::from(t[0].pos);
+            let n = (glam::Vec3::from(t[1].pos)-a).cross(glam::Vec3::from(t[2].pos)-a);
+            n.y / n.length() >= 0.7
+        }).count();
         // Four domains have Q14=16383: one fewer real blade in each batch.
         assert_eq!(eligible, 32);
         assert_eq!(count, eligible * (13 + 16) - 8);
@@ -4836,34 +4265,16 @@ mod tests {
             let root = (glam::Vec3::from(blade[0].pos) + glam::Vec3::from(blade[1].pos)) * 0.5;
             roots.insert(root.to_array().map(f32::to_bits));
             let expected = (glam::Vec3::from(blade[1].pos) - glam::Vec3::from(blade[0].pos))
-                .cross(glam::Vec3::from(blade[2].pos) - root)
-                .normalize();
-            let normal = glam::Vec3::new(
-                blade[0].normal[0] as f32,
-                blade[0].normal[1] as f32,
-                blade[0].normal[2] as f32,
-            ) / 127.0;
+                .cross(glam::Vec3::from(blade[2].pos) - root).normalize();
+            let normal = glam::Vec3::new(blade[0].normal[0] as f32, blade[0].normal[1] as f32, blade[0].normal[2] as f32) / 127.0;
             assert!(normal.dot(expected) > 0.99, "blade normal follows its face");
             let height = blade[2].pos[1] - root.y;
-            assert!((0.85 * 1.65 * scale * 40.0_f32.to_radians().cos() - 1e-5
-                ..=3.8 * scale + 1e-5)
-                .contains(&height));
+            assert!((0.85 * 1.65 * scale * 40.0_f32.to_radians().cos() - 1e-5..=3.8 * scale + 1e-5).contains(&height));
             let width = glam::Vec3::from(blade[1].pos).distance(glam::Vec3::from(blade[0].pos));
-            assert!((0.85 * 0.2 * scale - 2.0 * 3.0_f32.sqrt() / 512.0
-                ..=0.6 * scale + 2.0 * 3.0_f32.sqrt() / 512.0)
-                .contains(&width));
-            assert!(
-                (tall[2].pos[1]
-                    - root.y
-                    - ((0.45 + 0.825 * 0.6999) / (0.45 + 0.825 * 0.7)) * height)
-                    .abs()
-                    < 8.0 / 512.0
-            );
+            assert!((0.85 * 0.2 * scale - 2.0 * 3.0_f32.sqrt() / 512.0..=0.6 * scale + 2.0 * 3.0_f32.sqrt() / 512.0).contains(&width));
+            assert!((tall[2].pos[1] - root.y - ((0.45 + 0.825 * 0.6999) / (0.45 + 0.825 * 0.7)) * height).abs() < 8.0 / 512.0);
         }
-        assert!(
-            roots.len() > blades.len() / 6,
-            "blades must not pile up at one root"
-        );
+        assert!(roots.len() > blades.len() / 6, "blades must not pile up at one root");
         if std::env::var_os("RUSTUDIO_GRASS_MEASURE").is_some() {
             for batch in 0..=1 {
                 let mut ranges = [[f32::INFINITY, f32::NEG_INFINITY]; 3];
@@ -4871,10 +4282,7 @@ mod tests {
                     let a = glam::Vec3::from(b[0].pos);
                     let c = glam::Vec3::from(b[1].pos);
                     let root = (a + c) * 0.5;
-                    for (i, v) in [root.y, a.distance(c), b[2].pos[1] - root.y]
-                        .into_iter()
-                        .enumerate()
-                    {
+                    for (i, v) in [root.y, a.distance(c), b[2].pos[1] - root.y].into_iter().enumerate() {
                         ranges[i][0] = ranges[i][0].min(v);
                         ranges[i][1] = ranges[i][1].max(v);
                     }
@@ -4882,70 +4290,47 @@ mod tests {
                 println!("batch={batch} root_y/width/vertical_height={ranges:?}");
             }
         }
+
     }
 
     #[test]
     fn mixed_grass_faces_remain_decoration_candidates() {
         let mut v = Voxels::empty();
-        for x in -2..=5 {
-            for z in -2..=5 {
-                v.set([x, 0, z], if x < 2 { 2 } else { 8 }, 1.0);
-            }
-        }
+        for x in -2..=5 { for z in -2..=5 {
+            v.set([x, 0, z], if x < 2 { 2 } else { 8 }, 1.0);
+        }}
         let surface = chunk_triangles(&v, [0, 0, 0], &|_| false);
-        let mixed: Vec<_> = surface
-            .chunks_exact(3)
-            .filter(|t| {
-                t[0].palette[..3].iter().any(|&p| p / 3 == 2)
-                    && t[0].palette[..3].iter().any(|&p| p / 3 != 2)
-            })
-            .collect();
+        let mixed: Vec<_> = surface.chunks_exact(3).filter(|t|
+            t[0].palette[..3].iter().any(|&p| p / 3 == 2) &&
+            t[0].palette[..3].iter().any(|&p| p / 3 != 2)).collect();
         assert!(!mixed.is_empty());
-        for t in mixed {
-            assert!(chunk_has_grass_top(t));
-        }
+        for t in mixed { assert!(chunk_has_grass_top(t)); }
         let blades = grass_blades(&v, [0, 0, 0], 0.7);
         assert!(blades.iter().all(|v| v.pos.iter().all(|x| x.is_finite())));
         // Mixed weights shrink geometry, rather than rejecting the whole face.
-        assert!(blades.chunks_exact(3).any(|b| glam::Vec3::from(b[0].pos)
-            .distance(glam::Vec3::from(b[1].pos))
-            < 0.2 * (0.45 + 0.825 * 0.7)));
+        assert!(blades.chunks_exact(3).any(|b|
+            glam::Vec3::from(b[0].pos).distance(glam::Vec3::from(b[1].pos)) < 0.2 * (0.45+0.825*0.7)));
     }
 
     #[test]
     fn decoration_ownership_matches_accepted_native_source_cells() {
         let rows: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/grass/decoration-regression.json"
-        ))
-        .unwrap();
+            "../../../tests/fixtures/grass/decoration-regression.json")).unwrap();
         for row in rows.as_array().unwrap() {
             let raw = std::array::from_fn(|i| {
                 let r = &row["raw"][i];
                 (r[0].as_u64().unwrap() as u8, r[1].as_u64().unwrap() as u8)
             });
-            assert_eq!(
-                decoration_owner(raw),
-                row["native"].as_u64().unwrap() as u8,
-                "source cell {:?}",
-                row["cell"]
-            );
+            assert_eq!(decoration_owner(raw), row["native"].as_u64().unwrap() as u8,
+                "source cell {:?}", row["cell"]);
             let mut grid = Grid::new();
-            for (offset, (material, occupancy)) in [0, 1, 1 + P, P, PP, PP + 1, PP + 1 + P, PP + P]
-                .into_iter()
-                .zip(raw)
-            {
+            for (offset, (material, occupancy)) in
+                [0, 1, 1 + P, P, PP, PP + 1, PP + 1 + P, PP + P].into_iter().zip(raw) {
                 let p = pidx(1, 1, 1) + offset;
                 grid.mat[p] = material;
-                grid.solid[p] = if material > 1 {
-                    0.5 + 0.5 * occupancy_from_byte(occupancy)
-                } else {
-                    0.0
-                };
+                grid.solid[p] = if material > 1 { 0.5 + 0.5 * occupancy_from_byte(occupancy) } else { 0.0 };
             }
-            assert_eq!(
-                grid.decoration_material([1, 1, 1]),
-                row["native"].as_u64().unwrap() as u8
-            );
+            assert_eq!(grid.decoration_material([1, 1, 1]), row["native"].as_u64().unwrap() as u8);
         }
     }
 
@@ -4973,11 +4358,7 @@ mod tests {
         let mut v = Voxels::empty();
         // A 64 × 8 × 64 slab of Grass whose top is at y = 2 (half a voxel up).
         v.fill([-32.0, -6.0, -32.0], [32.0, 2.0, 32.0], 2, |c| {
-            let q = [
-                c[0].abs() - 32.0,
-                (c[1] + 2.0).abs() - 4.0,
-                c[2].abs() - 32.0,
-            ];
+            let q = [c[0].abs() - 32.0, (c[1] + 2.0).abs() - 4.0, c[2].abs() - 32.0];
             let out = q.map(|x| x.max(0.0));
             (out[0] * out[0] + out[1] * out[1] + out[2] * out[2]).sqrt()
                 + q[0].max(q[1]).max(q[2]).min(0.0)
@@ -4993,10 +4374,7 @@ mod tests {
         assert_eq!(v.get(5, -1, 5), (2, 1.0), "inside the slab: full Grass");
         let (m, top) = v.get(5, 0, 5);
         assert_eq!(m, 2);
-        assert!(
-            (top - 0.5).abs() < 0.02,
-            "the slab's top voxel is half full: {top}"
-        );
+        assert!((top - 0.5).abs() < 0.02, "the slab's top voxel is half full: {top}");
         assert_eq!(v.get(5, 1, 5).0, 0, "above the slab: Air");
         assert_eq!(v.get(10, 0, 0).0, 6, "the ball is Sand");
         assert!(v.get(0, -1, 0).1 < 1.0, "the Air ball carved the slab");
@@ -5353,7 +4731,7 @@ mod tests {
 
     #[test]
     fn studio_cell_hash_matches_the_exe() {
-        // Vectors from Studio 0.744's mesher (Studio).
+        // Vectors from Studio 0.744's mesher .
         for (gc, h) in [
             ([0, 0, 0], 0xbbd5_f441u32),
             ([1, 0, 0], 0x8bda_f8ed),
@@ -5398,18 +4776,13 @@ mod tests {
         ] {
             assert_eq!(studio_axis(n, cube), axis, "{n:?} cube {cube}");
         }
-        assert_eq!(
-            (0..18).map(face_of_axis).collect::<Vec<_>>(),
-            [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2]
-        );
+        assert_eq!((0..18).map(face_of_axis).collect::<Vec<_>>(),
+            [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2]);
         // The U / V tables are unit length but for 0.7 on the diagonals.
         for i in 0..18 {
             for t in [AXIS_U[i], AXIS_V[i]] {
                 let l = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
-                assert!(
-                    (l - 1.0).abs() < 1e-6 || (l - 0.98995).abs() < 1e-4,
-                    "{i}: {l}"
-                );
+                assert!((l - 1.0).abs() < 1e-6 || (l - 0.98995).abs() < 1e-4, "{i}: {l}");
             }
         }
     }
@@ -5478,10 +4851,8 @@ mod tests {
             .positions
             .iter()
             .all(|p| p[0] >= 6.0 - 1e-4 || p[2] >= 18.0 - 1e-4));
-        assert!(
-            water.positions.iter().any(|p| p[0] < 14.0 && p[2] < 18.0),
-            "touching water must cover the bank intersection"
-        );
+        assert!(water.positions.iter().any(|p| p[0] < 14.0 && p[2] < 18.0),
+            "touching water must cover the bank intersection");
         let (pos, idx) = collision_mesh(&meshes);
         assert!(!pos.is_empty() && idx.len() % 3 == 0);
     }
@@ -5521,9 +4892,7 @@ mod tests {
     #[test]
     fn coarse_levels_mesh_scaled_and_mark_their_neighbours() {
         let rock = material_index("Rock").unwrap();
-        let cells: Vec<_> = (0..27)
-            .map(|i| ([i % 3, i / 3 % 3, i / 9], (rock, 255, 0)))
-            .collect();
+        let cells: Vec<_> = (0..27).map(|i| ([i % 3, i / 3 % 3, i / 9], (rock, 255, 0))).collect();
         let cube = |_: u8| false;
         let mut fine = LodTerrain::default();
         fine.write(0, cells.clone());
@@ -5531,16 +4900,8 @@ mod tests {
         coarse.write(3, cells);
         // The chunk of cell (0, 0, 0) and the 26 around it.
         assert_eq!(coarse.dirty.len(), 27);
-        assert!(
-            coarse.dirty.contains(&(3, [-1, -1, -1])) && coarse.dirty.contains(&(3, [1, 1, 1]))
-        );
-        let mesh = |t: &mut LodTerrain| {
-            t.take_meshes(&cube)
-                .into_iter()
-                .find(|m| m.key == [0, 0, 0])
-                .unwrap()
-                .solid
-        };
+        assert!(coarse.dirty.contains(&(3, [-1, -1, -1])) && coarse.dirty.contains(&(3, [1, 1, 1])));
+        let mesh = |t: &mut LodTerrain| t.take_meshes(&cube).into_iter().find(|m| m.key == [0, 0, 0]).unwrap().solid;
         let (a, b) = (mesh(&mut fine), mesh(&mut coarse));
         assert!(!a.is_empty());
         assert!(coarse.dirty.is_empty());
@@ -5553,31 +4914,18 @@ mod tests {
 
     #[test]
     fn coarse_water_keeps_its_drop_below_the_surface() {
-        let cells: Vec<_> = (0..9)
-            .map(|i| ([i % 3, 0, i / 3], (WATER, 255, 0)))
-            .collect();
+        let cells: Vec<_> = (0..9).map(|i| ([i % 3, 0, i / 3], (WATER, 255, 0))).collect();
         let water = |level: u8| {
             let mut t = LodTerrain::default();
             t.write(level, cells.clone());
-            let m = t
-                .take_meshes(&|_| false)
-                .into_iter()
-                .find(|m| m.key == [0, 0, 0])
-                .unwrap();
+            let m = t.take_meshes(&|_| false).into_iter().find(|m| m.key == [0, 0, 0]).unwrap();
             assert!(m.solid.is_empty());
             m.water.expect("a water surface").positions
         };
         let (a, b) = (water(0), water(3));
         assert_eq!(a.len(), b.len());
         for (a, b) in a.iter().zip(&b) {
-            assert_eq!(
-                [
-                    a[0] * 8.0,
-                    (a[1] + WATER_RAY_DROP) * 8.0 - WATER_RAY_DROP,
-                    a[2] * 8.0
-                ],
-                *b
-            );
+            assert_eq!([a[0] * 8.0, (a[1] + WATER_RAY_DROP) * 8.0 - WATER_RAY_DROP, a[2] * 8.0], *b);
         }
     }
 
@@ -5640,9 +4988,7 @@ mod tests {
         v.clear();
         v.set_raw_many([([0, 0, 0], (rock, 64, 0))]);
         // Carve centered at x = 6 (dist to cell 0 center x = 2 is 4 -> share = 0.5 - (4 - 3)/4 = 0.25 -> left = 0.75 > 65/256).
-        v.fill([3.0, 0.0, 0.0], [9.0, 4.0, 4.0], 0, |c| {
-            (c[0] - 6.0).abs() - 3.0
-        });
+        v.fill([3.0, 0.0, 0.0], [9.0, 4.0, 4.0], 0, |c| (c[0] - 6.0).abs() - 3.0);
         assert_eq!(v.get_raw([0, 0, 0]), (rock, 64, 0));
     }
 
@@ -5653,14 +4999,8 @@ mod tests {
         assert_eq!(Voxels::world_to_cell([0.0, 0.0, 0.0]), [0, 0, 0]);
         assert_eq!(Voxels::world_to_cell([3.99, 4.0, 7.99]), [0, 1, 1]);
         assert_eq!(Voxels::world_to_cell([-0.01, -4.0, -4.01]), [-1, -1, -2]);
-        assert_eq!(
-            Voxels::cell_corner_to_world([-1, -2, 3]),
-            [-4.0, -8.0, 12.0]
-        );
-        assert_eq!(
-            Voxels::cell_center_to_world([-1, -2, 3]),
-            [-2.0, -6.0, 14.0]
-        );
+        assert_eq!(Voxels::cell_corner_to_world([-1, -2, 3]), [-4.0, -8.0, 12.0]);
+        assert_eq!(Voxels::cell_center_to_world([-1, -2, 3]), [-2.0, -6.0, 14.0]);
 
         let mut v = Voxels::empty();
         v.set([0, 0, 0], grass, 1.0);
@@ -5693,360 +5033,133 @@ mod tests {
 
 #[test]
 #[ignore = "reads local evidence under checks/"]
-fn grass_native_domain_fixtures() {
-    use crate::terrain;
-    let base = std::path::Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../checks/grass-full-re/domain-fixtures"
-    ));
-    for name in ["flat", "slope"] {
-        let d = std::fs::read(base.join(format!("{name}-voxels.bin"))).unwrap();
-        let mut v = terrain::Voxels::empty();
-        for r in d.chunks_exact(20) {
-            let i = |o| i32::from_le_bytes(r[o..o + 4].try_into().unwrap());
-            let occ = f32::from_le_bytes(r[16..20].try_into().unwrap());
-            v.set_raw_many([(
-                [i(0), i(4), i(8)],
-                (
-                    if i(12) == 1280 { 2 } else { 0 },
-                    (occ * 256.0 - 1.0).max(0.0) as u8,
-                    0,
-                ),
-            )]);
-        }
-        let mut tris = Vec::new();
-        let mut grass = Vec::new();
-        for y in -1..=0 {
-            for x in -1..=0 {
-                for z in -1..=0 {
-                    let key = [x, y, z];
-                    tris.extend(terrain::chunk_triangles(&v, key, &|_| false));
-                    grass.extend(terrain::grass_blades(&v, key, 0.7));
-                }
-            }
-        }
-        std::fs::write(
-            base.join(format!("{name}-rust-tris.bin")),
-            bytemuck::cast_slice(&tris),
-        )
-        .unwrap();
-        std::fs::write(
-            base.join(format!("{name}-rust-grass.bin")),
-            bytemuck::cast_slice(&grass),
-        )
-        .unwrap();
-        println!(
-            "{name} {} tris {} grass vertices stride {}",
-            tris.len() / 3,
-            grass.len(),
-            std::mem::size_of::<terrain::TerrainVertex>()
-        );
-        assert_eq!(grass.len() / 6, if name == "flat" { 3694 } else { 6226 });
-        let captures: &[(usize, [f32; 3], bool)] = if name == "flat" {
-            &[(6, [32., 32., 32.], false), (7, [32., 32., 32.], true)]
-        } else {
-            &[
-                (8, [32., 32., 32.], false),
-                (9, [32., 32., 32.], true),
-                (10, [32., -32., 32.], true),
-                (11, [32., -32., 32.], false),
-            ]
-        };
-        // Compare source to native as well: native allocation contains filler copies.
-        for blade in grass.chunks_exact(6) {
-            let near = blade[0].axis[3] != 0;
-            assert!(
-                captures
-                    .iter()
-                    .filter(|c| c.2 == near)
-                    .any(|&(capture, origin, _)| {
-                        let native =
-                            std::fs::read(base.join(format!("output-{capture}-0.bin"))).unwrap();
-                        native.chunks_exact(36).any(|n| {
-                            (0..3).all(|v| {
-                                (0..3).all(|axis| {
-                                    let p = i16::from_le_bytes(
-                                        n[v * 12 + axis * 2..v * 12 + axis * 2 + 2]
-                                            .try_into()
-                                            .unwrap(),
-                                    ) as f32
-                                        / 512.0
-                                        + origin[axis];
-                                    (blade[v].pos[axis] - p).abs() <= 2.0 / 512.0
-                                })
-                            })
-                        })
-                    }),
-                "{name}: source blade without native counterpart"
-            );
-        }
-        for &(capture, origin, near) in captures {
-            let native = std::fs::read(base.join(format!("output-{capture}-0.bin"))).unwrap();
-            for (ordinal, blade) in native.chunks_exact(36).enumerate() {
-                let positions: [[f32; 3]; 3] = std::array::from_fn(|v| {
-                    std::array::from_fn(|axis| {
-                        i16::from_le_bytes(
-                            blade[v * 12 + axis * 2..v * 12 + axis * 2 + 2]
-                                .try_into()
-                                .unwrap(),
-                        ) as f32
-                            / 512.0
-                            + origin[axis]
-                    })
-                });
-                assert!(
-                    grass
-                        .chunks_exact(6)
-                        .filter(|v| (v[0].axis[3] != 0) == near)
-                        .any(|v| (0..3).all(|corner| (0..3)
-                            .all(|axis| (v[corner].pos[axis] - positions[corner][axis]).abs()
-                                <= 2.0 / 512.0))),
-                    "{name} capture {capture} blade {ordinal}"
-                );
-            }
-        }
-    }
+fn grass_native_domain_fixtures(){
+ use crate::terrain;
+ let base=std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../checks/grass-full-re/domain-fixtures"));
+ for name in ["flat","slope"] {
+ let d=std::fs::read(base.join(format!("{name}-voxels.bin"))).unwrap();let mut v=terrain::Voxels::empty();
+ for r in d.chunks_exact(20){let i=|o|i32::from_le_bytes(r[o..o+4].try_into().unwrap());let occ=f32::from_le_bytes(r[16..20].try_into().unwrap());v.set_raw_many([([i(0),i(4),i(8)],(if i(12)==1280 {2}else{0},(occ*256.0-1.0).max(0.0) as u8,0))]);}
+ let mut tris=Vec::new();let mut grass=Vec::new();for y in -1..=0 {for x in -1..=0 {for z in -1..=0 {let key=[x,y,z];tris.extend(terrain::chunk_triangles(&v,key,&|_|false));grass.extend(terrain::grass_blades(&v,key,0.7));}}}
+ std::fs::write(base.join(format!("{name}-rust-tris.bin")),bytemuck::cast_slice(&tris)).unwrap();std::fs::write(base.join(format!("{name}-rust-grass.bin")),bytemuck::cast_slice(&grass)).unwrap();println!("{name} {} tris {} grass vertices stride {}",tris.len()/3,grass.len(),std::mem::size_of::<terrain::TerrainVertex>());
+ assert_eq!(grass.len()/6, if name=="flat" {3694} else {6226});
+ let captures: &[(usize,[f32;3],bool)] = if name=="flat" { &[(6,[32.,32.,32.],false),(7,[32.,32.,32.],true)] } else { &[(8,[32.,32.,32.],false),(9,[32.,32.,32.],true),(10,[32.,-32.,32.],true),(11,[32.,-32.,32.],false)] };
+ // Compare source to native as well: native allocation contains filler copies.
+ for blade in grass.chunks_exact(6) {
+  let near = blade[0].axis[3] != 0;
+  assert!(captures.iter().filter(|c|c.2==near).any(|&(capture,origin,_)| {
+   let native=std::fs::read(base.join(format!("output-{capture}-0.bin"))).unwrap();
+   native.chunks_exact(36).any(|n|(0..3).all(|v|(0..3).all(|axis| {
+    let p=i16::from_le_bytes(n[v*12+axis*2..v*12+axis*2+2].try_into().unwrap()) as f32/512.0+origin[axis];
+    (blade[v].pos[axis]-p).abs()<=2.0/512.0
+   })))
+  }),"{name}: source blade without native counterpart");
+ }
+ for &(capture,origin,near) in captures {
+  let native=std::fs::read(base.join(format!("output-{capture}-0.bin"))).unwrap();
+  for (ordinal,blade) in native.chunks_exact(36).enumerate() {
+   let positions: [[f32;3];3] = std::array::from_fn(|v|std::array::from_fn(|axis|i16::from_le_bytes(blade[v*12+axis*2..v*12+axis*2+2].try_into().unwrap()) as f32/512.0+origin[axis]));
+   assert!(grass.chunks_exact(6).filter(|v| (v[0].axis[3]!=0)==near).any(|v| (0..3).all(|corner|(0..3).all(|axis|(v[corner].pos[axis]-positions[corner][axis]).abs()<=2.0/512.0))),"{name} capture {capture} blade {ordinal}");
+  }
+ }
+
+ }
 }
 
 #[test]
 #[ignore = "retained mixed-material native ownership investigation"]
 fn grass_mixed_material_ownership_probe() {
-    let base = std::env::var_os("MIXED_PROBE_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::PathBuf::from(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../checks/grass-full-re/mixed-material"
-            ))
-        });
-    for name in ["sand", "flat", "slope", "transition"] {
-        let d = std::fs::read(base.join(format!("{name}-voxels.bin"))).unwrap();
-        let mut v = Voxels::empty();
-        for r in d.chunks_exact(20) {
-            let i = |o| i32::from_le_bytes(r[o..o + 4].try_into().unwrap());
-            let occ = f32::from_le_bytes(r[16..20].try_into().unwrap());
-            let mat = match i(12) {
-                1280 => 2,
-                1296 => 6,
-                1792 | 0 => 0,
-                m => panic!("unmapped material {m}"),
-            };
-            v.set_raw_many([(
-                [i(0), i(4), i(8)],
-                (mat, (occ * 256.0 - 1.0).max(0.0) as u8, 0),
-            )]);
-        }
-        let mut rows = Vec::new();
-        for ky in -1..=0 {
-            for kx in -1..=0 {
-                for kz in -1..=0 {
-                    let key = [kx, ky, kz];
-                    let mut g = Grid::new();
-                    g.fill(&v, key, false);
-                    for z in 0..P - 1 {
-                        for y in 0..P - 1 {
-                            for x in 0..P - 1 {
-                                let c = [x, y, z];
-                                let (pos, _) = g.cell_vertex(0, c, key);
-                                let gc =
-                                    [0, 1, 2].map(|a| (key[a] << CHUNK_SHIFT) + c[a] as i32 - 1);
-                                rows.push(
-                                    serde_json::json!({"pos":pos,"gc":gc,"mat":g.cell_material(c)}),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        std::fs::write(
-            base.join(format!("{name}-source-cells.json")),
-            serde_json::to_vec(&rows).unwrap(),
-        )
-        .unwrap();
-    }
+ let base=std::env::var_os("MIXED_PROBE_DIR").map(std::path::PathBuf::from)
+  .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../checks/grass-full-re/mixed-material")));
+ for name in ["sand","flat","slope","transition"] {
+  let d=std::fs::read(base.join(format!("{name}-voxels.bin"))).unwrap();
+  let mut v=Voxels::empty();
+  for r in d.chunks_exact(20) {
+   let i=|o|i32::from_le_bytes(r[o..o+4].try_into().unwrap());
+   let occ=f32::from_le_bytes(r[16..20].try_into().unwrap());
+   let mat=match i(12) {1280=>2,1296=>6,1792|0=>0,m=>panic!("unmapped material {m}")};
+   v.set_raw_many([([i(0),i(4),i(8)],(mat,(occ*256.0-1.0).max(0.0) as u8,0))]);
+  }
+  let mut rows=Vec::new();
+  for ky in -1..=0 {for kx in -1..=0 {for kz in -1..=0 {
+   let key=[kx,ky,kz];let mut g=Grid::new();g.fill(&v,key,false);
+   for z in 0..P-1 {for y in 0..P-1 {for x in 0..P-1 {
+    let c=[x,y,z];let (pos,_)=g.cell_vertex(0,c,key);
+    let gc=[0,1,2].map(|a|(key[a]<<CHUNK_SHIFT)+c[a] as i32-1);
+    rows.push(serde_json::json!({"pos":pos,"gc":gc,"mat":g.cell_material(c)}));
+   }}}
+  }}}
+  std::fs::write(base.join(format!("{name}-source-cells.json")),serde_json::to_vec(&rows).unwrap()).unwrap();
+ }
 }
 
 #[test]
 #[ignore = "reads local evidence under checks/"]
 fn grass_atomic_mixed_boundary_export() {
-    let base = std::path::Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../checks/grass-full-re/mixed-atomic"
-    ));
+ let base=std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../checks/grass-full-re/mixed-atomic"));
 
-    for name in ["slope", "slope-plus", "slope-minus"] {
-        let d = std::fs::read(base.join(format!("{name}-packed.bin"))).unwrap();
-        let mut vox = Voxels::empty();
-        vox.set_raw_many(d.chunks_exact(16).map(|r| {
-            let c = std::array::from_fn(|a| {
-                i32::from_le_bytes(r[a * 4..a * 4 + 4].try_into().unwrap())
-            });
-            (c, (r[12], r[13], 0))
-        }));
-        let mut domains = Vec::new();
-        for y in -1..=0 {
-            for x in -1..=0 {
-                for z in -1..=0 {
-                    for t in chunk_triangles_impl(&vox, [x, y, z], &|_| false, true).chunks_exact(3)
-                    {
-                        let a = glam::Vec3::from(t[0].pos);
-                        let b = glam::Vec3::from(t[1].pos);
-                        let c = glam::Vec3::from(t[2].pos);
-                        let n = (b - a).cross(c - a);
-                        if n.length() < 0.0002
-                            || n.y / n.length() < 0.7
-                            || t[0].palette[..3].iter().all(|p| p / 3 != 2)
-                        {
-                            continue;
-                        }
-                        let xyz = [t[0].pos, t[1].pos, t[2].pos];
-                        let indicators =
-                            std::array::from_fn(
-                                |i| if t[0].palette[i] / 3 == 2 { 1.0 } else { 0.0 },
-                            );
-                        let q14 = (crate::grass_stream::material_weight(xyz, indicators) * 16384.0)
-                            as i32;
-                        domains.push(serde_json::json!({"xyz":xyz,"q14":q14}));
-                    }
-                }
-            }
-        }
-        std::fs::write(
-            base.join(format!("{name}-domains.json")),
-            serde_json::to_vec(&domains).unwrap(),
-        )
-        .unwrap();
-        let mut blades = Vec::new();
-        for y in -1..=0 {
-            for x in -1..=0 {
-                for z in -1..=0 {
-                    blades.extend(grass_blades(&vox, [x, y, z], 0.7));
-                }
-            }
-        }
-        std::fs::write(
-            base.join(format!("{name}-rust-grass.bin")),
-            bytemuck::cast_slice(&blades),
-        )
-        .unwrap();
-        let start = match name {
-            "slope" => 0,
-            "slope-plus" => 4,
-            _ => 8,
-        };
-        let mut native_blades = Vec::new();
-        for capture in start..start + 4 {
-            let origin = [
-                32.0,
-                if matches!(capture, 0 | 1 | 6 | 7 | 10 | 11) {
-                    -32.0
-                } else {
-                    32.0
-                },
-                32.0,
-            ];
-            let input = std::fs::read(base.join(format!("input-{capture}.bin"))).unwrap();
-            for r in input.chunks_exact(28) {
-                let f = |i: usize| {
-                    i16::from_le_bytes(r[i * 2..i * 2 + 2].try_into().unwrap()) as f32 / 512.0
-                };
-                let xyz: [[f32; 3]; 3] = std::array::from_fn(|v| {
-                    std::array::from_fn(|a| {
-                        origin[a] + f(a) + if v == 0 { 0.0 } else { f(v * 3 + a) }
-                    })
-                });
-                let q = u16::from_le_bytes(r[18..20].try_into().unwrap());
-                assert!(
-                    domains.iter().any(|d| d["q14"].as_u64() == Some(q as u64)
-                        && (0..3).all(|v| (0..3).all(|a| (d["xyz"][v][a].as_f64().unwrap()
-                            as f32
-                            - xyz[v][a])
-                            .abs()
-                            <= 2.0 / 512.0))),
-                    "{name} capture {capture}: native Q14/domain missing {xyz:?} {q}"
-                );
-            }
-            let meta: serde_json::Value = serde_json::from_slice(
-                &std::fs::read(base.join(format!("output-{capture}.json"))).unwrap(),
-            )
-            .unwrap();
-            let object = meta["object"].as_str().unwrap();
-            let sample_count = u32::from_le_bytes(std::array::from_fn(|a| {
-                u8::from_str_radix(&object[(76 + a) * 2..(77 + a) * 2], 16).unwrap()
-            }));
-            let near = sample_count == 16;
-            let raw = std::fs::read(base.join(format!("output-{capture}-0.bin"))).unwrap();
-            for r in raw.chunks_exact(36) {
-                let xyz: [[f32; 3]; 3] = std::array::from_fn(|v| {
-                    std::array::from_fn(|a| {
-                        origin[a]
-                            + i16::from_le_bytes(
-                                r[v * 12 + a * 2..v * 12 + a * 2 + 2].try_into().unwrap(),
-                            ) as f32
-                                / 512.0
-                    })
-                });
-                native_blades.push((xyz, near));
-            }
-        }
-        let same = |r: &[TerrainVertex], n: &([[f32; 3]; 3], bool)| {
-            (r[0].axis[3] != 0) == n.1
-                && (0..3).all(|v| (0..3).all(|a| (r[v].pos[a] - n.0[v][a]).abs() <= 2.0 / 512.0))
-        };
-        for n in &native_blades {
-            assert!(
-                blades.chunks_exact(3).any(|r| same(r, n)),
-                "{name}: native blade missing"
-            );
-        }
-        for r in blades.chunks_exact(3) {
-            assert!(
-                native_blades.iter().any(|n| same(r, n)),
-                "{name}: Rust blade missing"
-            );
-        }
-        assert_eq!(
-            blades.len() / 3,
-            match name {
-                "slope" => 3388,
-                "slope-plus" => 3384,
-                _ => 2920,
-            }
-        );
-        println!(
-            "atomic {name}: {} blades, stride {}",
-            blades.len() / 3,
-            std::mem::size_of::<TerrainVertex>()
-        );
-    }
+ for name in ["slope","slope-plus","slope-minus"] {
+  let d=std::fs::read(base.join(format!("{name}-packed.bin"))).unwrap();
+  let mut vox=Voxels::empty();
+  vox.set_raw_many(d.chunks_exact(16).map(|r| {
+   let c=std::array::from_fn(|a|i32::from_le_bytes(r[a*4..a*4+4].try_into().unwrap()));
+   (c,(r[12],r[13],0))
+  }));
+  let mut domains=Vec::new();
+  for y in -1..=0 {for x in -1..=0 {for z in -1..=0 {
+   for t in chunk_triangles_impl(&vox,[x,y,z],&|_|false,true).chunks_exact(3) {
+    let a=glam::Vec3::from(t[0].pos);let b=glam::Vec3::from(t[1].pos);let c=glam::Vec3::from(t[2].pos);let n=(b-a).cross(c-a);
+    if n.length()<0.0002 || n.y/n.length()<0.7 || t[0].palette[..3].iter().all(|p|p/3!=2) {continue;}
+    let xyz=[t[0].pos,t[1].pos,t[2].pos];let indicators=std::array::from_fn(|i|if t[0].palette[i]/3==2 {1.0}else{0.0});
+    let q14=(crate::grass_stream::material_weight(xyz,indicators)*16384.0) as i32;
+    domains.push(serde_json::json!({"xyz":xyz,"q14":q14}));
+   }
+  }}}
+  std::fs::write(base.join(format!("{name}-domains.json")),serde_json::to_vec(&domains).unwrap()).unwrap();
+  let mut blades=Vec::new();
+  for y in -1..=0 {for x in -1..=0 {for z in -1..=0 {blades.extend(grass_blades(&vox,[x,y,z],0.7));}}}
+  std::fs::write(base.join(format!("{name}-rust-grass.bin")),bytemuck::cast_slice(&blades)).unwrap();
+  let start=match name {"slope"=>0,"slope-plus"=>4,_=>8};
+  let mut native_blades=Vec::new();
+  for capture in start..start+4 {
+   let origin=[32.0,if matches!(capture,0|1|6|7|10|11) {-32.0}else{32.0},32.0];
+   let input=std::fs::read(base.join(format!("input-{capture}.bin"))).unwrap();
+   for r in input.chunks_exact(28) {
+    let f=|i:usize|i16::from_le_bytes(r[i*2..i*2+2].try_into().unwrap()) as f32/512.0;
+    let xyz: [[f32;3];3]=std::array::from_fn(|v|std::array::from_fn(|a|origin[a]+f(a)+if v==0 {0.0}else{f(v*3+a)}));
+    let q=u16::from_le_bytes(r[18..20].try_into().unwrap());
+    assert!(domains.iter().any(|d| d["q14"].as_u64()==Some(q as u64) && (0..3).all(|v|(0..3).all(|a|(d["xyz"][v][a].as_f64().unwrap() as f32-xyz[v][a]).abs()<=2.0/512.0))),"{name} capture {capture}: native Q14/domain missing {xyz:?} {q}");
+   }
+   let meta:serde_json::Value=serde_json::from_slice(&std::fs::read(base.join(format!("output-{capture}.json"))).unwrap()).unwrap();
+   let object=meta["object"].as_str().unwrap();let sample_count=u32::from_le_bytes(std::array::from_fn(|a|u8::from_str_radix(&object[(76+a)*2..(77+a)*2],16).unwrap()));
+   let near=sample_count==16;
+   let raw=std::fs::read(base.join(format!("output-{capture}-0.bin"))).unwrap();
+   for r in raw.chunks_exact(36) {
+    let xyz: [[f32;3];3]=std::array::from_fn(|v|std::array::from_fn(|a|origin[a]+i16::from_le_bytes(r[v*12+a*2..v*12+a*2+2].try_into().unwrap()) as f32/512.0));
+    native_blades.push((xyz,near));
+   }
+  }
+  let same=|r:&[TerrainVertex],n:&([[f32;3];3],bool)| (r[0].axis[3]!=0)==n.1 && (0..3).all(|v|(0..3).all(|a|(r[v].pos[a]-n.0[v][a]).abs()<=2.0/512.0));
+  for n in &native_blades { assert!(blades.chunks_exact(3).any(|r|same(r,n)),"{name}: native blade missing"); }
+  for r in blades.chunks_exact(3) { assert!(native_blades.iter().any(|n|same(r,n)),"{name}: Rust blade missing"); }
+  assert_eq!(blades.len()/3,match name {"slope"=>3388,"slope-plus"=>3384,_=>2920});
+  println!("atomic {name}: {} blades, stride {}",blades.len()/3,std::mem::size_of::<TerrainVertex>());
+ }
 }
 
 #[test]
 fn grass_nondefault_generation_counts() {
-    let mut vox = Voxels::empty();
-    for x in -1..=3 {
-        for z in -1..=3 {
-            vox.set([x, 0, z], 2, 1.0);
-        }
-    }
+    let mut vox=Voxels::empty();
+    for x in -1..=3 {for z in -1..=3 {vox.set([x,0,z],2,1.0);}}
     // 32 native domains, four with Q14=16383; minimum-three acceptance
     // suppresses the regular-batch deficit when allocation is three.
-    for (length, density, expected) in [
-        (0.1, 1.0, 32 * (26 + 32) - 8),
-        (0.6999, 1.0, 32 * (13 + 16) - 8),
-        (0.7, 1.0, 32 * (13 + 16) - 8),
-        (0.7001, 1.0, 32 * (12 + 15) - 8),
-        (1.0, 1.0, 32 * (9 + 11) - 8),
-        (0.7, 0.0, 0),
-        (0.7, 0.25, 32 * (3 + 4) - 4),
-        (0.7, 0.5, 32 * (6 + 8) - 8),
+    for (length,density,expected) in [
+        (0.1,1.0,32*(26+32)-8), (0.6999,1.0,32*(13+16)-8),
+        (0.7,1.0,32*(13+16)-8), (0.7001,1.0,32*(12+15)-8),
+        (1.0,1.0,32*(9+11)-8), (0.7,0.0,0),
+        (0.7,0.25,32*(3+4)-4), (0.7,0.5,32*(6+8)-8),
     ] {
-        assert_eq!(
-            grass_blades_density(&vox, [0, 0, 0], length, density).len() / 3,
-            expected,
-            "length {length} density {density}"
-        );
+        assert_eq!(grass_blades_density(&vox,[0,0,0],length,density).len()/3,expected,
+            "length {length} density {density}");
     }
 }
 
@@ -6056,14 +5169,10 @@ mod grass_ordinal_tests {
     #[test]
     fn allocated_ordinals_survive_filler_omission() {
         let mut vox = Voxels::empty();
-        for x in -1..=3 {
-            for z in -1..=3 {
-                vox.set([x, 0, z], 2, 1.0);
-            }
-        }
+        for x in -1..=3 { for z in -1..=3 { vox.set([x,0,z],2,1.0); } }
         for length in [0.1, 0.7, 1.0] {
-            let geometry = grass_geometry_density(&vox, [0, 0, 0], length, 1.0);
-            let mut covered = vec![false; geometry.vertices.len() / 3];
+            let geometry = grass_geometry_density(&vox, [0,0,0], length, 1.0);
+            let mut covered = vec![false; geometry.vertices.len()/3];
             for (near, batch) in geometry.batches.iter().enumerate() {
                 assert!(batch.allocated >= batch.blades.len());
                 assert!(batch.blades.windows(2).all(|p| p[0].0 < p[1].0));
@@ -6071,16 +5180,16 @@ mod grass_ordinal_tests {
                     assert!(ordinal < batch.allocated);
                     assert_eq!(first % 3, 0);
                     assert_eq!(geometry.vertices[first].axis[3] as usize, near);
-                    assert!(!covered[first / 3]);
-                    covered[first / 3] = true;
+                    assert!(!covered[first/3]);
+                    covered[first/3] = true;
                 }
             }
-            let mut cell_covered = vec![false; geometry.vertices.len() / 3];
+            let mut cell_covered = vec![false; geometry.vertices.len()/3];
             for cell in &geometry.cells {
-                assert!(cell.batch.blades.windows(2).all(|p| p[0].0 < p[1].0));
+                assert!(cell.batch.blades.windows(2).all(|p|p[0].0 < p[1].0));
                 for &(ordinal, first) in &cell.batch.blades {
                     assert!(ordinal < cell.batch.allocated);
-                    cell_covered[first / 3] = true;
+                    cell_covered[first/3] = true;
                     assert_eq!(geometry.vertices[first].axis[3] != 0, cell.near);
                 }
             }
@@ -6093,98 +5202,43 @@ mod grass_ordinal_tests {
 #[test]
 #[ignore = "reads local evidence under checks/"]
 fn native_producer_domain_order() {
-    let base = std::path::Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../checks/grass-full-re/domain-fixtures"
-    ));
-    for (name, captures, mixed) in [
-        ("flat", vec![(8, [0, 0, 0])], false),
-        ("slope", vec![(10, [0, 0, 0]), (12, [0, -1, 0])], false),
-        ("slope", vec![(0, [0, -1, 0]), (2, [0, 0, 0])], true),
-        ("slope-plus", vec![(4, [0, 0, 0]), (6, [0, -1, 0])], true),
-        ("slope-minus", vec![(8, [0, 0, 0]), (10, [0, -1, 0])], true),
-    ] {
-        let base = if mixed {
-            std::path::Path::new(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../checks/grass-full-re/mixed-atomic"
-            ))
-        } else {
-            base
-        };
+    let base = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../checks/grass-full-re/domain-fixtures"));
+    for (name, captures, mixed) in [("flat", vec![(8, [0,0,0])],false), ("slope", vec![(10,[0,0,0]), (12,[0,-1,0])],false),
+        ("slope",vec![(0,[0,-1,0]),(2,[0,0,0])],true),
+        ("slope-plus",vec![(4,[0,0,0]),(6,[0,-1,0])],true),
+        ("slope-minus",vec![(8,[0,0,0]),(10,[0,-1,0])],true)] {
+        let base = if mixed { std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../checks/grass-full-re/mixed-atomic")) } else { base };
         let mut voxels = Voxels::empty();
         if mixed {
-            let data = std::fs::read(base.join(format!("{name}-packed.bin"))).unwrap();
-            voxels.set_raw_many(data.chunks_exact(16).map(|r| {
-                (
-                    std::array::from_fn(|a| {
-                        i32::from_le_bytes(r[a * 4..a * 4 + 4].try_into().unwrap())
-                    }),
-                    (r[12], r[13], 0),
-                )
-            }));
-        } else {
-            for r in std::fs::read(base.join(format!("{name}-voxels.bin")))
-                .unwrap()
-                .chunks_exact(20)
-            {
-                let i = |o| i32::from_le_bytes(r[o..o + 4].try_into().unwrap());
-                let occ = f32::from_le_bytes(r[16..20].try_into().unwrap());
-                voxels.set_raw_many([(
-                    [i(0), i(4), i(8)],
-                    (
-                        if i(12) == 1280 { 2 } else { 0 },
-                        (occ * 256.0 - 1.0).max(0.0) as u8,
-                        0,
-                    ),
-                )]);
-            }
+            let data=std::fs::read(base.join(format!("{name}-packed.bin"))).unwrap();
+            voxels.set_raw_many(data.chunks_exact(16).map(|r|(std::array::from_fn(|a|i32::from_le_bytes(r[a*4..a*4+4].try_into().unwrap())),(r[12],r[13],0))));
+        } else { for r in std::fs::read(base.join(format!("{name}-voxels.bin"))).unwrap().chunks_exact(20) {
+            let i = |o| i32::from_le_bytes(r[o..o+4].try_into().unwrap());
+            let occ = f32::from_le_bytes(r[16..20].try_into().unwrap());
+            voxels.set_raw_many([([i(0),i(4),i(8)],(if i(12)==1280 {2}else{0},(occ*256.0-1.0).max(0.0) as u8,0))]);
+        }
         }
         for (capture, region) in captures {
             let mut domains = Vec::new();
-            for y in -1..=0 {
-                for z in -1..=0 {
-                    for x in -1..=0 {
-                        let tris = chunk_triangles_impl(&voxels, [x, y, z], &|_| false, true);
-                        for t in tris.chunks_exact(3) {
-                            let n = (glam::Vec3::from(t[1].pos) - glam::Vec3::from(t[0].pos))
-                                .cross(glam::Vec3::from(t[2].pos) - glam::Vec3::from(t[0].pos));
-                            if n.length() < 0.0002
-                                || n.y / n.length() < 0.7
-                                || t[0].palette[..3].iter().all(|p| p / 3 != 2)
-                            {
-                                continue;
-                            }
-                            if std::array::from_fn::<_, 3, _>(|a| {
-                                (t[0].wind_local[a] / 64.0).floor() as i32
-                            }) != region
-                            {
-                                continue;
-                            }
-                            domains.push(t.iter().map(|v| v.pos).collect::<Vec<_>>());
-                        }
-                    }
+            for y in -1..=0 { for z in -1..=0 { for x in -1..=0 {
+                let tris = chunk_triangles_impl(&voxels,[x,y,z],&|_|false,true);
+                for t in tris.chunks_exact(3) {
+                    let n = (glam::Vec3::from(t[1].pos)-glam::Vec3::from(t[0].pos)).cross(glam::Vec3::from(t[2].pos)-glam::Vec3::from(t[0].pos));
+                    if n.length()<0.0002 || n.y/n.length()<0.7 || t[0].palette[..3].iter().all(|p|p/3!=2) {continue;}
+                    if std::array::from_fn::<_,3,_>(|a|(t[0].wind_local[a]/64.0).floor() as i32)!=region {continue;}
+                    domains.push(t.iter().map(|v|v.pos).collect::<Vec<_>>());
                 }
-            }
-            let seed = (region[0] as u32).wrapping_mul(0x466f45d)
-                ^ (region[1] as u32).wrapping_mul(0x127409f)
-                ^ (region[2] as u32).wrapping_mul(0x4f9ffb7);
-            let order =
-                crate::grass_stream::Stream::from_seed(seed as u64).shuffled_slots(domains.len());
-            let native = std::fs::read(base.join(format!("input-{capture}.bin"))).unwrap();
-            assert_eq!(domains.len(), native.len() / 28);
-            for (ordinal, r) in native.chunks_exact(28).enumerate() {
-                let word =
-                    |i| i16::from_le_bytes(r[i * 2..i * 2 + 2].try_into().unwrap()) as f32 / 512.0;
-                for v in 0..3 {
-                    for a in 0..3 {
-                        let expected = word(a)
-                            + if v == 0 { 0.0 } else { word(v * 3 + a) }
-                            + region[a] as f32 * 64.0
-                            + 32.0;
-                        assert!((domains[order[ordinal]][v][a]-expected).abs()<=2.0/512.0,"{name} mixed={mixed} region {region:?} ordinal {ordinal}: source {:?}, expected {expected}",domains[order[ordinal]]);
-                    }
-                }
+            }}}
+            let seed=(region[0] as u32).wrapping_mul(0x466f45d) ^ (region[1] as u32).wrapping_mul(0x127409f) ^ (region[2] as u32).wrapping_mul(0x4f9ffb7);
+            let order=crate::grass_stream::Stream::from_seed(seed as u64).shuffled_slots(domains.len());
+            let native=std::fs::read(base.join(format!("input-{capture}.bin"))).unwrap();
+            assert_eq!(domains.len(),native.len()/28);
+            for (ordinal,r) in native.chunks_exact(28).enumerate() {
+                let word=|i|i16::from_le_bytes(r[i*2..i*2+2].try_into().unwrap()) as f32/512.0;
+                for v in 0..3 {for a in 0..3 {
+                    let expected=word(a)+if v==0 {0.0}else{word(v*3+a)}+region[a] as f32*64.0+32.0;
+                    assert!((domains[order[ordinal]][v][a]-expected).abs()<=2.0/512.0,"{name} mixed={mixed} region {region:?} ordinal {ordinal}: source {:?}, expected {expected}",domains[order[ordinal]]);
+                }}
             }
         }
     }
@@ -6193,107 +5247,50 @@ fn native_producer_domain_order() {
 #[test]
 #[ignore = "explicit same-input X/Z boundary source inventory"]
 fn square_boundary_source_inventory() {
-    let base = std::path::Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../checks/grass-square-boundaries/runtime"
-    ));
-    for name in ["flat", "slope"] {
-        let mut vox = Voxels::empty();
-        for r in std::fs::read(base.join(format!("{name}-voxels.bin")))
-            .unwrap()
-            .chunks_exact(20)
-        {
-            let i = |o| i32::from_le_bytes(r[o..o + 4].try_into().unwrap());
-            let occ = f32::from_le_bytes(r[16..20].try_into().unwrap());
-            vox.set_raw_many([(
-                [i(0), i(4), i(8)],
-                (
-                    if i(12) == 1280 { 2 } else { 0 },
-                    (occ * 256.0 - 1.0).max(0.0) as u8,
-                    0,
-                ),
-            )]);
-        }
-        let mut rows = Vec::new();
-        for key in dirty_chunks(None, &vox) {
-            for t in chunk_triangles_impl(&vox, key, &|_| false, true).chunks_exact(3) {
-                let n = (glam::Vec3::from(t[1].pos) - glam::Vec3::from(t[0].pos))
-                    .cross(glam::Vec3::from(t[2].pos) - glam::Vec3::from(t[0].pos));
-                if n.length() < 0.0002
-                    || n.y / n.length() < 0.7
-                    || t[0].palette[..3].iter().all(|p| p / 3 != 2)
-                {
-                    continue;
-                }
-                let region =
-                    std::array::from_fn::<_, 3, _>(|a| (t[0].wind_local[a] / 64.0).floor() as i32);
-                rows.push(serde_json::json!({"region":region,"xyz":[t[0].pos,t[1].pos,t[2].pos],"palette":t[0].palette,"storage":key}));
-            }
-        }
-        // Compare per-region multisets, retaining duplicate native assignments.
-        let native: Vec<serde_json::Value> = serde_json::from_slice(
-            &std::fs::read(base.join(format!("{name}-native-source.json"))).unwrap(),
-        )
-        .unwrap();
-        let inventory = |data: &[serde_json::Value]| {
-            let mut result = std::collections::BTreeMap::new();
-            for row in data {
-                let region: [i32; 3] =
-                    std::array::from_fn(|a| row["region"][a].as_i64().unwrap() as i32);
-                let mut triangle: [[i32; 3]; 3] = std::array::from_fn(|v| {
-                    std::array::from_fn(|a| {
-                        (row["xyz"][v][a].as_f64().unwrap() * 512.0).round() as i32
-                    })
-                });
-                triangle.sort();
-                *result.entry((region, triangle)).or_insert(0usize) += 1;
-            }
-            result
-        };
-        assert_eq!(
-            inventory(&rows),
-            inventory(&native),
-            "native region ownership: {name}"
-        );
-        std::fs::write(
-            base.join(format!("{name}-rust-source.json")),
-            serde_json::to_vec(&rows).unwrap(),
-        )
-        .unwrap();
-    }
+ let base=std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../checks/grass-square-boundaries/runtime"));
+ for name in ["flat","slope"] {
+  let mut vox=Voxels::empty();
+  for r in std::fs::read(base.join(format!("{name}-voxels.bin"))).unwrap().chunks_exact(20) {
+   let i=|o|i32::from_le_bytes(r[o..o+4].try_into().unwrap());
+   let occ=f32::from_le_bytes(r[16..20].try_into().unwrap());
+   vox.set_raw_many([([i(0),i(4),i(8)],(if i(12)==1280 {2}else{0},(occ*256.0-1.0).max(0.0) as u8,0))]);
+  }
+  let mut rows=Vec::new();
+  for key in dirty_chunks(None,&vox) {
+   for t in chunk_triangles_impl(&vox,key,&|_|false,true).chunks_exact(3) {
+    let n=(glam::Vec3::from(t[1].pos)-glam::Vec3::from(t[0].pos)).cross(glam::Vec3::from(t[2].pos)-glam::Vec3::from(t[0].pos));
+    if n.length()<0.0002 || n.y/n.length()<0.7 || t[0].palette[..3].iter().all(|p|p/3!=2) {continue;}
+    let region=std::array::from_fn::<_,3,_>(|a|(t[0].wind_local[a]/64.0).floor() as i32);
+    rows.push(serde_json::json!({"region":region,"xyz":[t[0].pos,t[1].pos,t[2].pos],"palette":t[0].palette,"storage":key}));
+   }
+  }
+  // Compare per-region multisets, retaining duplicate native assignments.
+  let native: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(base.join(format!("{name}-native-source.json"))).unwrap()).unwrap();
+  let inventory = |data: &[serde_json::Value]| {
+   let mut result = std::collections::BTreeMap::new();
+   for row in data {
+    let region: [i32; 3] = std::array::from_fn(|a| row["region"][a].as_i64().unwrap() as i32);
+    let mut triangle: [[i32; 3]; 3] = std::array::from_fn(|v| std::array::from_fn(|a| (row["xyz"][v][a].as_f64().unwrap()*512.0).round() as i32));
+    triangle.sort();
+    *result.entry((region, triangle)).or_insert(0usize) += 1;
+   }
+   result
+  };
+  assert_eq!(inventory(&rows), inventory(&native), "native region ownership: {name}");
+  std::fs::write(base.join(format!("{name}-rust-source.json")),serde_json::to_vec(&rows).unwrap()).unwrap();
+ }
 }
 
 #[test]
 #[ignore = "explicit CPU production Village coverage export"]
 fn village_coverage_export() {
-    let path = "/home/user/.cache/rustudio/templates/520390648/v63.rbxl";
-    let dom = rbx_binary::from_reader(std::fs::File::open(path).unwrap()).unwrap();
-    let v = Voxels::from_dom(&dom).unwrap().unwrap();
-    let terrain = dom
-        .root()
-        .children()
-        .iter()
-        .filter_map(|r| dom.get_by_ref(*r))
-        .find(|i| i.class == "Workspace")
-        .unwrap()
-        .children()
-        .iter()
-        .filter_map(|r| dom.get_by_ref(*r))
-        .find(|i| i.class == "Terrain")
-        .unwrap();
-    let length = match terrain.properties.get(&rbx_dom_weak::ustr("GrassLength")) {
-        Some(rbx_types::Variant::Float32(x)) => *x,
-        _ => crate::mech::GRASS_LENGTH_DEFAULT,
-    };
-    let mut keys = dirty_chunks(None, &v);
-    keys.sort();
-    for key in keys {
-        let lo = glam::Vec3::from_array(key.map(|x| x as f32 * 128.0));
-        let cam = glam::Vec3::new(-12.0, 155.0, 210.0);
-        if cam.distance(cam.clamp(lo, lo + glam::Vec3::splat(128.0))) <= crate::mech::GRASS_RADIUS {
-            grass_geometry_density(&v, key, length, 1.0);
-        }
-    }
+ let path="/home/user/.cache/rustudio/templates/520390648/v63.rbxl";
+ let dom=rbx_binary::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+ let v=Voxels::from_dom(&dom).unwrap().unwrap();
+ let terrain=dom.root().children().iter().filter_map(|r|dom.get_by_ref(*r)).find(|i|i.class=="Workspace").unwrap().children().iter().filter_map(|r|dom.get_by_ref(*r)).find(|i|i.class=="Terrain").unwrap();
+ let length=match terrain.properties.get(&rbx_dom_weak::ustr("GrassLength")) {Some(rbx_types::Variant::Float32(x))=>*x,_=>crate::mech::GRASS_LENGTH_DEFAULT};
+ let mut keys=dirty_chunks(None,&v); keys.sort();
+ for key in keys { let lo=glam::Vec3::from_array(key.map(|x|x as f32*128.0)); let cam=glam::Vec3::new(-12.0,155.0,210.0); if cam.distance(cam.clamp(lo,lo+glam::Vec3::splat(128.0)))<=crate::mech::GRASS_RADIUS {grass_geometry_density(&v,key,length,1.0);} }
 }
 
 /// Blade orientation `i` of 1024: a horizontal base axis at a random heading

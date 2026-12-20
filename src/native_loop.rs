@@ -18,47 +18,91 @@ use winit::window::WindowId;
 
 use crate::app::RustudioApp;
 
+#[cfg(any(test, target_os = "android"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AndroidGraphicsPref {
+    Automatic,
+    OpenGl,
+    Vulkan,
+}
+
+#[cfg(any(test, target_os = "android"))]
+impl AndroidGraphicsPref {
+    fn from_graphics_mode(mode: u32) -> Self {
+        match mode {
+            crate::studio_settings::GRAPHICS_MODE_OPENGL => Self::OpenGl,
+            crate::studio_settings::GRAPHICS_MODE_VULKAN => Self::Vulkan,
+            _ => Self::Automatic,
+        }
+    }
+
+    fn prefers_gles(self) -> bool {
+        matches!(self, Self::OpenGl)
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn android_graphics_startup_path() -> std::path::PathBuf {
+    rustudio_core::paths::cache().join(format!(
+        "graphics-{}-{}.state",
+        std::env::consts::ARCH,
+        env!("CARGO_PKG_VERSION"),
+    ))
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn clear_android_graphics_startup_marker() {
+    let _ = std::fs::remove_file(android_graphics_startup_path());
+}
+
 // A native driver fault can terminate the process before wgpu returns an
-// error to the normal Vulkan -> GLES fallback. Remember an unfinished launch
-// in the app cache, scoped to this ABI and version. If GLES also fails, give
-// Vulkan another chance. A normal Vulkan startup leaves no marker.
+// error to the normal Vulkan <-> GLES fallback. Remember an unfinished launch
+// in the app cache, scoped to this ABI and version. If the fallback also fails,
+// give the preferred backend another chance. A normal startup on the preferred
+// backend leaves no marker.
 #[cfg(any(test, target_os = "android"))]
 struct GraphicsStartup {
     path: std::path::PathBuf,
     gles: bool,
+    fell_back: bool,
 }
 
 #[cfg(any(test, target_os = "android"))]
 impl GraphicsStartup {
+    #[cfg(test)]
     fn begin(path: std::path::PathBuf) -> Self {
+        Self::begin_with_pref(path, AndroidGraphicsPref::Automatic)
+    }
+
+    fn begin_with_pref(path: std::path::PathBuf, pref: AndroidGraphicsPref) -> Self {
         let previous = std::fs::read_to_string(&path).unwrap_or_default();
-        let gles = matches!(previous.as_str(), "starting-vulkan" | "gles-ok");
-        let state = if gles {
-            "starting-gles"
+        let prev = previous.trim();
+        let preferred_gles = pref.prefers_gles();
+        let fell_back = if preferred_gles {
+            matches!(prev, "starting-gles" | "vulkan-ok")
         } else {
-            "starting-vulkan"
+            matches!(prev, "starting-vulkan" | "gles-ok")
         };
+        let gles = if fell_back { !preferred_gles } else { preferred_gles };
+        let state = if gles { "starting-gles" } else { "starting-vulkan" };
         let _ = std::fs::write(&path, state);
-        log::info!(target: "rustudio::gpu", "Android graphics startup: {state} (previous: {previous})");
-        Self { path, gles }
+        log::info!(
+            target: "rustudio::gpu",
+            "Android graphics startup: {state} (pref: {pref:?}, fell_back: {fell_back}, previous: {prev})"
+        );
+        Self { path, gles, fell_back }
     }
 
     fn resuming(&self) {
         // Surface recreation can also crash inside a driver. Only arm this
         // marker when foregrounding, never for an ordinary background kill.
-        let _ = std::fs::write(
-            &self.path,
-            if self.gles {
-                "starting-gles"
-            } else {
-                "starting-vulkan"
-            },
-        );
+        let _ = std::fs::write(&self.path, if self.gles { "starting-gles" } else { "starting-vulkan" });
     }
 
     fn first_redraw(&self) {
-        if self.gles {
-            let _ = std::fs::write(&self.path, "gles-ok");
+        if self.fell_back {
+            let ok = if self.gles { "gles-ok" } else { "vulkan-ok" };
+            let _ = std::fs::write(&self.path, ok);
         } else {
             let _ = std::fs::remove_file(&self.path);
         }
@@ -97,15 +141,9 @@ static LOOP_PROXY: OnceLock<Mutex<EventLoopProxy<UserEvent>>> = OnceLock::new();
 /// for the main thread (MCP calls) would wait until the window showed again.
 pub fn wake(ctx: &egui::Context) {
     ctx.request_repaint();
-    let Some(proxy) = LOOP_PROXY.get() else {
-        return;
-    };
+    let Some(proxy) = LOOP_PROXY.get() else { return };
     let root = egui::ViewportId::ROOT;
-    let event = UserEvent::RequestRepaint {
-        viewport_id: root,
-        when: Instant::now(),
-        cumulative_pass_nr: ctx.cumulative_pass_nr_for(root),
-    };
+    let event = UserEvent::RequestRepaint { viewport_id: root, when: Instant::now(), cumulative_pass_nr: ctx.cumulative_pass_nr_for(root) };
     if let Ok(proxy) = proxy.lock() {
         let _ = proxy.send_event(event);
     }
@@ -147,8 +185,7 @@ pub fn run(
     crate::present_pacing::install();
     let pace_refresh = !wayland
         && !cfg!(any(target_os = "ios", target_os = "android"))
-        && options.wgpu_options.surface.present_mode
-            == eframe::egui_wgpu::wgpu::PresentMode::Mailbox;
+        && options.wgpu_options.surface.present_mode == eframe::egui_wgpu::wgpu::PresentMode::Mailbox;
     let app_handle = RefCell::new(None);
     let egui_ctx = RefCell::new(None);
     let initialized = Cell::new(false);
@@ -157,17 +194,12 @@ pub fn run(
         use eframe::egui_wgpu::{wgpu::Backends, WgpuSetup};
         match &mut options.wgpu_options.wgpu_setup {
             WgpuSetup::CreateNew(setup)
-                if setup.instance_descriptor.backends == Backends::VULKAN
+                if matches!(setup.instance_descriptor.backends, Backends::VULKAN | Backends::GL)
                     && Backends::from_env().is_none() =>
             {
-                let startup = GraphicsStartup::begin(rustudio_core::paths::cache().join(format!(
-                    "graphics-{}-{}.state",
-                    std::env::consts::ARCH,
-                    env!("CARGO_PKG_VERSION")
-                )));
-                if startup.gles {
-                    setup.instance_descriptor.backends = Backends::GL;
-                }
+                let pref = AndroidGraphicsPref::from_graphics_mode(crate::studio_settings::graphics_mode());
+                let startup = GraphicsStartup::begin_with_pref(android_graphics_startup_path(), pref);
+                setup.instance_descriptor.backends = if startup.gles { Backends::GL } else { Backends::VULKAN };
                 Some(startup)
             }
             _ => None,
@@ -286,11 +318,7 @@ fn is_ios_return_key(logical_key: &Key, text: Option<&str>) -> bool {
 /// chat, modals, and newlines.
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 fn normalize_ios_key_event(mut event: WindowEvent) -> WindowEvent {
-    if let WindowEvent::KeyboardInput {
-        event: ref mut key_ev,
-        ..
-    } = event
-    {
+    if let WindowEvent::KeyboardInput { event: ref mut key_ev, .. } = event {
         if is_ios_return_key(&key_ev.logical_key, key_ev.text.as_deref()) {
             key_ev.logical_key = Key::Named(NamedKey::Enter);
             key_ev.physical_key = PhysicalKey::Code(KeyCode::Enter);
@@ -309,22 +337,13 @@ const HIDDEN_AFTER: Duration = Duration::from_millis(250);
 /// A request sent as a pass began (egui's outstanding repaint) carries that
 /// pass's start, before its `ui` ran, yet asks for the frame after it: the
 /// time it reaches the loop, after that pass, is when the redraw is asked.
-fn redraw_asked(
-    when: Instant,
-    now: Instant,
-    request_pass: u64,
-    current_pass: Option<u64>,
-) -> Option<Instant> {
+fn redraw_asked(when: Instant, now: Instant, request_pass: u64, current_pass: Option<u64>) -> Option<Instant> {
     let current = current_pass.unwrap_or(request_pass);
     (current == request_pass || current == request_pass + 1).then(|| when.max(now))
 }
 
 /// The earliest redraw asked for and not drawn since (`last_ui_frame`).
-fn earliest_unserved(
-    wanted: Option<Instant>,
-    asked: Instant,
-    last_ui_frame: Option<Instant>,
-) -> Instant {
+fn earliest_unserved(wanted: Option<Instant>, asked: Instant, last_ui_frame: Option<Instant>) -> Instant {
     match wanted {
         Some(w) if last_ui_frame.is_none_or(|l| l < w) => w.min(asked),
         _ => asked,
@@ -438,11 +457,7 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
         if let Some(at) = self.idle_since.take() {
             let ms = at.elapsed().as_secs_f64() * 1000.0;
             rustudio_core::bench::add(
-                if matches!(cause, StartCause::ResumeTimeReached { .. }) {
-                    "loop_sleep_deadline"
-                } else {
-                    "loop_sleep_events"
-                },
+                if matches!(cause, StartCause::ResumeTimeReached { .. }) { "loop_sleep_deadline" } else { "loop_sleep_events" },
                 ms,
                 1,
             );
@@ -456,11 +471,9 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
         match &event {
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::Focused(true) => crate::os_clipboard::invalidate_probe_cache(),
-            WindowEvent::KeyboardInput {
-                event: key_ev,
-                is_synthetic,
-                ..
-            } if !is_synthetic && key_ev.state == ElementState::Pressed => {
+            WindowEvent::KeyboardInput { event: key_ev, is_synthetic, .. }
+                if !is_synthetic && key_ev.state == ElementState::Pressed =>
+            {
                 let command = if cfg!(any(target_os = "macos", target_os = "ios")) {
                     self.modifiers.super_key()
                 } else {
@@ -494,6 +507,23 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
             }
             return;
         }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(active) = android_hardware_mouse_signal(
+            &event,
+            crate::virtual_mouse::is_physical_mouse_active(),
+            {
+                #[cfg(target_os = "android")]
+                {
+                    winit::platform::android::last_motion_is_mouse()
+                }
+                #[cfg(target_os = "ios")]
+                {
+                    matches!(&event, WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. })
+                }
+            },
+        ) {
+            crate::virtual_mouse::on_hardware_mouse_detected(active);
+        }
         if redraw && self.root_window.is_none() {
             self.root_window = Some(id);
         }
@@ -501,12 +531,7 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
         // A redraw before this refresh's frame start (input, resize: paced
         // repaints already ask for it then) waits for that start, so one
         // frame begins each refresh.
-        if root
-            && redraw
-            && self
-                .vblank_slot(event_loop)
-                .is_some_and(|slot| slot > Instant::now() + slot_early())
-        {
+        if root && redraw && self.vblank_slot(event_loop).is_some_and(|slot| slot > Instant::now() + slot_early()) {
             self.deferred_redraw = Some(id);
             return;
         }
@@ -519,20 +544,12 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
         // Wayland can defer request_redraw until a compositor callback.
         // Submit isolated wheel input now. Frequent wheel events use winit's
         // normal coalescing, and Play retains its simulation cadence.
-        let idle_wheel = cfg!(target_os = "linux")
-            && received.is_some_and(|now| {
-                let isolated = self
-                    .last_wheel
-                    .replace(now)
-                    .is_none_or(|last| now - last >= Duration::from_millis(60));
-                isolated
-                    && self
-                        .app_handle
-                        .borrow()
-                        .as_ref()
-                        .and_then(Weak::upgrade)
-                        .is_some_and(|app| !app.borrow().ed.game.is_playing())
-            });
+        let idle_wheel = cfg!(target_os = "linux") && received.is_some_and(|now| {
+            let isolated = self.last_wheel.replace(now).is_none_or(|last| now - last >= Duration::from_millis(60));
+            isolated && self.app_handle.borrow().as_ref().and_then(Weak::upgrade).is_some_and(|app| {
+                !app.borrow().ed.game.is_playing()
+            })
+        });
         if root && redraw {
             self.pace_next = self
                 .pace_period(event_loop)
@@ -542,11 +559,7 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
             NATIVE_FRAMES.store(true, std::sync::atomic::Ordering::Relaxed);
             rustudio_core::profiler::frame(rustudio_core::profiler::FrameKind::Render);
         }
-        let _redraw = rustudio_core::bench::scope(if redraw {
-            "native_redraw"
-        } else {
-            "loop_window_event"
-        });
+        let _redraw = rustudio_core::bench::scope(if redraw { "native_redraw" } else { "loop_window_event" });
         let started = (root && redraw).then(|| {
             crate::present_trace::redraw_begin();
             Instant::now()
@@ -557,16 +570,8 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
             self.redrawn(started);
         }
         #[cfg(target_os = "android")]
-        if root
-            && redraw
-            && self.awaiting_surface
-            && !event_loop.exiting()
-            && self
-                .app_handle
-                .borrow()
-                .as_ref()
-                .and_then(Weak::upgrade)
-                .is_some()
+        if root && redraw && self.awaiting_surface && !event_loop.exiting()
+            && self.app_handle.borrow().as_ref().and_then(Weak::upgrade).is_some()
         {
             self.awaiting_surface = false;
             if let Some(startup) = &self.graphics_startup {
@@ -574,15 +579,12 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
             }
         }
         if idle_wheel && !event_loop.exiting() {
-            self.eframe
-                .window_event(event_loop, id, WindowEvent::RedrawRequested);
+            self.eframe.window_event(event_loop, id, WindowEvent::RedrawRequested);
         }
         if root && (redraw || idle_wheel) {
             if let Some(received) = self.wheel_received.take() {
-                eprintln!(
-                    "[wheel] window event to present return {:.2} ms (immediate {idle_wheel})",
-                    received.elapsed().as_secs_f64() * 1000.0
-                );
+                eprintln!("[wheel] window event to present return {:.2} ms (immediate {idle_wheel})",
+                    received.elapsed().as_secs_f64() * 1000.0);
             }
         }
     }
@@ -604,10 +606,7 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
         // Schedule requested frames without sleeping in the UI thread. Winit
         // window input and resize can still trigger an immediate redraw.
         #[allow(irrefutable_let_patterns)]
-        if let UserEvent::RequestRepaint {
-            viewport_id, when, ..
-        } = &mut event
-        {
+        if let UserEvent::RequestRepaint { viewport_id, when, .. } = &mut event {
             if *viewport_id == egui::ViewportId::ROOT {
                 if let Some(period) = self.pace_period(event_loop) {
                     let now = Instant::now();
@@ -625,26 +624,11 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
             }
         }
         #[allow(irrefutable_let_patterns)]
-        if let UserEvent::RequestRepaint {
-            viewport_id,
-            when,
-            cumulative_pass_nr,
-        } = &event
-        {
+        if let UserEvent::RequestRepaint { viewport_id, when, cumulative_pass_nr } = &event {
             if *viewport_id == egui::ViewportId::ROOT {
-                let current = self
-                    .egui_ctx
-                    .borrow()
-                    .as_ref()
-                    .map(|c| c.cumulative_pass_nr_for(*viewport_id));
-                if let Some(asked) =
-                    redraw_asked(*when, Instant::now(), *cumulative_pass_nr, current)
-                {
-                    self.redraw_wanted = Some(earliest_unserved(
-                        self.redraw_wanted,
-                        asked,
-                        self.last_ui_frame(),
-                    ));
+                let current = self.egui_ctx.borrow().as_ref().map(|c| c.cumulative_pass_nr_for(*viewport_id));
+                if let Some(asked) = redraw_asked(*when, Instant::now(), *cumulative_pass_nr, current) {
+                    self.redraw_wanted = Some(earliest_unserved(self.redraw_wanted, asked, self.last_ui_frame()));
                 }
             }
         }
@@ -667,9 +651,7 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
                         } else {
                             Duration::from_millis(100)
                         };
-                        event_loop.set_control_flow(ControlFlow::WaitUntil(
-                            deadline.max(now + min_floor),
-                        ));
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline.max(now + min_floor)));
                         return;
                     }
                 }
@@ -687,8 +669,7 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
         if let Some(id) = self.deferred_redraw {
             match self.vblank_slot(event_loop) {
                 Some(slot) if slot > Instant::now() + slot_early() => {
-                    event_loop
-                        .set_control_flow(with_plugin_deadline(event_loop.control_flow(), slot));
+                    event_loop.set_control_flow(with_plugin_deadline(event_loop.control_flow(), slot));
                 }
                 _ => {
                     self.deferred_redraw = None;
@@ -726,16 +707,21 @@ impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
 
 impl NativeLoop<'_> {
     fn pace_period(&mut self, event_loop: &ActiveEventLoop) -> Option<Duration> {
-        let cap_mhz = rustudio_core::rustudio_settings::fps_limit()
-            .map_or(0, |f| (f * 1000.0).round() as u32);
+        let cap_mhz = rustudio_core::rustudio_settings::fps_limit().map_or(0, |f| (f * 1000.0).round() as u32);
+        let mailbox = eframe::egui_wgpu::winit::root_surface_uses_mailbox();
+        let refresh = if self.wayland {
+            crate::present_pacing::refresh_mhz().unwrap_or_else(|| self.refresh_mhz(event_loop))
+        } else {
+            0
+        };
+        if self.wayland {
+            crate::present_pacing::set_bypass_frame_callback(
+                wayland_bypass_frame_callback(self.wayland, mailbox, cap_mhz, refresh),
+            );
+        }
         let mhz = if cap_mhz > 0 {
-            let refresh = if self.wayland {
-                self.refresh_mhz(event_loop)
-            } else {
-                0
-            };
-            effective_cap_mhz(self.wayland, cap_mhz, refresh)?
-        } else if self.pace_refresh && eframe::egui_wgpu::winit::root_surface_uses_mailbox() {
+            effective_cap_mhz(self.wayland, mailbox, cap_mhz, refresh)?
+        } else if self.pace_refresh && mailbox {
             self.refresh_mhz(event_loop)
         } else {
             return None;
@@ -749,21 +735,13 @@ impl NativeLoop<'_> {
                 return mhz;
             }
         }
-        let mhz = refresh_cap_mhz(
-            event_loop
-                .available_monitors()
-                .filter_map(|m| m.refresh_rate_millihertz()),
-        );
+        let mhz = refresh_cap_mhz(event_loop.available_monitors().filter_map(|m| m.refresh_rate_millihertz()));
         self.refresh_mhz = Some((Instant::now(), mhz));
         mhz
     }
 
     fn last_ui_frame(&self) -> Option<Instant> {
-        self.app_handle
-            .borrow()
-            .as_ref()
-            .and_then(Weak::upgrade)
-            .and_then(|app| app.borrow().last_ui_frame)
+        self.app_handle.borrow().as_ref().and_then(Weak::upgrade).and_then(|app| app.borrow().last_ui_frame)
     }
 
     /// Wayland, with the compositor's presentation clock and no frame cap
@@ -776,16 +754,8 @@ impl NativeLoop<'_> {
         }
         let (vblank, period) = crate::present_pacing::vblank()?;
         let redraw_ms = quantile(&self.redraw_ms, rustudio_core::mech::PRESENT_CHAIN_QUANTILE)?;
-        let chain = Duration::from_secs_f32(
-            (redraw_ms + rustudio_core::mech::PRESENT_GPU_MARGIN_MS) / 1000.0,
-        );
-        next_frame_start(
-            vblank,
-            period,
-            chain,
-            self.frame_start?,
-            rustudio_core::mech::PRESENT_READY_PHASE,
-        )
+        let chain = Duration::from_secs_f32((redraw_ms + rustudio_core::mech::PRESENT_GPU_MARGIN_MS) / 1000.0);
+        next_frame_start(vblank, period, chain, self.frame_start?, rustudio_core::mech::PRESENT_READY_PHASE)
     }
 
     /// A root redraw that began at `started` has returned.
@@ -795,8 +765,7 @@ impl NativeLoop<'_> {
         if self.redraw_ms.len() >= rustudio_core::mech::PRESENT_CHAIN_SAMPLES {
             self.redraw_ms.pop_front();
         }
-        self.redraw_ms
-            .push_back(started.elapsed().as_secs_f32() * 1000.0);
+        self.redraw_ms.push_back(started.elapsed().as_secs_f32() * 1000.0);
     }
 }
 
@@ -813,13 +782,31 @@ fn is_wayland(event_loop: &EventLoop<UserEvent>) -> bool {
     }
 }
 
-/// On Wayland, `wl_surface.frame` already paces frames to the display's refresh
-/// rate; an explicit FPS cap at or above the refresh rate (within 1 Hz, e.g.
-/// 144 FPS on a 143.912 Hz panel) skips the redundant software timer so it
-/// cannot beat against vblank and halve the frame rate.
-fn effective_cap_mhz(wayland: bool, cap_mhz: u32, refresh_mhz: u32) -> Option<u32> {
-    if wayland && refresh_mhz > 0 && cap_mhz.saturating_add(1_000) >= refresh_mhz {
-        return None;
+/// Whether Wayland should bypass `wl_surface.frame` vblank throttling because
+/// the user set an explicit FPS cap strictly above the display's refresh rate
+/// (+1 Hz tolerance) on a Mailbox surface.
+fn wayland_bypass_frame_callback(wayland: bool, mailbox: bool, cap_mhz: u32, refresh_mhz: u32) -> bool {
+    wayland && mailbox && cap_mhz > 0 && (refresh_mhz == 0 || cap_mhz > refresh_mhz.saturating_add(1_000))
+}
+
+/// On Wayland, `wl_surface.frame` (and `vblank_slot`) already pace frames to
+/// the display's refresh rate. Skip the redundant software timer when:
+/// - the explicit cap matches the refresh rate within 1 Hz (e.g. 144 FPS on a
+///   143.912 Hz panel), so it cannot beat against vblank and halve FPS; or
+/// - the surface is not Mailbox (e.g. FIFO vsync) and the cap is at or above
+///   the refresh rate.
+/// On a Mailbox surface, an explicit cap strictly above the refresh rate (e.g.
+/// 240 or 360 FPS on a 144 Hz panel) keeps the software timer and bypasses
+/// Wayland's `wl_surface.frame` throttle so it actually runs above refresh.
+fn effective_cap_mhz(wayland: bool, mailbox: bool, cap_mhz: u32, refresh_mhz: u32) -> Option<u32> {
+    if wayland && refresh_mhz > 0 {
+        if mailbox {
+            if cap_mhz.abs_diff(refresh_mhz) <= 1_000 {
+                return None;
+            }
+        } else if cap_mhz.saturating_add(1_000) >= refresh_mhz {
+            return None;
+        }
     }
     Some(cap_mhz)
 }
@@ -852,13 +839,7 @@ fn next_paced_deadline(prev: Option<Instant>, now: Instant, period: Duration) ->
 /// a refresh; a late frame starts at once). When a frame takes a refresh or
 /// longer there is no such time: the next starts a refresh after `last`
 /// (at once after a longer one), never two in one refresh.
-fn next_frame_start(
-    vblank: Instant,
-    period: Duration,
-    chain: Duration,
-    last: Instant,
-    ready_phase: f32,
-) -> Option<Instant> {
+fn next_frame_start(vblank: Instant, period: Duration, chain: Duration, last: Instant, ready_phase: f32) -> Option<Instant> {
     if period.is_zero() {
         return None;
     }
@@ -907,6 +888,34 @@ fn should_forward_window_event(initialized: bool, mobile_suspended: bool, redraw
     initialized && !(mobile_suspended && redraw)
 }
 
+/// On Android `NativeActivity`, hardware mouse `MotionEvent`s are consumed
+/// directly by `AInputQueue` inside `winit` and never reach Java
+/// `Activity.dispatchTouchEvent` / `dispatchGenericMotionEvent`, so the JNI
+/// `nativeHardwareMouseDetected` hook never sees uncaptured mouse events (e.g.
+/// Samsung DeX or USB/Bluetooth mice). Android also forwards scroll and
+/// button events from other sources, so check the motion source before
+/// enabling mouse mode. Focus loss can synthesize releases.
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+fn android_hardware_mouse_signal(
+    event: &WindowEvent,
+    physical_mouse_active: bool,
+    last_motion_is_mouse: bool,
+) -> Option<bool> {
+    match event {
+        WindowEvent::MouseInput { state: winit::event::ElementState::Pressed, .. }
+        | WindowEvent::MouseWheel { .. } if last_motion_is_mouse => Some(true),
+        WindowEvent::CursorMoved { .. } if last_motion_is_mouse && !physical_mouse_active => {
+            Some(true)
+        }
+        WindowEvent::Touch(touch)
+            if physical_mouse_active && touch.phase == winit::event::TouchPhase::Started =>
+        {
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
 fn with_plugin_deadline(flow: ControlFlow, deadline: Instant) -> ControlFlow {
     match flow {
         ControlFlow::Wait => ControlFlow::WaitUntil(deadline),
@@ -932,8 +941,7 @@ mod tests {
 
     #[test]
     fn android_recovers_from_interrupted_graphics_startup() {
-        let path =
-            std::env::temp_dir().join(format!("rustudio-graphics-{}.state", std::process::id()));
+        let path = std::env::temp_dir().join(format!("rustudio-graphics-{}.state", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let launch = || GraphicsStartup::begin(path.clone());
         let normal = launch();
@@ -961,12 +969,98 @@ mod tests {
     }
 
     #[test]
-    fn wayland_skips_software_timer_when_fps_cap_matches_refresh() {
-        assert_eq!(effective_cap_mhz(true, 144_000, 143_912), None);
-        assert_eq!(effective_cap_mhz(true, 144_000, 144_001), None);
-        assert_eq!(effective_cap_mhz(true, 240_000, 143_912), None);
-        assert_eq!(effective_cap_mhz(true, 60_000, 143_912), Some(60_000));
-        assert_eq!(effective_cap_mhz(false, 144_000, 143_912), Some(144_000));
+    fn android_opengl_pref_falls_back_to_vulkan_and_recovers() {
+        use crate::studio_settings::{
+            GRAPHICS_MODE_AUTOMATIC, GRAPHICS_MODE_DIRECT3D11, GRAPHICS_MODE_METAL,
+            GRAPHICS_MODE_NO_GRAPHICS, GRAPHICS_MODE_OPENGL, GRAPHICS_MODE_VULKAN,
+        };
+        assert_eq!(AndroidGraphicsPref::from_graphics_mode(GRAPHICS_MODE_OPENGL), AndroidGraphicsPref::OpenGl);
+        assert_eq!(AndroidGraphicsPref::from_graphics_mode(GRAPHICS_MODE_VULKAN), AndroidGraphicsPref::Vulkan);
+        assert_eq!(AndroidGraphicsPref::from_graphics_mode(GRAPHICS_MODE_AUTOMATIC), AndroidGraphicsPref::Automatic);
+        assert_eq!(AndroidGraphicsPref::from_graphics_mode(GRAPHICS_MODE_DIRECT3D11), AndroidGraphicsPref::Automatic);
+        assert_eq!(AndroidGraphicsPref::from_graphics_mode(GRAPHICS_MODE_METAL), AndroidGraphicsPref::Automatic);
+        assert_eq!(AndroidGraphicsPref::from_graphics_mode(GRAPHICS_MODE_NO_GRAPHICS), AndroidGraphicsPref::Automatic);
+
+        let path = std::env::temp_dir().join(format!("rustudio-graphics-gl-{}.state", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let launch = |pref| GraphicsStartup::begin_with_pref(path.clone(), pref);
+
+        // Normal OpenGL launch leaves no marker after first redraw.
+        let normal = launch(AndroidGraphicsPref::OpenGl);
+        assert!(normal.gles);
+        assert!(!normal.fell_back);
+        normal.first_redraw();
+        assert!(!path.exists());
+
+        // Switching back to Automatic immediately starts on Vulkan.
+        let auto = launch(AndroidGraphicsPref::Automatic);
+        assert!(!auto.gles);
+        auto.first_redraw();
+        assert!(!path.exists());
+
+        // Interrupted OpenGL startup falls back to Vulkan and sticks on Vulkan once healthy.
+        let crashed_gl = launch(AndroidGraphicsPref::OpenGl);
+        assert!(crashed_gl.gles);
+        let fallback_vk = launch(AndroidGraphicsPref::OpenGl);
+        assert!(!fallback_vk.gles);
+        assert!(fallback_vk.fell_back);
+        fallback_vk.first_redraw();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "vulkan-ok");
+
+        let sticky_vk = launch(AndroidGraphicsPref::OpenGl);
+        assert!(!sticky_vk.gles);
+        assert!(sticky_vk.fell_back);
+        sticky_vk.first_redraw();
+
+        // If the Vulkan fallback also dies during resume, retry OpenGL cleanly.
+        sticky_vk.resuming();
+        let retry_gl = launch(AndroidGraphicsPref::OpenGl);
+        assert!(retry_gl.gles);
+        assert!(!retry_gl.fell_back);
+        retry_gl.first_redraw();
+        assert!(!path.exists());
+
+        // Explicit Vulkan pref recovers to GLES just like Automatic.
+        let crashed_vk = launch(AndroidGraphicsPref::Vulkan);
+        assert!(!crashed_vk.gles);
+        let fallback_gl = launch(AndroidGraphicsPref::Vulkan);
+        assert!(fallback_gl.gles);
+        assert!(fallback_gl.fell_back);
+        fallback_gl.first_redraw();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "gles-ok");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn wayland_fps_cap_honors_above_refresh_on_mailbox_and_avoids_vblank_beat() {
+        // Matching refresh (within 1 Hz): skip redundant software timer so it
+        // cannot beat against vblank and halve FPS.
+        assert_eq!(effective_cap_mhz(true, true, 144_000, 143_912), None);
+        assert_eq!(effective_cap_mhz(true, true, 144_000, 144_001), None);
+        assert!(!wayland_bypass_frame_callback(true, true, 144_000, 143_912));
+        assert!(!wayland_bypass_frame_callback(true, true, 144_000, 144_001));
+
+        // Explicitly above refresh on Mailbox: honor the requested cap and
+        // bypass Wayland's wl_surface.frame vblank throttling.
+        assert_eq!(effective_cap_mhz(true, true, 240_000, 143_912), Some(240_000));
+        assert_eq!(effective_cap_mhz(true, true, 360_000, 143_912), Some(360_000));
+        assert!(wayland_bypass_frame_callback(true, true, 240_000, 143_912));
+        assert!(wayland_bypass_frame_callback(true, true, 360_000, 143_912));
+        assert!(wayland_bypass_frame_callback(true, true, 360_000, 0));
+
+        // FIFO vsync cannot exceed display refresh: skip redundant software timer
+        // and never bypass frame callbacks.
+        assert_eq!(effective_cap_mhz(true, false, 360_000, 143_912), None);
+        assert!(!wayland_bypass_frame_callback(true, false, 360_000, 143_912));
+
+        // Unlimited (0) and caps below refresh keep normal Wayland pacing.
+        assert!(!wayland_bypass_frame_callback(true, true, 0, 143_912));
+        assert_eq!(effective_cap_mhz(true, true, 60_000, 143_912), Some(60_000));
+        assert!(!wayland_bypass_frame_callback(true, true, 60_000, 143_912));
+
+        // Non-Wayland always uses the explicit cap directly.
+        assert_eq!(effective_cap_mhz(false, true, 144_000, 143_912), Some(144_000));
+        assert!(!wayland_bypass_frame_callback(false, true, 360_000, 143_912));
     }
 
     #[test]
@@ -994,10 +1088,7 @@ mod tests {
         // eframe drops a request whose pass has been followed by another drawn one
         assert_eq!(redraw_asked(now, now, 3, Some(5)), None);
         assert_eq!(redraw_asked(later, now, 5, Some(5)), Some(later));
-        assert_eq!(
-            redraw_asked(now - Duration::from_millis(5), now, 5, None),
-            Some(now)
-        );
+        assert_eq!(redraw_asked(now - Duration::from_millis(5), now, 5, None), Some(now));
     }
 
     #[test]
@@ -1005,10 +1096,7 @@ mod tests {
         let ms = Duration::from_millis;
         let t = Instant::now();
         assert_eq!(earliest_unserved(Some(t), t + ms(50), Some(t - ms(1))), t);
-        assert_eq!(
-            earliest_unserved(Some(t), t + ms(50), Some(t + ms(10))),
-            t + ms(50)
-        );
+        assert_eq!(earliest_unserved(Some(t), t + ms(50), Some(t + ms(10))), t + ms(50));
         assert_eq!(earliest_unserved(None, t, None), t);
     }
 
@@ -1032,10 +1120,7 @@ mod tests {
         assert_eq!(d2, t0 + period * 2);
         // Idle gap (> 1 period late) re-anchors instead of bursting.
         let after_idle = d2 + period * 3;
-        assert_eq!(
-            next_paced_deadline(Some(d2), after_idle, period),
-            after_idle + period
-        );
+        assert_eq!(next_paced_deadline(Some(d2), after_idle, period), after_idle + period);
         // Early input-driven redraw re-anchors forward from now.
         let early = d2 - Duration::from_millis(2);
         assert_eq!(next_paced_deadline(Some(d2), early, period), early + period);
@@ -1071,12 +1156,7 @@ mod tests {
         let next = |last| next_frame_start(vblank, ms(6.0), ms(5.0), last, 0.5).unwrap();
         let at = |last, want: Instant| {
             let got: Instant = next(last);
-            assert!(
-                got.max(want) - got.min(want) < Duration::from_micros(1),
-                "{:?} != {:?}",
-                got - vblank,
-                want - vblank
-            );
+            assert!(got.max(want) - got.min(want) < Duration::from_micros(1), "{:?} != {:?}", got - vblank, want - vblank);
         };
         // A 5 ms frame ready 3 ms into a refresh starts 4 ms after a vblank,
         // one a refresh.
@@ -1089,10 +1169,7 @@ mod tests {
         // A late one doesn't begin a second frame in its refresh.
         at(vblank + ms(5.0), vblank + ms(10.0));
         // A frame of a refresh or more: the next a refresh after it at the earliest.
-        assert_eq!(
-            next_frame_start(vblank, ms(6.0), ms(6.0), vblank, 0.5),
-            Some(vblank + ms(6.0))
-        );
+        assert_eq!(next_frame_start(vblank, ms(6.0), ms(6.0), vblank, 0.5), Some(vblank + ms(6.0)));
     }
 
     #[test]
@@ -1110,6 +1187,60 @@ mod tests {
         }
         assert!(!is_ios_return_key(&Key::Character("a".into()), Some("a")));
         assert!(!is_ios_return_key(&Key::Named(NamedKey::Space), Some(" ")));
+    }
+
+    #[test]
+    fn android_hardware_mouse_signal_tracks_real_mouse_without_stylus_or_touch_false_positives() {
+        let device_id = DeviceId::dummy();
+        let mouse_press = WindowEvent::MouseInput {
+            device_id,
+            state: ElementState::Pressed,
+            button: winit::event::MouseButton::Left,
+        };
+        let wheel = WindowEvent::MouseWheel {
+            device_id,
+            delta: winit::event::MouseScrollDelta::LineDelta(0.0, 1.0),
+            phase: winit::event::TouchPhase::Moved,
+        };
+        let cursor_moved = WindowEvent::CursorMoved {
+            device_id,
+            position: winit::dpi::PhysicalPosition::new(120.0, 240.0),
+        };
+        let touch_start = WindowEvent::Touch(winit::event::Touch {
+            device_id,
+            phase: winit::event::TouchPhase::Started,
+            location: winit::dpi::PhysicalPosition::new(120.0, 240.0),
+            force: None,
+            id: 1,
+        });
+        let touch_move = WindowEvent::Touch(winit::event::Touch {
+            device_id,
+            phase: winit::event::TouchPhase::Moved,
+            location: winit::dpi::PhysicalPosition::new(125.0, 240.0),
+            force: None,
+            id: 1,
+        });
+
+        assert_eq!(android_hardware_mouse_signal(&mouse_press, false, true), Some(true));
+        assert_eq!(android_hardware_mouse_signal(&wheel, false, true), Some(true));
+        assert_eq!(android_hardware_mouse_signal(&wheel, false, false), None);
+        assert_eq!(android_hardware_mouse_signal(&mouse_press, false, false), None);
+        let release = WindowEvent::MouseInput {
+            device_id,
+            state: ElementState::Released,
+            button: winit::event::MouseButton::Left,
+        };
+        assert_eq!(android_hardware_mouse_signal(&release, false, true), None);
+        // Stylus hover emits CursorMoved with last_motion_is_mouse == false; never latch physical mouse.
+        assert_eq!(android_hardware_mouse_signal(&cursor_moved, false, false), None);
+        assert_eq!(android_hardware_mouse_signal(&cursor_moved, true, false), None);
+        // Real hardware mouse hover (e.g. Samsung DeX) enables physical mouse once, before any click.
+        assert_eq!(android_hardware_mouse_signal(&cursor_moved, false, true), Some(true));
+        assert_eq!(android_hardware_mouse_signal(&cursor_moved, true, true), None);
+        // Finger touch only clears physical mouse mode when it was actually active.
+        assert_eq!(android_hardware_mouse_signal(&touch_start, false, false), None);
+        assert_eq!(android_hardware_mouse_signal(&touch_start, true, false), Some(false));
+        assert_eq!(android_hardware_mouse_signal(&touch_move, true, false), None);
     }
 }
 

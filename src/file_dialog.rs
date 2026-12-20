@@ -23,27 +23,12 @@ pub enum Purpose {
     SaveAs,
     InsertModel,
     /// The selection when the dialog opened.
-    SaveSelection {
-        selection: Vec<Ref>,
-        document: u64,
-    },
-    ExportBundle {
-        selection: Vec<Ref>,
-        document: u64,
-    },
-    ExportObj {
-        selection: Vec<Ref>,
-        document: u64,
-    },
-    ExportGltf {
-        selection: Vec<Ref>,
-        document: u64,
-    },
+    SaveSelection { selection: Vec<Ref>, document: u64 },
+    ExportBundle { selection: Vec<Ref>, document: u64 },
+    ExportObj { selection: Vec<Ref>, document: u64 },
+    ExportGltf { selection: Vec<Ref>, document: u64 },
     /// Explorer > Save / Export > Export Audio/Image/Mesh/Animation raw file.
-    ExportAssetFile {
-        uri: String,
-        unwrap_decal: bool,
-    },
+    ExportAssetFile { uri: String, unwrap_decal: bool },
     /// Plugins > Save as Local Plugin: the selection when the dialog opened.
     SaveLocalPlugin(Vec<Ref>),
     /// Plugins > Import Local Plugin(s) on Web: `.lua`/`.luau`/`.rbxm`/`.rbxmx`.
@@ -51,9 +36,7 @@ pub enum Purpose {
     /// Save as Project Folder: the "Create in" folder.
     ProjectParent,
     /// Terrain Editor > Import: a heightmap (true) or colormap image.
-    TerrainImage {
-        height: bool,
-    },
+    TerrainImage { height: bool },
     /// File Sync: the project to attach.
     FileSyncProject,
     /// Asset Manager > Import: one or more local files to import/upload.
@@ -66,10 +49,7 @@ pub enum Purpose {
     TemplateReplace(String),
     /// A modular native plugin's file picker / save dialog (routed back to
     /// `NativePlugin::on_file_dialog(tag, path, ctx)`).
-    NativePlugin {
-        plugin_id: String,
-        tag: String,
-    },
+    NativePlugin { plugin_id: String, tag: String },
     /// Experience Settings > Basic Info > Upload Game Icon.
     GameSettingsIcon,
     /// Experience Settings > Basic Info > Add Screenshot.
@@ -123,6 +103,15 @@ impl Dialogs {
         self.pending.as_ref().is_some_and(|(p, _)| p == purpose)
     }
 
+    #[cfg(test)]
+    pub(crate) fn inject_pending_for_test(
+        &mut self,
+        purpose: Purpose,
+        rx: Receiver<Option<PathBuf>>,
+    ) {
+        self.pending = Some((purpose, rx));
+    }
+
     /// Opens `dialog`; false (and nothing happens) while another is open.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn start(&mut self, purpose: Purpose, dialog: rfd::AsyncFileDialog, kind: Kind) -> bool {
@@ -131,22 +120,19 @@ impl Dialogs {
         }
         let (tx, rx) = channel();
         let ctx = self.ctx.clone();
-        type Fut =
-            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>;
+        type Fut = std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>;
         let fut: Fut = match kind {
             Kind::PickFile => Box::pin(dialog.pick_file()),
             Kind::PickFolder => Box::pin(dialog.pick_folder()),
             Kind::SaveFile => Box::pin(dialog.save_file()),
         };
-        let spawned = std::thread::Builder::new()
-            .name("file-dialog".into())
-            .spawn(move || {
-                let path = pollster::block_on(fut).map(|h| h.path().to_path_buf());
-                let _ = tx.send(path);
-                if let Some(c) = ctx {
-                    c.request_repaint();
-                }
-            });
+        let spawned = std::thread::Builder::new().name("file-dialog".into()).spawn(move || {
+            let path = pollster::block_on(fut).map(|h| h.path().to_path_buf());
+            let _ = tx.send(path);
+            if let Some(c) = ctx {
+                c.request_repaint();
+            }
+        });
         if spawned.is_err() {
             return false;
         }
@@ -188,17 +174,15 @@ impl Dialogs {
         }
         let (tx, rx) = channel();
         let ctx = self.ctx.clone();
-        let spawned = std::thread::Builder::new()
-            .name("file-dialog-multi".into())
-            .spawn(move || {
-                let paths = pollster::block_on(dialog.pick_files())
-                    .map(|hs| hs.into_iter().map(|h| h.path().to_path_buf()).collect())
-                    .unwrap_or_default();
-                let _ = tx.send(paths);
-                if let Some(c) = ctx {
-                    c.request_repaint();
-                }
-            });
+        let spawned = std::thread::Builder::new().name("file-dialog-multi".into()).spawn(move || {
+            let paths = pollster::block_on(dialog.pick_files())
+                .map(|hs| hs.into_iter().map(|h| h.path().to_path_buf()).collect())
+                .unwrap_or_default();
+            let _ = tx.send(paths);
+            if let Some(c) = ctx {
+                c.request_repaint();
+            }
+        });
         if spawned.is_err() {
             return false;
         }
@@ -288,9 +272,7 @@ impl Dialogs {
     /// Returns true if a browser multi-file dialog is currently pending for `purpose`.
     #[cfg(target_arch = "wasm32")]
     pub fn pending_multi_bytes_is(&self, purpose: &Purpose) -> bool {
-        self.pending_multi_bytes
-            .as_ref()
-            .is_some_and(|(p, _)| p == purpose)
+        self.pending_multi_bytes.as_ref().is_some_and(|(p, _)| p == purpose)
     }
 
     /// The finished browser multi-file dialog's purpose and `(filename, bytes)` pairs (empty: cancelled).
@@ -302,9 +284,7 @@ impl Dialogs {
             Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => Vec::new(),
         };
-        self.pending_multi_bytes
-            .take()
-            .map(|(purpose, _)| (purpose, got))
+        self.pending_multi_bytes.take().map(|(purpose, _)| (purpose, got))
     }
 
     /// The finished dialog's purpose and path (None: cancelled).
@@ -326,21 +306,15 @@ impl Dialogs {
             Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => Vec::new(),
         };
-        self.pending_multi
-            .take()
-            .map(|(purpose, _)| (purpose, paths))
+        self.pending_multi.take().map(|(purpose, _)| (purpose, paths))
     }
 }
 
 #[cfg(target_arch = "wasm32")]
 pub fn download_bytes(filename: &str, bytes: &[u8]) {
     use wasm_bindgen::JsCast;
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let Some(document) = window.document() else {
-        return;
-    };
+    let Some(window) = web_sys::window() else { return };
+    let Some(document) = window.document() else { return };
     let array = js_sys::Uint8Array::from(bytes);
     let parts = js_sys::Array::new();
     parts.push(&array.buffer());
@@ -371,18 +345,9 @@ mod tests {
         let mut d = Dialogs::default();
         let (tx, rx) = channel();
         d.pending = Some((Purpose::SaveAs, rx));
-        assert!(
-            d.busy()
-                && d.pending_is(&Purpose::SaveAs)
-                && !d.pending_is(&Purpose::OpenPlace)
-                && d.poll().is_none(),
-            "still open"
-        );
+        assert!(d.busy() && d.pending_is(&Purpose::SaveAs) && !d.pending_is(&Purpose::OpenPlace) && d.poll().is_none(), "still open");
         tx.send(Some(PathBuf::from("/tmp/x.rbxl"))).unwrap();
-        assert_eq!(
-            d.poll(),
-            Some((Purpose::SaveAs, Some(PathBuf::from("/tmp/x.rbxl"))))
-        );
+        assert_eq!(d.poll(), Some((Purpose::SaveAs, Some(PathBuf::from("/tmp/x.rbxl")))));
         assert!(!d.busy() && !d.pending_is(&Purpose::SaveAs) && d.poll().is_none());
         // A worker that died counts as cancelled.
         let (tx, rx) = channel::<Option<PathBuf>>();
@@ -404,9 +369,6 @@ mod tests {
         let (tx, rx) = channel::<Vec<PathBuf>>();
         d.pending_multi = Some((Purpose::AssetManagerImport, rx));
         drop(tx);
-        assert_eq!(
-            d.poll_multi(),
-            Some((Purpose::AssetManagerImport, Vec::new()))
-        );
+        assert_eq!(d.poll_multi(), Some((Purpose::AssetManagerImport, Vec::new())));
     }
 }

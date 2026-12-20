@@ -152,8 +152,7 @@ pub fn parse_avatar(user_id: u64, v: &serde_json::Value) -> AvatarInfo {
     ];
     // avatar-fetch lists worn items as assetAndAssetTypeIds (ids only), and may
     // carry top-level `accessoryRefinements` or sibling `assets[].meta`.
-    let mut refinements: std::collections::HashMap<u64, AccessoryMeta> =
-        std::collections::HashMap::new();
+    let mut refinements: std::collections::HashMap<u64, AccessoryMeta> = std::collections::HashMap::new();
     if let Some(map) = v.get("accessoryRefinements").and_then(|m| m.as_object()) {
         for (k, val) in map {
             if let Ok(id) = k.parse::<u64>() {
@@ -163,11 +162,7 @@ pub fn parse_avatar(user_id: u64, v: &serde_json::Value) -> AvatarInfo {
     }
     if let Some(arr) = v.get("accessoryRefinements").and_then(|a| a.as_array()) {
         for item in arr {
-            if let Some(id) = item
-                .get("assetId")
-                .or_else(|| item.get("id"))
-                .and_then(|x| x.as_u64())
-            {
+            if let Some(id) = item.get("assetId").or_else(|| item.get("id")).and_then(|x| x.as_u64()) {
                 let m = parse_meta(item.get("meta").or(Some(item)));
                 refinements.insert(id, m);
             }
@@ -202,15 +197,11 @@ pub fn parse_avatar(user_id: u64, v: &serde_json::Value) -> AvatarInfo {
     let mut fetched = fetched;
     if let Some(map) = v.get("animationAssetIds").and_then(|m| m.as_object()) {
         for (slot, id) in map {
-            let Some(id) = id.as_u64().filter(|i| *i != 0) else {
-                continue;
-            };
+            let Some(id) = id.as_u64().filter(|i| *i != 0) else { continue };
             if fetched.iter().any(|a| a.id == id) {
                 continue;
             }
-            let Some((type_id, type_name)) = animation_type(slot) else {
-                continue;
-            };
+            let Some((type_id, type_name)) = animation_type(slot) else { continue };
             fetched.push(WornAsset {
                 id,
                 name: String::new(),
@@ -255,14 +246,8 @@ pub fn parse_avatar(user_id: u64, v: &serde_json::Value) -> AvatarInfo {
         width: scale("width"),
         depth: scale("depth"),
         head: scale("head"),
-        proportion: v
-            .pointer("/scales/proportion")
-            .and_then(|x| x.as_f64())
-            .unwrap_or(0.0) as f32,
-        body_type: v
-            .pointer("/scales/bodyType")
-            .and_then(|x| x.as_f64())
-            .unwrap_or(0.0) as f32,
+        proportion: v.pointer("/scales/proportion").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+        body_type: v.pointer("/scales/bodyType").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
         colors,
         assets: if assets.is_empty() { fetched } else { assets },
     }
@@ -318,26 +303,16 @@ mod tests {
     #[test]
     #[ignore]
     fn probe_avatar_endpoint() {
-        let Ok(url) = std::env::var("AVATAR_PROBE_URL") else {
-            return;
-        };
-        let (cookie, _) = crate::session::load_cookie(true)
-            .unwrap()
-            .expect("signed in");
+        let Ok(url) = std::env::var("AVATAR_PROBE_URL") else { return };
+        let (cookie, _) = crate::session::load_cookie(true).unwrap().expect("signed in");
         let s = crate::session::Session::validate(cookie).unwrap();
         let url = url.replace("{uid}", &s.profile.id.to_string());
         let (status, text) = match std::env::var("AVATAR_PROBE_BODY") {
             Ok(b) => s.post_csrf(&url, "application/json", b.as_bytes()).unwrap(),
             Err(_) => s.get(&url).unwrap(),
         };
-        let n = std::env::var("AVATAR_PROBE_CHARS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(3000);
-        println!(
-            "STATUS {status}\n{}",
-            text.chars().take(n).collect::<String>()
-        );
+        let n = std::env::var("AVATAR_PROBE_CHARS").ok().and_then(|v| v.parse().ok()).unwrap_or(3000);
+        println!("STATUS {status}\n{}", text.chars().take(n).collect::<String>());
     }
 
     #[test]
@@ -364,16 +339,9 @@ mod tests {
         )
         .unwrap();
         let info = parse_avatar(1, &v);
-        let mut got: Vec<(u64, &str)> = info
-            .assets
-            .iter()
-            .map(|a| (a.id, a.type_name.as_str()))
-            .collect();
+        let mut got: Vec<(u64, &str)> = info.assets.iter().map(|a| (a.id, a.type_name.as_str())).collect();
         got.sort();
-        assert_eq!(
-            got,
-            vec![(7, ""), (51001, "IdleAnimation"), (55001, "WalkAnimation")]
-        );
+        assert_eq!(got, vec![(7, ""), (51001, "IdleAnimation"), (55001, "WalkAnimation")]);
     }
 
     #[test]

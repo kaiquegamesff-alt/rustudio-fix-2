@@ -222,10 +222,7 @@ fn parse_roblox_error(body: &str, status: u16, what: &str) -> Error {
                 })
                 .collect();
             if !msgs.is_empty() {
-                return Error::new(format!(
-                    "{what} failed (HTTP {status}): {}",
-                    msgs.join("; ")
-                ));
+                return Error::new(format!("{what} failed (HTTP {status}): {}", msgs.join("; ")));
             }
         }
         if let Some(msg) = v.get("message").and_then(Value::as_str) {
@@ -351,11 +348,7 @@ impl CloudApi {
                             collaborators.push(CollaboratorEntry {
                                 subject_type: SubjectType::User,
                                 subject_id: uid,
-                                name: if name.is_empty() {
-                                    format!("User {uid}")
-                                } else {
-                                    name
-                                },
+                                name: if name.is_empty() { format!("User {uid}") } else { name },
                                 display_name: None,
                                 group_id: None,
                                 group_name: None,
@@ -379,11 +372,7 @@ impl CloudApi {
                             collaborators.push(CollaboratorEntry {
                                 subject_type: SubjectType::Roleset,
                                 subject_id: rid,
-                                name: if name.is_empty() {
-                                    format!("Role {rid}")
-                                } else {
-                                    name
-                                },
+                                name: if name.is_empty() { format!("Role {rid}") } else { name },
                                 display_name: None,
                                 group_id,
                                 group_name,
@@ -402,11 +391,7 @@ impl CloudApi {
                             collaborators.push(CollaboratorEntry {
                                 subject_type: SubjectType::Group,
                                 subject_id: gid,
-                                name: if name.is_empty() {
-                                    format!("Group {gid}")
-                                } else {
-                                    name
-                                },
+                                name: if name.is_empty() { format!("Group {gid}") } else { name },
                                 display_name: None,
                                 group_id: Some(gid),
                                 group_name: None,
@@ -468,14 +453,8 @@ impl CloudApi {
                 if let Ok(v) = self.get_json(&friends_url, "friends") {
                     if let Some(arr) = v.get("data").and_then(Value::as_array) {
                         for f in arr {
-                            let Some(fid) = parse_u64_field(f, "id") else {
-                                continue;
-                            };
-                            let name = f
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string();
+                            let Some(fid) = parse_u64_field(f, "id") else { continue };
+                            let name = f.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                             if name.is_empty() {
                                 continue;
                             }
@@ -546,14 +525,8 @@ impl CloudApi {
             if let Ok(v) = serde_json::from_str::<Value>(&text) {
                 if let Some(arr) = v.get("data").and_then(Value::as_array) {
                     for u in arr {
-                        let Some(id) = parse_u64_field(u, "id") else {
-                            continue;
-                        };
-                        let name = u
-                            .get("name")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string();
+                        let Some(id) = parse_u64_field(u, "id") else { continue };
+                        let name = u.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                         if name.is_empty() {
                             continue;
                         }
@@ -640,14 +613,8 @@ impl CloudApi {
         if let Ok(v) = self.get_json(&grp_url, "group search") {
             if let Some(arr) = v.get("data").and_then(Value::as_array) {
                 for g in arr.iter().take(5) {
-                    let Some(id) = parse_u64_field(g, "id") else {
-                        continue;
-                    };
-                    let name = g
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
+                    let Some(id) = parse_u64_field(g, "id") else { continue };
+                    let name = g.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                     if name.is_empty() {
                         continue;
                     }
@@ -781,9 +748,7 @@ impl CloudApi {
             if let Ok(v) = self.get_json(&url, "avatar headshots") {
                 if let Some(arr) = v.get("data").and_then(Value::as_array) {
                     for row in arr {
-                        let Some(uid) = parse_u64_field(row, "targetId") else {
-                            continue;
-                        };
+                        let Some(uid) = parse_u64_field(row, "targetId") else { continue };
                         if row.get("state").and_then(Value::as_str) != Some("Completed") {
                             continue;
                         }
@@ -887,11 +852,7 @@ impl CloudApi {
                             collaborators.push(CollaboratorEntry {
                                 subject_type: SubjectType::User,
                                 subject_id: uid,
-                                name: if name.is_empty() {
-                                    format!("User {uid}")
-                                } else {
-                                    name
-                                },
+                                name: if name.is_empty() { format!("User {uid}") } else { name },
                                 display_name: None,
                                 group_id: None,
                                 group_name: None,
@@ -915,11 +876,7 @@ impl CloudApi {
                             collaborators.push(CollaboratorEntry {
                                 subject_type: SubjectType::Roleset,
                                 subject_id: rid,
-                                name: if name.is_empty() {
-                                    format!("Role {rid}")
-                                } else {
-                                    name
-                                },
+                                name: if name.is_empty() { format!("Role {rid}") } else { name },
                                 display_name: None,
                                 group_id,
                                 group_name,
@@ -938,11 +895,7 @@ impl CloudApi {
                             collaborators.push(CollaboratorEntry {
                                 subject_type: SubjectType::Group,
                                 subject_id: gid,
-                                name: if name.is_empty() {
-                                    format!("Group {gid}")
-                                } else {
-                                    name
-                                },
+                                name: if name.is_empty() { format!("Group {gid}") } else { name },
                                 display_name: None,
                                 group_id: Some(gid),
                                 group_name: None,
@@ -967,10 +920,7 @@ impl CloudApi {
             self.ep.apis
         );
         let mut active_members = Vec::new();
-        if let Ok(v) = self
-            .get_json(&active_url, "active team create members")
-            .await
-        {
+        if let Ok(v) = self.get_json(&active_url, "active team create members").await {
             if let Some(arr) = v.get("data").and_then(Value::as_array) {
                 for entry in arr {
                     if entry.get("id").and_then(Value::as_u64) == Some(universe_id) {
@@ -1003,14 +953,8 @@ impl CloudApi {
                 if let Ok(v) = self.get_json(&friends_url, "friends").await {
                     if let Some(arr) = v.get("data").and_then(Value::as_array) {
                         for f in arr {
-                            let Some(fid) = parse_u64_field(f, "id") else {
-                                continue;
-                            };
-                            let name = f
-                                .get("name")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string();
+                            let Some(fid) = parse_u64_field(f, "id") else { continue };
+                            let name = f.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                             if name.is_empty() {
                                 continue;
                             }
@@ -1056,10 +1000,7 @@ impl CloudApi {
         })
     }
 
-    pub async fn search_collaborators_async(
-        &self,
-        query: &str,
-    ) -> Result<Vec<CollaboratorSearchHit>> {
+    pub async fn search_collaborators_async(&self, query: &str) -> Result<Vec<CollaboratorSearchHit>> {
         let q = query.trim();
         if q.is_empty() {
             return Ok(Vec::new());
@@ -1074,25 +1015,14 @@ impl CloudApi {
         });
         if let Ok((200, text)) = self
             .session
-            .post_csrf_async(
-                &exact_url,
-                "application/json",
-                exact_body.to_string().as_bytes(),
-                &[],
-            )
+            .post_csrf_async(&exact_url, "application/json", exact_body.to_string().as_bytes(), &[])
             .await
         {
             if let Ok(v) = serde_json::from_str::<Value>(&text) {
                 if let Some(arr) = v.get("data").and_then(Value::as_array) {
                     for u in arr {
-                        let Some(id) = parse_u64_field(u, "id") else {
-                            continue;
-                        };
-                        let name = u
-                            .get("name")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string();
+                        let Some(id) = parse_u64_field(u, "id") else { continue };
+                        let name = u.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                         if name.is_empty() {
                             continue;
                         }
@@ -1177,14 +1107,8 @@ impl CloudApi {
         if let Ok(v) = self.get_json(&grp_url, "group search").await {
             if let Some(arr) = v.get("data").and_then(Value::as_array) {
                 for g in arr.iter().take(5) {
-                    let Some(id) = parse_u64_field(g, "id") else {
-                        continue;
-                    };
-                    let name = g
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
+                    let Some(id) = parse_u64_field(g, "id") else { continue };
+                    let name = g.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                     if name.is_empty() {
                         continue;
                     }
@@ -1271,11 +1195,7 @@ impl CloudApi {
         Ok(())
     }
 
-    pub async fn set_team_create_enabled_async(
-        &self,
-        universe_id: u64,
-        enabled: bool,
-    ) -> Result<()> {
+    pub async fn set_team_create_enabled_async(&self, universe_id: u64, enabled: bool) -> Result<()> {
         if universe_id == 0 {
             return Err(Error::new("Universe ID must be positive"));
         }
@@ -1320,9 +1240,7 @@ impl CloudApi {
             if let Ok(v) = self.get_json(&url, "avatar headshots").await {
                 if let Some(arr) = v.get("data").and_then(Value::as_array) {
                     for row in arr {
-                        let Some(uid) = parse_u64_field(row, "targetId") else {
-                            continue;
-                        };
+                        let Some(uid) = parse_u64_field(row, "targetId") else { continue };
                         if row.get("state").and_then(Value::as_str) != Some("Completed") {
                             continue;
                         }
@@ -1408,9 +1326,7 @@ mod tests {
             creator_name: "owner_user".into(),
             ..Default::default()
         };
-        let snap = api
-            .fetch_collaborators(3735, Some(&origin), Some(101))
-            .unwrap();
+        let snap = api.fetch_collaborators(3735, Some(&origin), Some(101)).unwrap();
         assert_eq!(snap.universe_id, 3735);
         assert!(snap.can_manage);
         assert_eq!(snap.team_create_enabled, Some(true));
@@ -1424,13 +1340,8 @@ mod tests {
 
         // Non-owner Edit collaborator must NOT get can_manage even though
         // develop/v1/universes/{id}/permissions returns canManage: true.
-        let non_owner_snap = api
-            .fetch_collaborators(3735, Some(&origin), Some(202))
-            .unwrap();
-        assert!(
-            !non_owner_snap.can_manage,
-            "non-owner Edit collaborator must be read-only"
-        );
+        let non_owner_snap = api.fetch_collaborators(3735, Some(&origin), Some(202)).unwrap();
+        assert!(!non_owner_snap.can_manage, "non-owner Edit collaborator must be read-only");
         assert!(non_owner_snap.friends.is_empty());
     }
 

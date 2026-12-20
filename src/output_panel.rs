@@ -1,4 +1,4 @@
-//! The Output panel, as Studio's (checks/ui/studio/output*.png, the Studio
+//! The Output panel, as Studio's the Studio
 //! an offline Studio runs): a toolbar with "All Messages", "All Contexts", a Filter
 //! field, the clear button and a "⋯" menu (Show Timestamp off, Show Context
 //! off, Show Source on, Studio's defaults), then monospace lines:
@@ -6,7 +6,7 @@
 //!   [bar] [HH:MM:SS.mmm  ]message - Script:line
 //!
 //! Colours as Studio picks them (, see
-//! docs/MECHANICS.md): a table of theme colours indexed by message type — Log
+//! ): a table of theme colours indexed by message type — Log
 //! MainText (188, 190, 200), Information InfoText (143, 180, 255), Warning
 //! WarningText (245, 118, 48), Error ErrorText (231, 87, 80), System
 //! SensitiveText (223, 106, 247) — with types above Information DemiBold
@@ -165,19 +165,11 @@ pub fn parse(l: &LogLine) -> Shown<'_> {
     let (message, source) = match t.rsplit_once("  —  ") {
         Some((m, loc)) => (m, Some(short_loc(loc))),
         // An error names its script in front: "Full.Name:3: boom - Name:3".
-        None if l.level == Level::Error => (
-            t,
-            error_origin(t).map(|(p, n)| short_loc(&format!("{p}:{n}"))),
-        ),
+        None if l.level == Level::Error => (t, error_origin(t).map(|(p, n)| short_loc(&format!("{p}:{n}")))),
         None => (t, None),
     };
     if stack {
-        return Shown {
-            kind: Kind::Info,
-            context: Context::None,
-            message,
-            source,
-        };
+        return Shown { kind: Kind::Info, context: Context::None, message, source };
     }
     // Script output (from a side, or with a source) prints in the normal
     // colour; rustudio's own lines are Studio's blue info lines; publish /
@@ -189,12 +181,7 @@ pub fn parse(l: &LogLine) -> Shown<'_> {
         Level::Info if context != Context::None || source.is_some() => Kind::Print,
         Level::Info => Kind::Info,
     };
-    Shown {
-        kind,
-        context,
-        message,
-        source,
-    }
+    Shown { kind, context, message, source }
 }
 
 /// The run of same-kind characters (word chars, spaces, or one other mark)
@@ -334,8 +321,6 @@ pub struct OutputState {
     pub messages: MessageFilter,
     pub contexts: ContextFilter,
     pub filter: String,
-    pub plugin_filter: String,
-    known_plugins: Vec<String>,
     pub show_timestamp: bool,
     pub show_context: bool,
     pub show_source: bool,
@@ -374,7 +359,10 @@ enum AssetDownloadKind {
 enum DisplayRow {
     /// A single visible log line (either normal or an indented child inside an
     /// expanded asset-download group).
-    Line { log_idx: usize, indent: bool },
+    Line {
+        log_idx: usize,
+        indent: bool,
+    },
     /// A collapsible header summarizing a consecutive run of `>= 2` visible
     /// asset-download log entries.
     DownloadGroup {
@@ -390,7 +378,7 @@ enum DisplayRow {
 
 #[derive(Default)]
 struct OutputRows {
-    filter: Option<(MessageFilter, ContextFilter, String, String)>,
+    filter: Option<(MessageFilter, ContextFilter, String)>,
     indexed: usize,
     shown: Vec<usize>,
     display: Vec<DisplayRow>,
@@ -461,9 +449,7 @@ impl OutputState {
         downloading: usize,
     ) -> (bool, bool) {
         let auto_expanded = !filter_lower.is_empty()
-            && !group_summary(downloaded, downloading)
-                .to_lowercase()
-                .contains(filter_lower);
+            && !group_summary(downloaded, downloading).to_lowercase().contains(filter_lower);
         let expanded = if auto_expanded {
             !self.filter_collapsed_groups.contains(&key)
         } else {
@@ -520,8 +506,6 @@ impl Default for OutputState {
             messages: MessageFilter::All,
             contexts: ContextFilter::All,
             filter: String::new(),
-            plugin_filter: String::new(),
-            known_plugins: Vec::new(),
             show_timestamp: false,
             show_context: false,
             show_source: true,
@@ -592,51 +576,8 @@ fn group_header_job(
         };
         job.append(&ts, 0.0, plain(print_color()));
     }
-    job.append(
-        &group_summary(downloaded, downloading),
-        0.0,
-        plain(kind_color(Kind::Info)),
-    );
+    job.append(&group_summary(downloaded, downloading), 0.0, plain(kind_color(Kind::Info)));
     job
-}
-fn detect_plugin_name(text: &str, source: Option<&str>) -> Option<String> {
-    if let Some(src) = source {
-        let base = src.split(':').next().unwrap_or(src).trim();
-        if !base.is_empty() && base != "Script" {
-            return Some(base.to_string());
-        }
-    }
-    let t = text.trim();
-    if let Some(after) = t.strip_prefix('[') {
-        if let Some((tag, _)) = after.split_once(']') {
-            let tag = tag.trim();
-            let is_player = tag
-                .strip_prefix("Player")
-                .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-            if !tag.is_empty() && tag != "Server" && tag != "Client" && !is_player {
-                return Some(tag.to_string());
-            }
-        }
-    }
-    for kw in ["plugin ", "Plugin "] {
-        if let Some(pos) = t.find(kw) {
-            let rest = t[pos + kw.len()..].trim_start();
-            let name = rest
-                .trim_start_matches(['\'', '"'])
-                .split(|c: char| matches!(c, '\'' | '"' | ':' | ' ' | ',' | '(' | ')'))
-                .next()
-                .unwrap_or("")
-                .trim();
-            if name.len() >= 3
-                && name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
-                && name != "The"
-                && name != "Not"
-            {
-                return Some(name.to_string());
-            }
-        }
-    }
-    None
 }
 
 fn wanted(st: &OutputState, filter: &str, s: &Shown, l: &LogLine) -> bool {
@@ -654,39 +595,20 @@ fn wanted(st: &OutputState, filter: &str, s: &Shown, l: &LogLine) -> bool {
         ContextFilter::Client => s.context == Context::Client,
     };
     let text_ok = filter.is_empty() || l.text.to_lowercase().contains(filter);
-    let plugin_q = st.plugin_filter.trim();
-    let plugin_ok = if plugin_q.is_empty() {
-        true
-    } else {
-        let p = plugin_q.to_lowercase();
-        l.text.to_lowercase().contains(&p)
-            || s.source
-                .as_deref()
-                .is_some_and(|src| src.to_lowercase().contains(&p))
-    };
-    kind_ok && ctx_ok && text_ok && plugin_ok
+    kind_ok && ctx_ok && text_ok
 }
 
 /// The line as one LayoutJob in Studio's colours (bold for warnings / errors / system).
 pub fn line_job(st: &OutputState, l: &LogLine, s: &Shown) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let mono = mono_font();
-    let plain = |c: Color32| egui::TextFormat {
-        font_id: mono.clone(),
-        color: c,
-        line_height: Some(line_h()),
-        ..Default::default()
-    };
+    let plain = |c: Color32| egui::TextFormat { font_id: mono.clone(), color: c, line_height: Some(line_h()), ..Default::default() };
     let pr = print_color();
     if st.show_timestamp {
         job.append(&format!("{}  ", l.at), 0.0, plain(pr));
     }
     if st.show_context && s.context != Context::None {
-        let c = if s.context == Context::Server {
-            "Server"
-        } else {
-            "Client"
-        };
+        let c = if s.context == Context::Server { "Server" } else { "Client" };
         job.append(&format!("{c} - "), 0.0, plain(pr));
     }
     let mut fmt = plain(kind_color(s.kind));
@@ -770,32 +692,6 @@ impl OutputState {
         choices(ui, &mut self.messages, &MESSAGES);
         ui.separator();
         choices(ui, &mut self.contexts, &CONTEXTS);
-        ui.separator();
-        ui.label("Plugins");
-        let mut chosen = self.plugin_filter.clone();
-        if ui
-            .selectable_label(chosen.is_empty(), "All Plugins")
-            .clicked()
-        {
-            chosen.clear();
-        }
-        if self.known_plugins.is_empty() {
-            ui.weak("(nenhum detectado ainda)");
-        } else {
-            egui::ScrollArea::vertical()
-                .id_salt("output_plugins_list")
-                .max_height(140.0)
-                .show(ui, |ui| {
-                    for name in &self.known_plugins {
-                        if ui.selectable_label(chosen == *name, name).clicked() {
-                            chosen = name.clone();
-                        }
-                    }
-                });
-        }
-        if chosen != self.plugin_filter {
-            self.plugin_filter = chosen;
-        }
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, touch: bool) -> OutputAction {
@@ -813,9 +709,7 @@ impl OutputState {
             let inline_select = touch && w >= 246.0;
             let filtered = self.messages != MessageFilter::All
                 || self.contexts != ContextFilter::All
-                || (!inline_search && !self.filter.is_empty())
-                || !self.plugin_filter.trim().is_empty();
-
+                || (!inline_search && !self.filter.is_empty());
             if full {
                 let messages = MESSAGES
                     .iter()
@@ -900,6 +794,9 @@ impl OutputState {
                 {
                     crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
                     self.touch_select = !self.touch_select;
+                    if self.touch_select {
+                        ui.memory_mut(|m| m.request_focus(egui::Id::new("output_text")));
+                    }
                 }
                 if inline_search {
                     self.search(ui, ui.available_width().min(240.0));
@@ -915,8 +812,7 @@ impl Editor {
         let _p = rustudio_core::bench::scope("output_build");
         self.ui_rects.insert("output.panel", ui.max_rect());
         self.flush_output_changes();
-        let touch = (cfg!(target_os = "android")
-            || rustudio_core::rustudio_settings::touch_device())
+        let touch = (cfg!(target_os = "android") || rustudio_core::rustudio_settings::touch_device())
             && !rustudio_core::rustudio_settings::mobile_ui();
         match self.output_view.toolbar(ui, touch) {
             OutputAction::Clear => {
@@ -924,17 +820,9 @@ impl Editor {
                 self.output_view.log_cleared();
             }
             OutputAction::Copy => {
-                let text = self
-                    .output_view
-                    .selected_text(&self.game.log)
-                    .unwrap_or_else(|| {
-                        self.game
-                            .log
-                            .iter()
-                            .map(|l| l.text.as_str())
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    });
+                let text = self.output_view.selected_text(&self.game.log).unwrap_or_else(|| {
+                    self.game.log.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n")
+                });
                 if !text.is_empty() {
                     crate::android_bridge::haptic(crate::android_bridge::HapticKind::Click);
                     crate::android_bridge::clipboard_set(&text);
@@ -977,10 +865,7 @@ fn measure_line_height(
                 metrics.row_height
             } else {
                 job.wrap.max_width = w;
-                ui.fonts_mut(|f| f.layout_job(job))
-                    .size()
-                    .y
-                    .max(metrics.row_height)
+                ui.fonts_mut(|f| f.layout_job(job)).size().y.max(metrics.row_height)
             }
         }
     }
@@ -1005,10 +890,7 @@ fn measure_header_height(
                 metrics.row_height
             } else {
                 job.wrap.max_width = w;
-                ui.fonts_mut(|f| f.layout_job(job))
-                    .size()
-                    .y
-                    .max(metrics.row_height)
+                ui.fonts_mut(|f| f.layout_job(job)).size().y.max(metrics.row_height)
             }
         }
     }
@@ -1032,10 +914,7 @@ fn push_display_for_shown(
     let Some(dl_kind) = asset_download_kind(&parsed) else {
         index.trailing_download_run = None;
         let h = measure_line_height(ui, st, line, &parsed, metrics.wrap_width, metrics);
-        index.display.push(DisplayRow::Line {
-            log_idx,
-            indent: false,
-        });
+        index.display.push(DisplayRow::Line { log_idx, indent: false });
         index.tops.push(index.height);
         index.height += h;
         return;
@@ -1046,10 +925,7 @@ fn push_display_for_shown(
         let display_start = index.display.len();
         index.trailing_download_run = Some((shown_idx, display_start));
         let h = measure_line_height(ui, st, line, &parsed, metrics.wrap_width, metrics);
-        index.display.push(DisplayRow::Line {
-            log_idx,
-            indent: false,
-        });
+        index.display.push(DisplayRow::Line { log_idx, indent: false });
         index.tops.push(index.height);
         index.height += h;
         return;
@@ -1101,12 +977,8 @@ fn push_display_for_shown(
                     *ding = downloading;
                     *aef = auto_expanded_by_filter;
                 }
-                let ch =
-                    measure_line_height(ui, st, line, &parsed, metrics.child_wrap_width, metrics);
-                index.display.push(DisplayRow::Line {
-                    log_idx,
-                    indent: true,
-                });
+                let ch = measure_line_height(ui, st, line, &parsed, metrics.child_wrap_width, metrics);
+                index.display.push(DisplayRow::Line { log_idx, indent: true });
                 index.tops.push(index.height);
                 index.height += ch;
                 return;
@@ -1144,12 +1016,8 @@ fn push_display_for_shown(
                 for &child_log_idx in &index.shown[shown_start..shown_end] {
                     let cl = &log[child_log_idx];
                     let cp = parse(cl);
-                    let ch =
-                        measure_line_height(ui, st, cl, &cp, metrics.child_wrap_width, metrics);
-                    index.display.push(DisplayRow::Line {
-                        log_idx: child_log_idx,
-                        indent: true,
-                    });
+                    let ch = measure_line_height(ui, st, cl, &cp, metrics.child_wrap_width, metrics);
+                    index.display.push(DisplayRow::Line { log_idx: child_log_idx, indent: true });
                     index.tops.push(index.height);
                     index.height += ch;
                 }
@@ -1196,12 +1064,8 @@ fn push_display_for_shown(
                 for &child_log_idx in &index.shown[shown_start..shown_end] {
                     let cl = &log[child_log_idx];
                     let cp = parse(cl);
-                    let ch =
-                        measure_line_height(ui, st, cl, &cp, metrics.child_wrap_width, metrics);
-                    index.display.push(DisplayRow::Line {
-                        log_idx: child_log_idx,
-                        indent: true,
-                    });
+                    let ch = measure_line_height(ui, st, cl, &cp, metrics.child_wrap_width, metrics);
+                    index.display.push(DisplayRow::Line { log_idx: child_log_idx, indent: true });
                     index.tops.push(index.height);
                     index.height += ch;
                 }
@@ -1261,56 +1125,32 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let header_text_offset = caret_size + (space * 0.5).max(3.0);
         let child_text_offset = header_text_offset + space;
         let avail_w = ui.available_width();
-        let mut wrap_width = st
-            .wrap_text
-            .then(|| (avail_w - text_indent - space).max(space * 2.0).floor());
+        let mut wrap_width = st.wrap_text.then(|| (avail_w - text_indent - space).max(space * 2.0).floor());
         // While the panel is being resized (a button held), keep the last
         // wrap width: re-wrapping a long log at every intermediate width is a
         // full layout pass per frame. It re-wraps once on release.
-        if wrap_width.is_some()
-            && index.wrap_width.is_some()
-            && ui.ctx().input(|i| i.pointer.any_down())
-        {
+        if wrap_width.is_some() && index.wrap_width.is_some() && ui.ctx().input(|i| i.pointer.any_down()) {
             wrap_width = index.wrap_width;
         }
-        let header_wrap_width =
-            wrap_width.map(|w| (w - header_text_offset).max(space * 2.0).floor());
+        let header_wrap_width = wrap_width.map(|w| (w - header_text_offset).max(space * 2.0).floor());
         let child_wrap_width = wrap_width.map(|w| (w - child_text_offset).max(space * 2.0).floor());
         let line_opts = (st.show_timestamp, st.show_context, st.show_source);
         let pixels_per_point = ui.ctx().pixels_per_point();
 
-        let same_filter =
-            index
-                .filter
-                .as_ref()
-                .is_some_and(|(messages, contexts, text, plugin)| {
-                    *messages == st.messages
-                        && *contexts == st.contexts
-                        && *text == st.filter
-                        && *plugin == st.plugin_filter
-                });
-        let filter_text_changed = index
-            .filter
-            .as_ref()
-            .is_none_or(|(_, _, text, plugin)| *text != st.filter || *plugin != st.plugin_filter);
+        let same_filter = index.filter.as_ref().is_some_and(|(messages, contexts, text)| {
+            *messages == st.messages && *contexts == st.contexts && *text == st.filter
+        });
+        let filter_text_changed = index.filter.as_ref().is_none_or(|(_, _, text)| *text != st.filter);
         if filter_text_changed {
             st.filter_collapsed_groups.clear();
         }
-
         let same_wrap = index.wrap_width == wrap_width
-            && (wrap_width.is_none()
-                || (index.line_opts == line_opts && index.pixels_per_point == pixels_per_point));
+            && (wrap_width.is_none() || (index.line_opts == line_opts && index.pixels_per_point == pixels_per_point));
         let mut rebuild_display = false;
         if !same_filter || index.indexed > log.len() {
             index.clear();
-            index.filter = Some((
-                st.messages,
-                st.contexts,
-                st.filter.clone(),
-                st.plugin_filter.clone(),
-            ));
-        } else if !same_wrap || index.row_height != row_height || index.expand_gen != st.expand_gen
-        {
+            index.filter = Some((st.messages, st.contexts, st.filter.clone()));
+        } else if !same_wrap || index.row_height != row_height || index.expand_gen != st.expand_gen {
             index.clear_display();
             rebuild_display = true;
         }
@@ -1331,10 +1171,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             let max_ascii_w = if wrap_width.is_some() {
                 let mono_w = ui.fonts_mut(|f| f.glyph_width(&mono_font(), 'W'));
                 let bold_w = ui.fonts_mut(|f| {
-                    f.glyph_width(
-                        &FontId::new(mono_px(), egui::FontFamily::Name("mono-bold".into())),
-                        'W',
-                    )
+                    f.glyph_width(&FontId::new(mono_px(), egui::FontFamily::Name("mono-bold".into())), 'W')
                 });
                 mono_w.max(bold_w).max(space)
             } else {
@@ -1350,41 +1187,19 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             if rebuild_display {
                 let existing_shown = index.shown.len();
                 for shown_idx in 0..existing_shown {
-                    push_display_for_shown(
-                        ui,
-                        st,
-                        log,
-                        &mut index,
-                        shown_idx,
-                        &filter_lower,
-                        &metrics,
-                    );
+                    push_display_for_shown(ui, st, log, &mut index, shown_idx, &filter_lower, &metrics);
                 }
             }
             if index.indexed < log.len() {
                 let unfiltered = st.messages == MessageFilter::All
                     && st.contexts == ContextFilter::All
-                    && filter_lower.is_empty()
-                    && st.plugin_filter.trim().is_empty();
+                    && filter_lower.is_empty();
                 for (i, line) in log.iter().enumerate().skip(index.indexed) {
                     let parsed = parse(line);
-                    if let Some(pname) = detect_plugin_name(&line.text, parsed.source.as_deref()) {
-                        if let Err(pos) = st.known_plugins.binary_search(&pname) {
-                            st.known_plugins.insert(pos, pname);
-                        }
-                    }
                     if unfiltered || wanted(st, &filter_lower, &parsed, line) {
                         let shown_idx = index.shown.len();
                         index.shown.push(i);
-                        push_display_for_shown(
-                            ui,
-                            st,
-                            log,
-                            &mut index,
-                            shown_idx,
-                            &filter_lower,
-                            &metrics,
-                        );
+                        push_display_for_shown(ui, st, log, &mut index, shown_idx, &filter_lower, &metrics);
                     }
                 }
                 index.indexed = log.len();
@@ -1395,11 +1210,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let (shown, display, tops) = (&index.shown, &index.display, &index.tops);
         let mut widest = index.width;
         let total = *tops.last().unwrap_or(&0.0);
-        let content_w = if st.wrap_text {
-            avail_w
-        } else {
-            avail_w.max(widest)
-        };
+        let content_w = if st.wrap_text { avail_w } else { avail_w.max(widest) };
         let (content, _) = ui.allocate_exact_size(Vec2::new(content_w, total), Sense::hover());
         let view = ui.clip_rect();
         st.last_log_rect = Some(view);
@@ -1416,13 +1227,8 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         };
         let resp = ui.interact(view, id, log_sense);
         let hover_pos = ui.input(|i| i.pointer.hover_pos());
-        let first = tops
-            .partition_point(|&t| t <= viewport.min.y)
-            .saturating_sub(1)
-            .min(display.len());
-        let last = tops
-            .partition_point(|&t| t < viewport.max.y)
-            .min(display.len());
+        let first = tops.partition_point(|&t| t <= viewport.min.y).saturating_sub(1).min(display.len());
+        let last = tops.partition_point(|&t| t < viewport.max.y).min(display.len());
         let mut rows: Vec<DrawnRow> = Vec::new();
         for k in first..last {
             let top = content.min.y + tops[k];
@@ -1433,11 +1239,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                     let l = &log[i];
                     let s = parse(l);
                     let mut job = line_job(st, l, &s);
-                    if let Some(w) = if *indent {
-                        child_wrap_width
-                    } else {
-                        wrap_width
-                    } {
+                    if let Some(w) = if *indent { child_wrap_width } else { wrap_width } {
                         job.wrap.max_width = w;
                     }
                     let galley = ui.fonts_mut(|f| f.layout_job(job));
@@ -1449,10 +1251,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                         );
                     } else {
                         // One monospace space wide, then one more space.
-                        let bar = egui::Rect::from_min_size(
-                            egui::pos2(content.min.x, top),
-                            Vec2::new(space, row_height),
-                        );
+                        let bar = egui::Rect::from_min_size(egui::pos2(content.min.x, top), Vec2::new(space, row_height));
                         let bar_color = match s.context {
                             Context::Server => Some(SERVER_BAR),
                             Context::Client => Some(CLIENT_BAR),
@@ -1475,12 +1274,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                     rows.push(DrawnRow {
                         top,
                         height: row_h,
-                        kind: DrawnKind::Line {
-                            log_idx: i,
-                            pos,
-                            galley,
-                            slot,
-                        },
+                        kind: DrawnKind::Line { log_idx: i, pos, galley, slot },
                     });
                     drawn += 1;
                 }
@@ -1499,14 +1293,9 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                         egui::pos2(content.min.x, top),
                         Vec2::new(content_w, row_h),
                     );
-                    let row_hovered =
-                        resp.hovered() && hover_pos.is_some_and(|p| row_rect.contains(p));
+                    let row_hovered = resp.hovered() && hover_pos.is_some_and(|p| row_rect.contains(p));
                     if row_hovered {
-                        ui.painter().rect_filled(
-                            row_rect,
-                            egui::CornerRadius::same(2),
-                            theme::hover_bg(),
-                        );
+                        ui.painter().rect_filled(row_rect, egui::CornerRadius::same(2), theme::hover_bg());
                     }
                     let slot = ui.painter().add(egui::Shape::Noop);
                     let caret_cx = content.min.x + text_indent + caret_size * 0.5;
@@ -1514,24 +1303,10 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                         egui::pos2(caret_cx, top + row_height * 0.5),
                         Vec2::splat(caret_size),
                     );
-                    let glyph = if *expanded {
-                        "caret-down-filled"
-                    } else {
-                        "caret-right-filled"
-                    };
-                    let caret_color = if row_hovered {
-                        kind_color(Kind::Info)
-                    } else {
-                        theme::text_dim()
-                    };
+                    let glyph = if *expanded { "caret-down-filled" } else { "caret-right-filled" };
+                    let caret_color = if row_hovered { kind_color(Kind::Info) } else { theme::text_dim() };
                     rustudio_engine::ti::paint(ui.painter(), tri_rect, glyph, caret_color);
-                    let mut job = group_header_job(
-                        st,
-                        &log[first_log_idx],
-                        &log[last_log_idx],
-                        *downloaded,
-                        *downloading,
-                    );
+                    let mut job = group_header_job(st, &log[first_log_idx], &log[last_log_idx], *downloaded, *downloading);
                     if let Some(w) = header_wrap_width {
                         job.wrap.max_width = w;
                     }
@@ -1566,12 +1341,9 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
 
         let group_at = |p: egui::Pos2| -> Option<(u64, bool)> {
             rows.iter().find_map(|r| match &r.kind {
-                DrawnKind::Group {
-                    key,
-                    auto_expanded_by_filter,
-                    rect,
-                    ..
-                } if rect.contains(p) => Some((*key, *auto_expanded_by_filter)),
+                DrawnKind::Group { key, auto_expanded_by_filter, rect, .. } if rect.contains(p) => {
+                    Some((*key, *auto_expanded_by_filter))
+                }
                 _ => None,
             })
         };
@@ -1585,14 +1357,8 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                 DrawnKind::Group { first_log_idx, .. } => (*first_log_idx, 0),
             };
             let row_end = |r: &DrawnRow| match &r.kind {
-                DrawnKind::Line {
-                    log_idx, galley, ..
-                } => (*log_idx, galley.text().chars().count()),
-                DrawnKind::Group {
-                    last_log_idx,
-                    last_line_char_len,
-                    ..
-                } => (*last_log_idx, *last_line_char_len),
+                DrawnKind::Line { log_idx, galley, .. } => (*log_idx, galley.text().chars().count()),
+                DrawnKind::Group { last_log_idx, last_line_char_len, .. } => (*last_log_idx, *last_line_char_len),
             };
             if p.y < first.top {
                 return Some(row_start(first));
@@ -1602,12 +1368,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                 return Some(row_end(last));
             }
             match &row.kind {
-                DrawnKind::Line {
-                    log_idx,
-                    pos,
-                    galley,
-                    ..
-                } => {
+                DrawnKind::Line { log_idx, pos, galley, .. } => {
                     let c = galley.cursor_from_pos(p - *pos).index.0;
                     Some((*log_idx, c))
                 }
@@ -1641,9 +1402,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let text_on = |st: &OutputState, line: usize| {
             rows.iter()
                 .find_map(|r| match &r.kind {
-                    DrawnKind::Line {
-                        log_idx, galley, ..
-                    } if *log_idx == line => Some(galley.text().to_string()),
+                    DrawnKind::Line { log_idx, galley, .. } if *log_idx == line => Some(galley.text().to_string()),
                     _ => None,
                 })
                 .unwrap_or_else(|| log.get(line).map(|_| text_of(st, line)).unwrap_or_default())
@@ -1731,10 +1490,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                 0.0
             };
             if dy != 0.0 {
-                ui.scroll_with_delta(Vec2::new(
-                    0.0,
-                    dy.clamp(-row_height * 2.0, row_height * 2.0),
-                ));
+                ui.scroll_with_delta(Vec2::new(0.0, dy.clamp(-row_height * 2.0, row_height * 2.0)));
                 ui.ctx().request_repaint();
             }
         }
@@ -1742,11 +1498,74 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             st.sel.drag = None;
         }
         // Clicking anywhere else gives the keyboard back.
-        if ui.input(|i| i.pointer.any_pressed())
-            && !resp.hovered()
-            && ui.memory(|m| m.has_focus(id))
-        {
+        if ui.input(|i| i.pointer.any_pressed()) && !resp.hovered() && ui.memory(|m| m.has_focus(id)) {
             ui.memory_mut(|m| m.surrender_focus(id));
+        }
+
+        // Apply incoming native platform text-selection commands (e.g. iOS UIKit
+        // `UITextInteraction` grabber drags, double-tap word select, loupe moves)
+        // mapped back through the previous frame's visible line map.
+        if ui.memory(|m| m.has_focus(id)) {
+            let my_raw_id = id.value();
+            let cmds: Vec<egui::widgets::text_edit::RustudioNativeTextCommand> =
+                ui.ctx().data_mut(|d| {
+                    let key = egui::Id::new(egui::widgets::text_edit::RUSTUDIO_NATIVE_TEXT_CMDS_KEY);
+                    let Some(mut all) = d
+                        .get_temp::<Vec<egui::widgets::text_edit::RustudioNativeTextCommand>>(key)
+                    else {
+                        return Vec::new();
+                    };
+                    let mut mine = Vec::new();
+                    let mut rest = Vec::new();
+                    for cmd in all.drain(..) {
+                        let target = match &cmd {
+                            egui::widgets::text_edit::RustudioNativeTextCommand::SetSelection {
+                                widget_id_raw,
+                                ..
+                            }
+                            | egui::widgets::text_edit::RustudioNativeTextCommand::ReplaceRange {
+                                widget_id_raw,
+                                ..
+                            } => *widget_id_raw,
+                        };
+                        if target == my_raw_id {
+                            mine.push(cmd);
+                        } else {
+                            rest.push(cmd);
+                        }
+                    }
+                    if rest.is_empty() {
+                        d.remove_temp::<Vec<egui::widgets::text_edit::RustudioNativeTextCommand>>(
+                            key,
+                        );
+                    } else {
+                        d.insert_temp(key, rest);
+                    }
+                    mine
+                });
+            if !cmds.is_empty() {
+                if let Some(line_map) = ui.ctx().data(|d| {
+                    d.get_temp::<Vec<(usize, usize, usize)>>(id.with("rustudio_output_line_map"))
+                }) {
+                    for cmd in cmds {
+                        if let egui::widgets::text_edit::RustudioNativeTextCommand::SetSelection {
+                            start_char,
+                            end_char,
+                            ..
+                        } = cmd
+                        {
+                            if let (Some(a), Some(b)) = (
+                                output_flat_char_to_pos(&line_map, start_char),
+                                output_flat_char_to_pos(&line_map, end_char),
+                            ) {
+                                st.sel.anchor = a;
+                                st.sel.head = b;
+                                st.sel.drag = None;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Paint the selection under each drawn line (and across collapsed groups).
@@ -1759,12 +1578,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             let fill = ui.visuals().selection.bg_fill;
             for drawn_row in &rows {
                 match &drawn_row.kind {
-                    DrawnKind::Line {
-                        log_idx: i,
-                        pos,
-                        galley,
-                        slot,
-                    } => {
+                    DrawnKind::Line { log_idx: i, pos, galley, slot } => {
                         if *i < lo.0 || *i > hi.0 {
                             continue;
                         }
@@ -1785,12 +1599,8 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                                 k == last_row && *i < hi.0
                             };
                             if sa <= sb && (sa < sb || runs_on) {
-                                let x0 = pos.x
-                                    + row.pos.x
-                                    + row.x_offset(egui::text::CharIndex(sa - start));
-                                let x1 = pos.x
-                                    + row.pos.x
-                                    + row.x_offset(egui::text::CharIndex(sb - start))
+                                let x0 = pos.x + row.pos.x + row.x_offset(egui::text::CharIndex(sa - start));
+                                let x1 = pos.x + row.pos.x + row.x_offset(egui::text::CharIndex(sb - start))
                                     + if runs_on { space } else { 0.0 };
                                 let r = egui::Rect::from_min_max(
                                     egui::pos2(x0, pos.y + row.min_y()),
@@ -1816,12 +1626,148 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
                             && (hi.0 > *first_log_idx || (hi.0 == *first_log_idx && hi.1 > 0))
                         {
                             let r = egui::Rect::from_min_size(*pos, galley.size());
-                            ui.painter()
-                                .set(*slot, egui::Shape::rect_filled(r, 0.0, fill));
+                            ui.painter().set(*slot, egui::Shape::rect_filled(r, 0.0, fill));
                         }
                     }
                 }
             }
+        }
+
+        // Publish visible Output log geometry for native iOS UIKit text selection
+        // (`UITextInput` / `UITextInteraction` grabbers, magnifying loupe, and native
+        // Copy / Select All callout menu — read-only, keyboard stays hidden).
+        if ui.memory(|m| m.has_focus(id)) {
+            let to_global = ui
+                .ctx()
+                .layer_transform_to_global(ui.layer_id())
+                .unwrap_or_default();
+            let scale = to_global.scaling;
+            let field_rect = to_global * view;
+            let mut text = String::new();
+            let mut snap_rows = Vec::new();
+            let mut line_map: Vec<(usize, usize, usize)> = Vec::new();
+            let mut cur_char: usize = 0;
+            let mut cur_utf16: u32 = 0;
+            let has_sel = lo != hi;
+            let mut sel_start_utf16: Option<u32> = None;
+            let mut sel_end_utf16: Option<u32> = None;
+            let mut sel_start_char: Option<usize> = None;
+            let mut sel_end_char: Option<usize> = None;
+
+            for drawn_row in &rows {
+                let DrawnKind::Line { log_idx, pos, galley, .. } = &drawn_row.kind else {
+                    continue;
+                };
+                if !line_map.is_empty() {
+                    if let Some(prev) = snap_rows.last_mut() {
+                        let prev: &mut egui::widgets::text_edit::RustudioFocusedTextRow = prev;
+                        prev.ends_with_newline = true;
+                    }
+                    text.push('\n');
+                    cur_char += 1;
+                    cur_utf16 = cur_utf16.saturating_add(1);
+                }
+                let line_start_char = cur_char;
+                let mut line_col: usize = 0;
+                if has_sel && sel_start_utf16.is_none() && *log_idx > lo.0 {
+                    sel_start_utf16 = Some(cur_utf16);
+                    sel_start_char = Some(cur_char);
+                }
+                if has_sel && sel_end_utf16.is_none() && *log_idx > hi.0 {
+                    sel_end_utf16 = Some(cur_utf16);
+                    sel_end_char = Some(cur_char);
+                }
+
+                for prow in &galley.rows {
+                    let row_start_utf16 = cur_utf16;
+                    let row_origin = to_global
+                        * (*pos + prow.pos.to_vec2() - egui::vec2(galley.rect.left(), 0.0));
+                    let row_h = prow.row.size.y.max(row_height) * scale;
+                    let row_w = prow.row.size.x * scale;
+                    let mut x_offsets = Vec::with_capacity(prow.row.glyphs.len() + 2);
+                    for glyph in &prow.row.glyphs {
+                        if has_sel && sel_start_utf16.is_none() && (*log_idx, line_col) >= lo {
+                            sel_start_utf16 = Some(cur_utf16);
+                            sel_start_char = Some(cur_char);
+                        }
+                        if has_sel && sel_end_utf16.is_none() && (*log_idx, line_col) >= hi {
+                            sel_end_utf16 = Some(cur_utf16);
+                            sel_end_char = Some(cur_char);
+                        }
+                        let u16_len = glyph.chr.len_utf16() as u32;
+                        let gx = row_origin.x + glyph.pos.x * scale;
+                        x_offsets.push(gx);
+                        if u16_len == 2 {
+                            x_offsets.push(gx);
+                        }
+                        text.push(glyph.chr);
+                        cur_char += 1;
+                        line_col += 1;
+                        cur_utf16 = cur_utf16.saturating_add(u16_len);
+                    }
+                    let row_end_utf16 = cur_utf16;
+                    if has_sel && sel_start_utf16.is_none() && (*log_idx, line_col) >= lo {
+                        sel_start_utf16 = Some(cur_utf16);
+                        sel_start_char = Some(cur_char);
+                    }
+                    if has_sel && sel_end_utf16.is_none() && (*log_idx, line_col) >= hi {
+                        sel_end_utf16 = Some(cur_utf16);
+                        sel_end_char = Some(cur_char);
+                    }
+                    x_offsets.push(row_origin.x + row_w);
+                    snap_rows.push(egui::widgets::text_edit::RustudioFocusedTextRow {
+                        rect: egui::Rect::from_min_size(row_origin, egui::vec2(row_w, row_h)),
+                        start_utf16: row_start_utf16,
+                        end_utf16: row_end_utf16,
+                        ends_with_newline: prow.ends_with_newline,
+                        x_offsets,
+                    });
+                    if prow.ends_with_newline {
+                        text.push('\n');
+                        cur_char += 1;
+                        line_col += 1;
+                        cur_utf16 = cur_utf16.saturating_add(1);
+                    }
+                }
+                line_map.push((*log_idx, line_start_char, cur_char - line_start_char));
+            }
+
+            let (sel_s_u16, sel_e_u16, sel_s_c, sel_e_c) = if has_sel {
+                let s16 = sel_start_utf16.unwrap_or(cur_utf16);
+                let e16 = sel_end_utf16.unwrap_or(cur_utf16).max(s16);
+                let sc = sel_start_char.unwrap_or(cur_char);
+                let ec = sel_end_char.unwrap_or(cur_char).max(sc);
+                (s16, e16, sc, ec)
+            } else {
+                (0, 0, 0, 0)
+            };
+
+            let snap = egui::widgets::text_edit::RustudioFocusedTextSnapshot {
+                frame: ui.ctx().cumulative_frame_nr(),
+                widget_id: id,
+                layer_id: ui.layer_id(),
+                editable: false,
+                multiline: true,
+                password: false,
+                field_rect,
+                window_base_char: 0,
+                total_chars: cur_char,
+                text,
+                sel_start_utf16: sel_s_u16,
+                sel_end_utf16: sel_e_u16,
+                sel_start_char: sel_s_c,
+                sel_end_char: sel_e_c,
+                rows: snap_rows,
+                keep_selection_responder: true,
+                requires_egui_focus: true,
+            };
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(id.with("rustudio_output_line_map"), line_map);
+                d.insert_temp(
+                    egui::Id::new(egui::widgets::text_edit::RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY),
+                    snap,
+                );
+            });
         }
     });
 
@@ -1830,13 +1776,8 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
     if ui.memory(|m| m.has_focus(id)) {
         let (all, copy, esc) = ui.input_mut(|i| {
             (
-                i.consume_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::COMMAND,
-                    egui::Key::A,
-                )),
-                i.events
-                    .iter()
-                    .any(|e| matches!(e, egui::Event::Copy | egui::Event::Cut)),
+                i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::A)),
+                i.events.iter().any(|e| matches!(e, egui::Event::Copy | egui::Event::Cut)),
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
             )
         });
@@ -1848,11 +1789,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
             st.sel.head = st.sel.anchor;
         }
         if copy {
-            let (lo, hi) = if st.sel.anchor <= st.sel.head {
-                (st.sel.anchor, st.sel.head)
-            } else {
-                (st.sel.head, st.sel.anchor)
-            };
+            let (lo, hi) = if st.sel.anchor <= st.sel.head { (st.sel.anchor, st.sel.head) } else { (st.sel.head, st.sel.anchor) };
             if lo != hi {
                 let mut out = String::new();
                 for &i in shown.iter().filter(|&&i| i >= lo.0 && i <= hi.0) {
@@ -1875,6 +1812,19 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
     drawn
 }
 
+fn output_flat_char_to_pos(line_map: &[(usize, usize, usize)], flat_char: usize) -> Option<TextPos> {
+    if line_map.is_empty() {
+        return None;
+    }
+    for &(log_idx, start_char, len) in line_map {
+        if flat_char <= start_char + len {
+            return Some((log_idx, flat_char.saturating_sub(start_char).min(len)));
+        }
+    }
+    let &(last_log, _, last_len) = line_map.last()?;
+    Some((last_log, last_len))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1886,23 +1836,14 @@ mod tests {
         let mut state = OutputState::default();
         state.filter = "a long search query".repeat(10);
         for touch in [false, true] {
-            for w in [
-                50., 64., 104., 150., 182., 214., 240., 246., 300., 376., 440., 800.,
-            ] {
+            for w in [50., 64., 104., 150., 182., 214., 240., 246., 300., 376., 440., 800.] {
                 let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        Vec2::new(w, 220.0),
-                    )),
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(w, 220.0))),
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |ui| {
                     state.toolbar(ui, touch);
-                    assert!(
-                        ui.min_rect().width() <= w + 1.0,
-                        "touch={touch} w={w} {:?}",
-                        ui.min_rect()
-                    );
+                    assert!(ui.min_rect().width() <= w + 1.0, "touch={touch} w={w} {:?}", ui.min_rect());
                     assert!(ui.min_rect().height() <= 32.0);
                 });
                 output.textures_delta.clear();
@@ -1911,37 +1852,24 @@ mod tests {
     }
 
     fn line(level: Level, text: &str) -> LogLine {
-        LogLine {
-            at: "20:50:23.591".into(),
-            level,
-            text: text.into(),
-        }
+        LogLine { at: "20:50:23.591".into(), level, text: text.into() }
     }
 
     /// Lines take Studio's kinds, contexts and "Script:line" sources.
     #[test]
     fn studio_line_format() {
-        let p = line(
-            Level::Info,
-            "[Server] hello from a script  —  ServerScriptService.RefScript:1",
-        );
+        let p = line(Level::Info, "[Server] hello from a script  —  ServerScriptService.RefScript:1");
         let s = parse(&p);
         assert!(s.kind == Kind::Print && s.context == Context::Server);
         assert_eq!(s.message, "hello from a script");
         assert_eq!(s.source.as_deref(), Some("RefScript:1"));
-        let wl = line(
-            Level::Warn,
-            "[Client] careful  —  Players.Player.PlayerScripts.RefLocal:2",
-        );
+        let wl = line(Level::Warn, "[Client] careful  —  Players.Player.PlayerScripts.RefLocal:2");
         let w = parse(&wl);
         assert!(w.kind == Kind::Warn && w.context == Context::Client);
         let il = line(Level::Info, "Opened place.rbxl (39 instances)");
         let i = parse(&il);
         assert!(i.kind == Kind::Info && i.source.is_none());
-        let el = line(
-            Level::Error,
-            "[Server] ServerScriptService.RefScript:3: boom",
-        );
+        let el = line(Level::Error, "[Server] ServerScriptService.RefScript:3: boom");
         let e = parse(&el);
         assert!(e.kind == Kind::Error);
         assert_eq!(e.source.as_deref(), Some("RefScript:3"));
@@ -1953,31 +1881,19 @@ mod tests {
         let text: String = line_job(&st, &p, &s).text;
         assert_eq!(text, "hello from a script - RefScript:1");
         st.show_timestamp = true;
-        assert_eq!(
-            line_job(&st, &p, &s).text,
-            "20:50:23.591  hello from a script - RefScript:1"
-        );
+        assert_eq!(line_job(&st, &p, &s).text, "20:50:23.591  hello from a script - RefScript:1");
 
         // Studio System messages (save / publish): SensitiveText purple, bold, filtered under All / System.
-        let sysl = line(
-            Level::System,
-            "Published new changes in \"Baseplate\" to Roblox.",
-        );
+        let sysl = line(Level::System, "Published new changes in \"Baseplate\" to Roblox.");
         let sys = parse(&sysl);
         assert!(sys.kind == Kind::System && sys.context == Context::None && sys.source.is_none());
         assert_eq!(kind_color(sys.kind), SYSTEM);
         st.show_timestamp = false;
         let sys_job = line_job(&st, &sysl, &sys);
-        assert_eq!(
-            sys_job.text,
-            "Published new changes in \"Baseplate\" to Roblox."
-        );
+        assert_eq!(sys_job.text, "Published new changes in \"Baseplate\" to Roblox.");
         assert_eq!(sys_job.sections.len(), 1);
         assert_eq!(sys_job.sections[0].format.color, SYSTEM);
-        assert_eq!(
-            sys_job.sections[0].format.font_id.family,
-            egui::FontFamily::Name("mono-bold".into())
-        );
+        assert_eq!(sys_job.sections[0].format.font_id.family, egui::FontFamily::Name("mono-bold".into()));
         assert!(wanted(&st, "", &sys, &sysl));
         st.messages = MessageFilter::System;
         assert!(wanted(&st, "", &sys, &sysl));
@@ -1999,26 +1915,13 @@ mod tests {
     impl View {
         fn new() -> Self {
             let log = vec![
-                line(
-                    Level::Info,
-                    "[Server] hello world  —  ServerScriptService.A:1",
-                ),
+                line(Level::Info, "[Server] hello world  —  ServerScriptService.A:1"),
                 line(Level::Info, "[Client] second line here  —  Players.B:2"),
-                line(
-                    Level::Warn,
-                    "[Server] third warning  —  ServerScriptService.C:3",
-                ),
+                line(Level::Warn, "[Server] third warning  —  ServerScriptService.C:3"),
             ];
             let ctx = egui::Context::default();
             rustudio_engine::ti::install(&ctx);
-            let mut v = View {
-                ctx,
-                t: 0.0,
-                width: 800.0,
-                st: OutputState::default(),
-                log,
-                copied: None,
-            };
+            let mut v = View { ctx, t: 0.0, width: 800.0, st: OutputState::default(), log, copied: None };
             v.frame(vec![]);
             v.frame(vec![]);
             v
@@ -2027,10 +1930,7 @@ mod tests {
             let input = egui::RawInput {
                 time: Some(self.t),
                 events,
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    Vec2::new(self.width, 300.0),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(self.width, 300.0))),
                 ..Default::default()
             };
             let (st, log) = (&mut self.st, &self.log);
@@ -2050,11 +1950,7 @@ mod tests {
             let w = self.ctx.fonts_mut(|f| f.glyph_width(&mono_font(), 'x'));
             // Narrow docks leave a four-point gap after the context bar.
             let gap = self.ctx.global_style().spacing.item_spacing.x;
-            let left = if self.width < 320.0 {
-                w + 4.0
-            } else {
-                2.0 * w + 2.0 * gap
-            };
+            let left = if self.width < 320.0 { w + 4.0 } else { 2.0 * w + 2.0 * gap };
             egui::pos2(left + w * (c as f32 + 0.3), line_h() * (row as f32 + 0.5))
         }
         fn btn(&mut self, p: egui::Pos2, down: bool) {
@@ -2067,9 +1963,7 @@ mod tests {
         }
         fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
             for i in 1..=8 {
-                self.frame(vec![egui::Event::PointerMoved(
-                    from + (to - from) * (i as f32 / 8.0),
-                )]);
+                self.frame(vec![egui::Event::PointerMoved(from + (to - from) * (i as f32 / 8.0))]);
             }
         }
         fn copy(&mut self) -> String {
@@ -2138,10 +2032,7 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::COMMAND,
         }]);
-        assert_eq!(
-            v.copy(),
-            "hello world - A:1\nsecond line here - B:2\nthird warning - C:3"
-        );
+        assert_eq!(v.copy(), "hello world - A:1\nsecond line here - B:2\nthird warning - C:3");
     }
 
     #[test]
@@ -2152,8 +2043,7 @@ mod tests {
         assert_eq!(v.st.rows.shown, [0, 2]);
 
         v.log.push(line(Level::Warn, "[Client] hidden warning"));
-        v.log
-            .push(line(Level::Info, "[Server] extra line\ncontinued"));
+        v.log.push(line(Level::Info, "[Server] extra line\ncontinued"));
         v.frame(vec![]);
         assert_eq!(v.st.rows.shown, [0, 2, 4]);
         assert_eq!(v.st.rows.height, 4.0 * v.st.rows.row_height);
@@ -2168,13 +2058,7 @@ mod tests {
     #[test]
     fn multi_line_messages_take_their_height() {
         let mut v = View::new();
-        v.log.insert(
-            1,
-            line(
-                Level::Info,
-                "[Server] banner top\nbanner mid\nbanner end  —  ServerScriptService.D:4",
-            ),
-        );
+        v.log.insert(1, line(Level::Info, "[Server] banner top\nbanner mid\nbanner end  —  ServerScriptService.D:4"));
         v.st.log_cleared();
         v.frame(vec![]);
         // Visual rows: 0 hello, 1-3 banner, 4 second line.
@@ -2214,10 +2098,7 @@ mod tests {
         let mut v = View::new();
         assert!(v.st.wrap_text);
         v.log = vec![
-            line(
-                Level::Info,
-                "alpha beta gamma delta epsilon zeta eta theta iota kappa",
-            ),
+            line(Level::Info, "alpha beta gamma delta epsilon zeta eta theta iota kappa"),
             line(Level::Info, "after wrap"),
         ];
         v.st.log_cleared();
@@ -2228,14 +2109,8 @@ mod tests {
         let row_h = v.st.rows.row_height;
         let first_h = v.st.rows.tops[1] - v.st.rows.tops[0];
         let wrapped_rows = (first_h / row_h).round() as usize;
-        assert!(
-            wrapped_rows >= 2,
-            "expected long line to wrap at 220px, got height {first_h} (row_h {row_h})"
-        );
-        assert_eq!(
-            v.st.rows.width, 0.0,
-            "wrapping should not grow horizontal content width"
-        );
+        assert!(wrapped_rows >= 2, "expected long line to wrap at 220px, got height {first_h} (row_h {row_h})");
+        assert_eq!(v.st.rows.width, 0.0, "wrapping should not grow horizontal content width");
 
         // Drag from row 0 across the wrapped visual rows into the second log line.
         let p = v.at(0, 6);
@@ -2269,18 +2144,12 @@ mod tests {
 
     #[test]
     fn extracts_clickable_script_locations() {
-        let a = line(
-            Level::Info,
-            "[Server] hello  —  ServerScriptService.RefScript:12",
-        );
+        let a = line(Level::Info, "[Server] hello  —  ServerScriptService.RefScript:12");
         assert_eq!(
             parse_script_location(&a),
             Some(("ServerScriptService.RefScript".into(), Some(12)))
         );
-        let b = line(
-            Level::Error,
-            "[Server] ServerScriptService.RefScript:3: boom",
-        );
+        let b = line(Level::Error, "[Server] ServerScriptService.RefScript:3: boom");
         assert_eq!(
             parse_script_location(&b),
             Some(("ServerScriptService.RefScript".into(), Some(3)))
@@ -2290,11 +2159,7 @@ mod tests {
     }
 
     fn line_at_ts(at: &str, level: Level, text: &str) -> LogLine {
-        LogLine {
-            at: at.into(),
-            level,
-            text: text.into(),
-        }
+        LogLine { at: at.into(), level, text: text.into() }
     }
 
     fn click_row(v: &mut View, display_row: usize) {
@@ -2321,18 +2186,9 @@ mod tests {
         assert_eq!(
             v.st.rows.display,
             vec![
-                DisplayRow::Line {
-                    log_idx: 0,
-                    indent: false
-                },
-                DisplayRow::Line {
-                    log_idx: 1,
-                    indent: false
-                },
-                DisplayRow::Line {
-                    log_idx: 2,
-                    indent: false
-                },
+                DisplayRow::Line { log_idx: 0, indent: false },
+                DisplayRow::Line { log_idx: 1, indent: false },
+                DisplayRow::Line { log_idx: 2, indent: false },
             ]
         );
         assert_eq!(v.st.rows.height, 3.0 * v.st.rows.row_height);
@@ -2342,19 +2198,11 @@ mod tests {
     fn consecutive_downloads_collapse_and_expand_on_click() {
         let mut v = View::new();
         v.log = vec![
-            line_at_ts(
-                "20:50:23.100",
-                Level::Info,
-                "Opened place.rbxl (39 instances)",
-            ),
+            line_at_ts("20:50:23.100", Level::Info, "Opened place.rbxl (39 instances)"),
             line_at_ts("20:50:23.200", Level::Info, "Downloaded asset 12224170"),
             line_at_ts("20:50:23.350", Level::Info, "Downloaded asset 9624577540"),
             line_at_ts("20:50:23.500", Level::Info, "Downloaded asset 5849956542"),
-            line_at_ts(
-                "20:50:23.600",
-                Level::Info,
-                "[Server] ready  —  ServerScriptService.Main:1",
-            ),
+            line_at_ts("20:50:23.600", Level::Info, "[Server] ready  —  ServerScriptService.Main:1"),
         ];
         v.st.log_cleared();
         v.frame(vec![]);
@@ -2382,10 +2230,7 @@ mod tests {
         assert_eq!(hdr_plain.sections[0].format.color, kind_color(Kind::Info));
         v.st.show_timestamp = true;
         let hdr_ts = group_header_job(&v.st, &v.log[1], &v.log[3], 3, 0);
-        assert_eq!(
-            hdr_ts.text,
-            "20:50:23.200 - 20:50:23.500  Downloaded 3 assets"
-        );
+        assert_eq!(hdr_ts.text, "20:50:23.200 - 20:50:23.500  Downloaded 3 assets");
         let hdr_same_ts = group_header_job(&v.st, &v.log[1], &v.log[1], 3, 0);
         assert_eq!(hdr_same_ts.text, "20:50:23.200  Downloaded 3 assets");
         v.st.show_timestamp = false;
@@ -2397,10 +2242,7 @@ mod tests {
         assert_eq!(
             v.st.rows.display,
             vec![
-                DisplayRow::Line {
-                    log_idx: 0,
-                    indent: false
-                },
+                DisplayRow::Line { log_idx: 0, indent: false },
                 DisplayRow::DownloadGroup {
                     key: 1,
                     shown_start: 1,
@@ -2410,22 +2252,10 @@ mod tests {
                     expanded: true,
                     auto_expanded_by_filter: false,
                 },
-                DisplayRow::Line {
-                    log_idx: 1,
-                    indent: true
-                },
-                DisplayRow::Line {
-                    log_idx: 2,
-                    indent: true
-                },
-                DisplayRow::Line {
-                    log_idx: 3,
-                    indent: true
-                },
-                DisplayRow::Line {
-                    log_idx: 4,
-                    indent: false
-                },
+                DisplayRow::Line { log_idx: 1, indent: true },
+                DisplayRow::Line { log_idx: 2, indent: true },
+                DisplayRow::Line { log_idx: 3, indent: true },
+                DisplayRow::Line { log_idx: 4, indent: false },
             ]
         );
         assert_eq!(v.st.rows.height, 6.0 * v.st.rows.row_height);
@@ -2465,28 +2295,12 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 3);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                key: 0,
-                downloaded: 2,
-                expanded: false,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 0, downloaded: 2, expanded: false, .. }
         ));
-        assert_eq!(
-            v.st.rows.display[1],
-            DisplayRow::Line {
-                log_idx: 2,
-                indent: false
-            }
-        );
+        assert_eq!(v.st.rows.display[1], DisplayRow::Line { log_idx: 2, indent: false });
         assert!(matches!(
             v.st.rows.display[2],
-            DisplayRow::DownloadGroup {
-                key: 3,
-                downloaded: 3,
-                expanded: false,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 3, downloaded: 3, expanded: false, .. }
         ));
 
         // Expanding only the second group keeps the first group collapsed.
@@ -2494,41 +2308,15 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 6);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                key: 0,
-                expanded: false,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 0, expanded: false, .. }
         ));
         assert!(matches!(
             v.st.rows.display[2],
-            DisplayRow::DownloadGroup {
-                key: 3,
-                expanded: true,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 3, expanded: true, .. }
         ));
-        assert_eq!(
-            v.st.rows.display[3],
-            DisplayRow::Line {
-                log_idx: 3,
-                indent: true
-            }
-        );
-        assert_eq!(
-            v.st.rows.display[4],
-            DisplayRow::Line {
-                log_idx: 4,
-                indent: true
-            }
-        );
-        assert_eq!(
-            v.st.rows.display[5],
-            DisplayRow::Line {
-                log_idx: 5,
-                indent: true
-            }
-        );
+        assert_eq!(v.st.rows.display[3], DisplayRow::Line { log_idx: 3, indent: true });
+        assert_eq!(v.st.rows.display[4], DisplayRow::Line { log_idx: 4, indent: true });
+        assert_eq!(v.st.rows.display[5], DisplayRow::Line { log_idx: 5, indent: true });
 
         // Filtering to Info removes the Warn line between them so all 5 become one consecutive group.
         v.st.messages = MessageFilter::Info;
@@ -2537,12 +2325,7 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 1);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                key: 0,
-                downloaded: 5,
-                expanded: false,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 0, downloaded: 5, expanded: false, .. }
         ));
     }
 
@@ -2563,24 +2346,14 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 1);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                downloaded: 4,
-                expanded: false,
-                ..
-            }
+            DisplayRow::DownloadGroup { downloaded: 4, expanded: false, .. }
         ));
 
         // Exact asset ID filter matches 1 line -> shown directly ungrouped.
         v.st.filter = "9624577540".into();
         v.frame(vec![]);
         assert_eq!(v.st.rows.shown, [1]);
-        assert_eq!(
-            v.st.rows.display,
-            vec![DisplayRow::Line {
-                log_idx: 1,
-                indent: false
-            }]
-        );
+        assert_eq!(v.st.rows.display, vec![DisplayRow::Line { log_idx: 1, indent: false }]);
 
         // Partial ID filter matching 2 consecutive assets auto-expands so IDs are visible.
         v.st.filter = "962457".into();
@@ -2589,27 +2362,10 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 3);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                downloaded: 2,
-                expanded: true,
-                auto_expanded_by_filter: true,
-                ..
-            }
+            DisplayRow::DownloadGroup { downloaded: 2, expanded: true, auto_expanded_by_filter: true, .. }
         ));
-        assert_eq!(
-            v.st.rows.display[1],
-            DisplayRow::Line {
-                log_idx: 1,
-                indent: true
-            }
-        );
-        assert_eq!(
-            v.st.rows.display[2],
-            DisplayRow::Line {
-                log_idx: 2,
-                indent: true
-            }
-        );
+        assert_eq!(v.st.rows.display[1], DisplayRow::Line { log_idx: 1, indent: true });
+        assert_eq!(v.st.rows.display[2], DisplayRow::Line { log_idx: 2, indent: true });
 
         // Clearing the filter restores the default collapsed group.
         v.st.filter.clear();
@@ -2617,11 +2373,7 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 1);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                downloaded: 4,
-                expanded: false,
-                ..
-            }
+            DisplayRow::DownloadGroup { downloaded: 4, expanded: false, .. }
         ));
     }
 
@@ -2649,20 +2401,9 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 6);
         assert!(matches!(
             v.st.rows.display[1],
-            DisplayRow::DownloadGroup {
-                key: 1,
-                downloaded: 4,
-                expanded: true,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 1, downloaded: 4, expanded: true, .. }
         ));
-        assert_eq!(
-            v.st.rows.display[5],
-            DisplayRow::Line {
-                log_idx: 4,
-                indent: true
-            }
-        );
+        assert_eq!(v.st.rows.display[5], DisplayRow::Line { log_idx: 4, indent: true });
 
         // Drain the leading non-download line -> monotonic key stays 1, group stays expanded.
         v.log.drain(..1);
@@ -2671,12 +2412,7 @@ mod tests {
         assert_eq!(v.st.rows.display.len(), 5);
         assert!(matches!(
             v.st.rows.display[0],
-            DisplayRow::DownloadGroup {
-                key: 1,
-                downloaded: 4,
-                expanded: true,
-                ..
-            }
+            DisplayRow::DownloadGroup { key: 1, downloaded: 4, expanded: true, .. }
         ));
     }
 
@@ -2710,34 +2446,10 @@ mod tests {
             }
         );
         assert_eq!(group_summary(0, 2), "Downloading 2 assets");
-        assert_eq!(
-            v.st.rows.display[1],
-            DisplayRow::Line {
-                log_idx: 2,
-                indent: false
-            }
-        );
-        assert_eq!(
-            v.st.rows.display[2],
-            DisplayRow::Line {
-                log_idx: 3,
-                indent: false
-            }
-        );
-        assert_eq!(
-            v.st.rows.display[3],
-            DisplayRow::Line {
-                log_idx: 4,
-                indent: false
-            }
-        );
-        assert_eq!(
-            v.st.rows.display[4],
-            DisplayRow::Line {
-                log_idx: 5,
-                indent: false
-            }
-        );
+        assert_eq!(v.st.rows.display[1], DisplayRow::Line { log_idx: 2, indent: false });
+        assert_eq!(v.st.rows.display[2], DisplayRow::Line { log_idx: 3, indent: false });
+        assert_eq!(v.st.rows.display[3], DisplayRow::Line { log_idx: 4, indent: false });
+        assert_eq!(v.st.rows.display[4], DisplayRow::Line { log_idx: 5, indent: false });
     }
 
     #[test]
@@ -2769,10 +2481,7 @@ mod tests {
 
     #[test]
     fn parses_multi_client_player_tags_as_client_context() {
-        let l = line(
-            Level::Info,
-            "[Player2] hi from p2  —  Players.Player2.PlayerScripts.Main:7",
-        );
+        let l = line(Level::Info, "[Player2] hi from p2  —  Players.Player2.PlayerScripts.Main:7");
         let p = parse(&l);
         assert!(p.context == Context::Client);
         assert_eq!(p.message, "[Player2] hi from p2");
@@ -2785,9 +2494,7 @@ mod tests {
 
     #[test]
     fn rose_vampire_output_info_uses_dedicated_info_color_distinct_from_error() {
-        let _guard = crate::addons::THEME_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _guard = crate::addons::THEME_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prev = theme::palette();
 
         let reg = rustudio_addons::AddonRegistry::discover(
@@ -2807,5 +2514,68 @@ mod tests {
         assert!(info.b() > info.r());
 
         theme::set_palette(&prev);
+    }
+
+    #[test]
+    fn output_panel_publishes_native_snapshot_and_applies_selection_command() {
+        use egui::widgets::text_edit::{
+            RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY, RUSTUDIO_NATIVE_TEXT_CMDS_KEY,
+            RustudioFocusedTextSnapshot, RustudioNativeTextCommand,
+        };
+
+        let ctx = egui::Context::default();
+        rustudio_engine::ti::install(&ctx);
+        let mut st = OutputState::default();
+        let log = vec![
+            line(Level::Info, "hello world"),
+            line(Level::Info, "second line"),
+        ];
+        let out_id = egui::Id::new("output_text");
+
+        let run_frame = |st: &mut OutputState| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 240.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    log_view(ui, st, &log);
+                });
+            });
+            out.textures_delta.clear();
+        };
+
+        ctx.memory_mut(|m| m.request_focus(out_id));
+        run_frame(&mut st);
+
+        let snap = ctx
+            .data(|d| {
+                d.get_temp::<RustudioFocusedTextSnapshot>(egui::Id::new(
+                    RUSTUDIO_FOCUSED_TEXT_SNAPSHOT_KEY,
+                ))
+            })
+            .expect("focused Output Panel must publish native text snapshot");
+        assert_eq!(snap.widget_id, out_id);
+        assert!(!snap.editable);
+        assert!(snap.keep_selection_responder);
+        assert_eq!(snap.text, "hello world\nsecond line");
+        assert_eq!(snap.rows.len(), 2);
+
+        // Select "world\nsec" (chars 6..15 in "hello world\nsecond line").
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(RUSTUDIO_NATIVE_TEXT_CMDS_KEY),
+                vec![RustudioNativeTextCommand::SetSelection {
+                    widget_id_raw: out_id.value(),
+                    start_char: 6,
+                    end_char: 15,
+                }],
+            );
+        });
+        run_frame(&mut st);
+        assert_eq!(st.selected_text(&log).as_deref(), Some("world\nsec"));
     }
 }

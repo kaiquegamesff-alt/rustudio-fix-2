@@ -42,8 +42,11 @@ else `~/.local/share/rustudio/studio`):
 
 Studio's rules and default values (camera speed settings, the fly speed-up
 rule, wheel zoom, snap increments) are written into rustudio's own code; no
-Studio code is copied. Values measured from Studio (listed in
-`docs/MECHANICS.md` and `mechanics.json`): camera speed, wheel step, field of view, snap increments, part defaults, theme colours, Studio's settings in an offline Studio's `appdata/Roblox/GlobalSettings_13.xml`, and Output messages seen while playing og.rbxl and Place A in an offline Studio. The fidelity captures in `../checks/compare/*/studio/` (screenshots, Output, structural dumps, physics facts) are Studio's own, taken offline in an offline Studio by `tools/fidelity/fidelity.py`; the R15 hip height, part sizes, resting height, jump apex, fall time and walk speed used in code come from them.
+Studio code is copied. Tuning values in `crates/rustudio-core/src/mech.rs`
+(camera speed, wheel step, field of view, snap increments, part defaults,
+theme colours, R15 hip height, resting height, jump apex, fall time, and walk
+speed) are based on observed Studio behaviour and measurements taken by
+`tools/fidelity/fidelity.py`.
 
 Downloaded at run time from Roblox's public asset delivery (no login; `docs/MATERIALS.md`) and cached in `~/.cache/rustudio/assets`: the material texture packs Studio uses and their images, the default animations Roblox's Animate scripts ask for, the body part meshes and cages the body files above point at, and any other public asset a place uses. The material tables (pack ids, colours), the HACD collision settings and the
 material texture repeat are matched to Studio; the values are written into

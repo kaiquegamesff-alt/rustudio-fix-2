@@ -3,21 +3,14 @@
 
 use rbx_dom_weak::InstanceBuilder;
 
-use crate::runtime::{RunMode, Runtime, World};
 use rustudio_core::doc::Document;
+use crate::runtime::{RunMode, Runtime, World};
 
 pub fn run_with(src: &str, setup: impl FnOnce(&mut Document), steps: usize) -> String {
     let mut d = Document::new_place();
     setup(&mut d);
-    let sss = d
-        .find_child(d.dom.root_ref(), "ServerScriptService")
-        .unwrap();
-    let s = d.dom.insert(
-        sss,
-        InstanceBuilder::new("Script")
-            .with_name("T")
-            .with_property("Source", src.to_string()),
-    );
+    let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+    let s = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()));
     let rt = Runtime::new().unwrap();
     rt.enter(World::new(d, RunMode::Run));
     rt.bind_globals().unwrap();
@@ -26,11 +19,7 @@ pub fn run_with(src: &str, setup: impl FnOnce(&mut Document), steps: usize) -> S
         rt.step(1.0 / 60.0);
     }
     let w = rt.leave();
-    w.output
-        .into_iter()
-        .map(|(_, t)| t)
-        .collect::<Vec<_>>()
-        .join("\n")
+    w.output.into_iter().map(|(_, t)| t).collect::<Vec<_>>().join("\n")
 }
 
 pub fn run(src: &str) -> String {
@@ -137,10 +126,7 @@ print("merge",n,#em:GetVertices(),table.concat(em:GetFaceVertices(t2),","),table
 local m=em:MergeVertices(1.5) local n=0 for k,v in m do n+=1 end print("merge2",n)
 print("adj",#em:GetAdjacentFaces(t1))
 "#);
-    assert!(
-        out.contains("merge 2 5 4294967297,4294967298,4294967299 4294967298,4294967297,4294967299"),
-        "{out}"
-    );
+    assert!(out.contains("merge 2 5 4294967297,4294967298,4294967299 4294967298,4294967297,4294967299"), "{out}");
     assert!(out.contains("merge2 4"), "{out}");
 }
 
@@ -156,10 +142,7 @@ part(Vector3.new(100,1,100),Vector3.new(0,-0.5,0))
 /// on the floor; jump over 1.5–6 stud walls, walk over ≤1, NoPath at 7.
 #[test]
 fn pathfinding_shapes() {
-    let out = run_with(
-        &format!(
-            "{PATH_SETUP}{}",
-            r#"
+    let out = run_with(&format!("{PATH_SETUP}{}", r#"
 local p=PS:CreatePath()
 print("pre",p.Status.Name,p.ClassName,p.Name)
 local w=part(Vector3.new(2,10,30),Vector3.new(0,5,0))
@@ -180,11 +163,7 @@ local r=PS:CreatePath({AgentCanJump=false}) local x=part(Vector3.new(2,3,100),Ve
 print(pcall(function() r:ComputeAsync(Vector3.new(0,0,0),Vector3.new(5000,0,0)) end))
 print(pcall(function() PS:CreatePath({AgentRadius="x"}) end))
 print(tostring(PathWaypoint.new(Vector3.new(1,2,3),Enum.PathWaypointAction.Jump,"x")), typeof(PathWaypoint.new()))
-"#
-        ),
-        |_| {},
-        60,
-    );
+"#), |_| {}, 60);
     for want in [
         "pre NoPath Path Instance",
         "around Success 16",
@@ -207,10 +186,7 @@ print(tostring(PathWaypoint.new(Vector3.new(1,2,3),Enum.PathWaypointAction.Jump,
 
 #[test]
 fn pathfinding_blocked_events() {
-    let out = run_with(
-        &format!(
-            "{PATH_SETUP}{}",
-            r#"
+    let out = run_with(&format!("{PATH_SETUP}{}", r#"
 local p=PS:CreatePath() p:ComputeAsync(Vector3.new(-20,3,0),Vector3.new(20,3,0))
 print("n",#p:GetWaypoints())
 local ev={} p.Blocked:Connect(function(i) table.insert(ev,"B"..i) end) p.Unblocked:Connect(function(i) table.insert(ev,"U"..i) end)
@@ -218,11 +194,7 @@ local blk=part(Vector3.new(2,6,6),Vector3.new(5,3,0))
 print("occ",p:CheckOcclusionAsync(1),p:CheckOcclusionAsync(6),p:CheckOcclusionAsync(7),p:CheckOcclusionAsync(8))
 task.wait(1) print("ev",table.concat(ev,","))
 blk:Destroy() task.wait(1) print("ev2",table.concat(ev,","))
-"#
-        ),
-        |_| {},
-        200,
-    );
+"#), |_| {}, 200);
     assert!(out.contains("n 11"), "{out}");
     assert!(out.contains("occ 7 7 -1 -1"), "{out}");
     assert!(out.contains("ev B7"), "{out}");
@@ -234,8 +206,7 @@ blk:Destroy() task.wait(1) print("ev2",table.concat(ev,","))
 /// "Intersection" 2,3,4; empty intersect nil; GeometryService splits.
 #[test]
 fn csg_results() {
-    let out = run_with(
-        r#"
+    let out = run_with(r#"
 local function part(sz,pos,col) local b=Instance.new("Part") b.Anchored=true b.Size=sz b.Position=pos b.Color=col or Color3.new(1,0,0) b.Parent=workspace return b end
 local a=part(Vector3.new(4,4,4),Vector3.new(0,10,0))
 local b=part(Vector3.new(4,4,4),Vector3.new(2,11,0),Color3.new(0,1,0))
@@ -253,10 +224,7 @@ print(#GS:IntersectAsync(a,{far}))
 print(pcall(function() return GS:UnionAsync(a,{b},{Foo=1}) end))
 u.Parent=workspace a:Destroy() b:Destroy()
 local hit=workspace:Raycast(Vector3.new(3.9,50,0),Vector3.new(0,-100,0)) print("hit",hit and hit.Instance.Name, hit and math.floor(hit.Position.Y*10+0.5)/10)
-"#,
-        |_| {},
-        30,
-    );
+"#, |_| {}, 30);
     for want in [
         "u UnionOperation Union nil 1, 10.5, 0 6, 5, 4 1, 0, 0 false Default",
         "s UnionOperation 0, 10, 0 4, 4, 4",
@@ -271,6 +239,7 @@ local hit=workspace:Raycast(Vector3.new(3.9,50,0),Vector3.new(0,-100,0)) print("
         assert!(out.contains(want), "missing {want:?} in\n{out}");
     }
 }
+
 
 /// Studio: a 1×1 box over a 2×2 quad mapped to an 8×8 image paints the
 /// middle 4×4; missing keys and zero sizes error as Studio.
@@ -339,8 +308,7 @@ print("invalid sources rejected")
 
 #[test]
 fn mesh_part_and_substitute() {
-    let out = run_with(
-        r#"
+    let out = run_with(r#"
 local a=Instance.new("MeshPart") a.Size=Vector3.new(1,2,3) a.Parent=workspace
 local b=Instance.new("MeshPart") b.Size=Vector3.new(5,5,5)
 print(pcall(function() return a:GetSurfaceSlotsAsync() end))
@@ -350,10 +318,7 @@ local u1=Instance.new("Part") u1.Position=Vector3.new(0,50,0) u1.Anchored=true u
 local p2=Instance.new("Part") p2.Size=Vector3.new(8,8,8) p2.Parent=workspace local V=p2:UnionAsync({})
 print(pcall(function() U:SubstituteGeometry(V) end), tostring(U.Size), tostring(U.Position))
 print(pcall(function() U:SubstituteGeometry(p2) end))
-"#,
-        |_| {},
-        20,
-    );
+"#, |_| {}, 20);
     for want in [
         "false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
         "true 1, 2, 3",
@@ -366,8 +331,7 @@ print(pcall(function() U:SubstituteGeometry(p2) end))
 
 #[test]
 fn geometry_service_misc() {
-    let out = run_with(
-        r#"
+    let out = run_with(r#"
 local GS=game:GetService("GeometryService")
 local a=Instance.new("Part") a.Anchored=true a.Size=Vector3.new(4,4,4) a.Position=Vector3.new(0,10,0) a.Parent=workspace
 local far=Instance.new("Part") far.Anchored=true far.Size=Vector3.new(2,2,2) far.Position=Vector3.new(3,10,0) far.Parent=workspace
@@ -398,10 +362,7 @@ print("sweeprot",r3(s.Position),r3(s.Orientation),r3(s.Size),r3((m2:GetBoundingB
 local s=GS:SweepPartAsync(far,{CFrame.new(0,0,0)}) print("sweep1",tostring(s.Position),tostring(s.Size))
 print(pcall(function() return GS:SweepPartAsync(far,{CFrame.new(),CFrame.new(1,0,0)},{Foo=1}) end))
 print(pcall(function() return GS:CreateBasicMeshPart(Enum.BasicMeshPartShape.Capsule) end))
-"#,
-        |_| {},
-        30,
-    );
+"#, |_| {}, 30);
     for want in [
         "ctp 1",
         "row WeldConstraint,WeldConstraintParent,WeldConstraintPart0,WeldConstraintPart1",
@@ -416,8 +377,7 @@ print(pcall(function() return GS:CreateBasicMeshPart(Enum.BasicMeshPartShape.Cap
         "single 1 4, 4, 4",
         "BakeToMeshAsync is not a valid member of GeometryService \"GeometryService\"",
         "sweep MeshPart 3, 10, 0 12, 2, 2 nil",
-        "90.00,0.00 2.00,2.00,12.00 5.00,0.00,",
-        "sweeprot 3.00,10.00,0.00 ",
+        "90.00,0.00 2.00,2.00,12.00 5.00,0.00,", "sweeprot 3.00,10.00,0.00 ",
         "sweep1 3, 10, 0 2, 2, 2",
         "lacking capability InternalTest",
     ] {
@@ -439,38 +399,17 @@ fn union_survey() {
         if !rustudio_core::doc::is_a(&c, "PartOperation") {
             continue;
         }
-        let Some(m) = rustudio_core::mesh::union_mesh(&d, r) else {
-            continue;
-        };
-        let Some(bytes) = rustudio_core::assets::generated(&m.id) else {
-            continue;
-        };
-        let Ok(md) = rustudio_core::mesh::parse(&bytes) else {
-            continue;
-        };
+        let Some(m) = rustudio_core::mesh::union_mesh(&d, r) else { continue };
+        let Some(bytes) = rustudio_core::assets::generated(&m.id) else { continue };
+        let Ok(md) = rustudio_core::mesh::parse(&bytes) else { continue };
         let v = |k: &str| match d.prop(r, k) {
             Some(Variant::Vector3(v)) => format!("{:.3},{:.3},{:.3}", v.x, v.y, v.z),
             _ => "-".into(),
         };
-        let kind = if matches!(d.prop(r, "SolidMeshHolder"), Some(Variant::NetAssetRef(ref h)) if !h.data().is_empty())
-        {
-            "solid"
-        } else {
-            "csgmdl"
-        };
+        let kind = if matches!(d.prop(r, "SolidMeshHolder"), Some(Variant::NetAssetRef(ref h)) if !h.data().is_empty()) { "solid" } else { "csgmdl" };
         let c = (md.min + md.max) * 0.5;
         let e = md.max - md.min;
-        println!(
-            "{kind} center {:.3},{:.3},{:.3} ext {:.3},{:.3},{:.3} Size {} Initial {}",
-            c.x,
-            c.y,
-            c.z,
-            e.x,
-            e.y,
-            e.z,
-            v("Size"),
-            v("InitialSize")
-        );
+        println!("{kind} center {:.3},{:.3},{:.3} ext {:.3},{:.3},{:.3} Size {} Initial {}", c.x, c.y, c.z, e.x, e.y, e.z, v("Size"), v("InitialSize"));
         n += 1;
         if n > 40 {
             break;
@@ -481,15 +420,8 @@ fn union_survey() {
 /// Runs `src`, then hands back the world's document.
 fn run_doc(src: &str, steps: usize) -> (String, rustudio_core::doc::Document) {
     let mut d = Document::new_place();
-    let sss = d
-        .find_child(d.dom.root_ref(), "ServerScriptService")
-        .unwrap();
-    let s = d.dom.insert(
-        sss,
-        InstanceBuilder::new("Script")
-            .with_name("T")
-            .with_property("Source", src.to_string()),
-    );
+    let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+    let s = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("T").with_property("Source", src.to_string()));
     let rt = Runtime::new().unwrap();
     rt.enter(World::new(d, RunMode::Run));
     rt.bind_globals().unwrap();
@@ -498,12 +430,7 @@ fn run_doc(src: &str, steps: usize) -> (String, rustudio_core::doc::Document) {
         rt.step(1.0 / 60.0);
     }
     let mut w = rt.leave();
-    let out = w
-        .output
-        .iter()
-        .map(|(_, t)| t.clone())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let out = w.output.iter().map(|(_, t)| t.clone()).collect::<Vec<_>>().join("\n");
     let doc = std::mem::replace(w.dm(), Document::empty());
     (out, doc)
 }
@@ -517,8 +444,7 @@ fn run_doc(src: &str, steps: usize) -> (String, rustudio_core::doc::Document) {
 /// 3,3,3.732 (GeometryService: at 0,10,0).
 #[test]
 fn csg_placement_as_studio() {
-    let (out, _) = run_doc(
-        r#"
+    let (out, _) = run_doc(r#"
 for _,c in workspace:GetChildren() do if c:IsA("BasePart") and not c:IsA("Terrain") then c:Destroy() end end
 local GS=game:GetService("GeometryService")
 local function part(sz,cf) local b=Instance.new("Part") b.Anchored=true b.Size=sz b.CFrame=cf b.Parent=workspace return b end
@@ -534,9 +460,7 @@ local gi=GS:IntersectAsync(a,{b})[1] print("gsint",r3(gi.Position),r3(gi.Orienta
 g.Parent=workspace a:Destroy() b:Destroy()
 local m=Instance.new("Model") g.Parent=m m.Parent=workspace local cf=m:GetBoundingBox() print("gsbbox",r3(cf.Position))
 g.Size=g.Size*2 local cf=m:GetBoundingBox() print("scaled",r3(g.Position),r3(cf.Position))
-"#,
-        30,
-    );
+"#, 30);
     for want in [
         "bp 1.500,10.500,0.134 0.000,30.000,0.000 6.464,5.000,5.732 true",
         "gs 0.000,10.000,0.000 0.000,30.000,0.000 6.464,5.000,5.732 0.000,0.000,0.000",
@@ -557,8 +481,7 @@ g.Size=g.Size*2 local cf=m:GetBoundingBox() print("scaled",r3(g.Position),r3(cf.
 #[test]
 fn off_centre_union_draws_collides_and_ray_tests() {
     use glam::Vec3;
-    let (out, doc) = run_doc(
-        r#"
+    let (out, doc) = run_doc(r#"
 for _,c in workspace:GetChildren() do if c:IsA("BasePart") and not c:IsA("Terrain") then c:Destroy() end end
 local GS=game:GetService("GeometryService")
 local function part(sz,pos) local b=Instance.new("Part") b.Anchored=true b.Size=sz b.Position=pos b.Parent=workspace return b end
@@ -570,9 +493,7 @@ for _,p in {a,b,c,d} do p:Destroy() end
 local function ray(x) local h=workspace:Raycast(Vector3.new(x,50,0),Vector3.new(0,-100,0)) return h and (h.Instance.Name..string.format(" %.2f",h.Position.Y)) or "miss" end
 print("ray", ray(3.9), ray(-1.9), ray(-2.5), ray(43.9))
 print("parts", #workspace:GetPartBoundsInBox(CFrame.new(3.5,12.5,0),Vector3.new(0.5,0.5,0.5)))
-"#,
-        30,
-    );
+"#, 30);
     assert!(out.contains("ray GS 13.00 GS 12.00 miss BP 13.00"), "{out}");
     assert!(out.contains("parts 1"), "{out}");
 
@@ -581,88 +502,38 @@ print("parts", #workspace:GetPartBoundsInBox(CFrame.new(3.5,12.5,0),Vector3.new(
         let find = |doc: &rustudio_core::doc::Document, n: &str| doc.find_named(ws, n).unwrap();
         let gs = find(doc, "GS");
         let bp = find(doc, "BP");
-        let draw = |r| {
-            rustudio_render::scene::part_draw(doc, doc.dom.get_by_ref(r).unwrap())
-                .unwrap()
-                .draw
-                .xf
-                .pos
-        };
-        assert!(
-            (draw(gs) - Vec3::new(1.0, 10.5, 0.0)).length() < 1e-3,
-            "{label}: drawn at {:?}",
-            draw(gs)
-        );
-        assert!(
-            (draw(bp) - Vec3::new(41.0, 10.5, 0.0)).length() < 1e-3,
-            "{label}: centred union drawn at {:?}",
-            draw(bp)
-        );
+        let draw = |r| rustudio_render::scene::part_draw(doc, doc.dom.get_by_ref(r).unwrap()).unwrap().draw.xf.pos;
+        assert!((draw(gs) - Vec3::new(1.0, 10.5, 0.0)).length() < 1e-3, "{label}: drawn at {:?}", draw(gs));
+        assert!((draw(bp) - Vec3::new(41.0, 10.5, 0.0)).length() < 1e-3, "{label}: centred union drawn at {:?}", draw(bp));
         // 1-stud cubes dropped on it: x 2.5 lands on its top (13); x -2.6
         // has no geometry under it (a collider centred on the CFrame would
         // catch it at 12); with Box fidelity x 3.4 lands on the box top.
         // (Default fidelity is a convex decomposition: it rounds the
         // geometry's outer corners, as for MeshParts.)
         let drop = |doc: &mut rustudio_core::doc::Document, x: f32| {
-            doc.dom.insert(
-                ws,
-                InstanceBuilder::new("Part")
-                    .with_name("Drop")
-                    .with_property("Size", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0))
-                    .with_property(
-                        "CFrame",
-                        rustudio_core::math::Xform {
-                            pos: Vec3::new(x, 16.0, 0.0),
-                            rot: glam::Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-            )
+            doc.dom.insert(ws, InstanceBuilder::new("Part").with_name("Drop")
+                .with_property("Size", rbx_dom_weak::types::Vector3::new(1.0, 1.0, 1.0))
+                .with_property("CFrame", rustudio_core::math::Xform { pos: Vec3::new(x, 16.0, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe()))
         };
-        let settle = |doc: &mut rustudio_core::doc::Document,
-                      cubes: &[rbx_dom_weak::types::Ref]|
-         -> Vec<f32> {
+        let settle = |doc: &mut rustudio_core::doc::Document, cubes: &[rbx_dom_weak::types::Ref]| -> Vec<f32> {
             let mut p = rustudio_physics::physics::Physics::new(doc);
             for _ in 0..120 {
                 p.sync(doc);
                 p.step(doc, 1.0 / 60.0);
             }
-            let ys = cubes
-                .iter()
-                .map(|c| rustudio_render::scene::xform_of(doc, *c).unwrap().pos.y)
-                .collect();
+            let ys = cubes.iter().map(|c| rustudio_render::scene::xform_of(doc, *c).unwrap().pos.y).collect();
             doc.remove(cubes);
             ys
         };
         let (c1, c2) = (drop(doc, 2.5), drop(doc, -2.6));
         let ys = settle(doc, &[c1, c2]);
-        assert!(
-            (ys[0] - 13.5).abs() < 0.2,
-            "{label}: cube on top at {}",
-            ys[0]
-        );
-        assert!(
-            ys[1] < 5.0,
-            "{label}: cube beside the geometry stopped at {}",
-            ys[1]
-        );
-        doc.set_prop_live(
-            gs,
-            rbx_dom_weak::ustr("CollisionFidelity"),
-            rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)),
-        );
+        assert!((ys[0] - 13.5).abs() < 0.2, "{label}: cube on top at {}", ys[0]);
+        assert!(ys[1] < 5.0, "{label}: cube beside the geometry stopped at {}", ys[1]);
+        doc.set_prop_live(gs, rbx_dom_weak::ustr("CollisionFidelity"), rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(2)));
         let c3 = drop(doc, 3.4);
         let ys = settle(doc, &[c3]);
-        assert!(
-            (ys[0] - 13.5).abs() < 0.2,
-            "{label}: Box fidelity cube at {}",
-            ys[0]
-        );
-        doc.set_prop_live(
-            gs,
-            rbx_dom_weak::ustr("CollisionFidelity"),
-            rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)),
-        );
+        assert!((ys[0] - 13.5).abs() < 0.2, "{label}: Box fidelity cube at {}", ys[0]);
+        doc.set_prop_live(gs, rbx_dom_weak::ustr("CollisionFidelity"), rbx_dom_weak::types::Variant::Enum(rbx_dom_weak::types::Enum::from_u32(0)));
     };
     let mut doc = doc;
     check(&mut doc, "made");
@@ -679,10 +550,7 @@ print("parts", #workspace:GetPartBoundsInBox(CFrame.new(3.5,12.5,0),Vector3.new(
 /// and a finite Costs.Jump.
 #[test]
 fn pathfinding_climb_and_drop() {
-    let out = run_with(
-        &format!(
-            "{PATH_SETUP}{}",
-            r#"
+    let out = run_with(&format!("{PATH_SETUP}{}", r#"
 local function p2(cls,sz,pos) local b=Instance.new(cls) b.Anchored=true b.Size=sz b.Position=pos b.Parent=workspace return b end
 p2("Part",Vector3.new(10,20,10),Vector3.new(20,10,0))
 p2("TrussPart",Vector3.new(2,20,2),Vector3.new(14,10,0))
@@ -698,11 +566,7 @@ for _,h in {100,110} do
  local p=PS:CreatePath({WaypointSpacing=math.huge}) p:ComputeAsync(Vector3.new(-28,h+3,30),Vector3.new(-30,3,0)) print("drop",h,p.Status.Name)
  t:Destroy()
 end
-"#
-        ),
-        |_| {},
-        60,
-    );
+"#), |_| {}, 60);
     for want in [
         "climb true Success (-10.0,0.0,0.0 Walk Plastic)",
         "Custom Climb) (22.0,20.0,0.0 Walk Plastic)",
@@ -725,10 +589,7 @@ end
 /// MeshPart of the same geometry (one FragmentAsync piece) behaves the same.
 #[test]
 fn pathfinding_through_mesh_geometry() {
-    let out = run_with(
-        &format!(
-            "{PATH_SETUP}{}",
-            r#"
+    let out = run_with(&format!("{PATH_SETUP}{}", r#"
 local wall=part(Vector3.new(100,12,2),Vector3.new(0,6,0))
 local hole=part(Vector3.new(8,8,6),Vector3.new(0,4,0))
 wall.Parent=nil hole.Parent=nil
@@ -744,11 +605,7 @@ v:Destroy()
 local m=game:GetService("GeometryService"):FragmentAsync(u,{Vector3.new(0,6,0)})[1].Instance m.Anchored=true m.Parent=workspace
 local p=PS:CreatePath({WaypointSpacing=math.huge}) p:ComputeAsync(Vector3.new(0,3,-20),Vector3.new(0,3,20)) print("meshpart",p.Status.Name,fmt(p))
 local p=PS:CreatePath({WaypointSpacing=math.huge}) p:ComputeAsync(Vector3.new(30,3,-20),Vector3.new(30,3,20)) print("around",p.Status.Name,#p:GetWaypoints())
-"#
-        ),
-        |_| {},
-        60,
-    );
+"#), |_| {}, 60);
     for want in [
         "Default Success (0.0,0.0,-20.0 Walk Plastic) (0.0,0.0,20.0 Walk Plastic)",
         "Hull Success (0.0,0.0,-20.0 Walk Plastic) (0.0,0.0,20.0 Walk Plastic)",
@@ -823,9 +680,7 @@ false CalculateConstraintsToPreserve: cannot have nil as a destination"#;
 /// for the grid (the flat list instead).
 #[test]
 fn pathfinding_near_world_matches_full_scan() {
-    let src = format!(
-        "{PATH_SETUP}{}",
-        r#"
+    let src = format!("{PATH_SETUP}{}", r#"
 part(Vector3.new(600,1,60),Vector3.new(250,-0.5,0))
 workspace.Terrain:FillBlock(CFrame.new(0,0,25), Vector3.new(16,8,16), Enum.Material.Grass)
 -- far away clutter the grid leaves out
@@ -837,41 +692,23 @@ local p=PS:CreatePath() p:ComputeAsync(Vector3.new(-20,3,0),Vector3.new(20,3,0))
 w.CFrame=CFrame.new(0,5,-12) -- moved: the path goes the other way round
 local q=PS:CreatePath() q:ComputeAsync(Vector3.new(-20,3,0),Vector3.new(20,3,0)) dump("moved",q)
 local r=PS:CreatePath() r:ComputeAsync(Vector3.new(-20,3,0),Vector3.new(500,3,0)) dump("long",r)
-"#
-    );
+"#);
     let (out, doc) = run_doc(&src, 30);
     let agent = super::nav::Agent::default();
     let want = |start: glam::Vec3, finish: glam::Vec3| {
         let s = super::nav::solve(&doc, &agent, start, finish);
-        let w: Vec<String> = s
-            .waypoints
-            .iter()
-            .map(|w| format!("{:.4},{:.4},{:.4},{}", w.pos.x, w.pos.y, w.pos.z, w.action))
-            .collect();
+        let w: Vec<String> = s.waypoints.iter().map(|w| format!("{:.4},{:.4},{:.4},{}", w.pos.x, w.pos.y, w.pos.z, w.action)).collect();
         (s.status, w.join(";"))
     };
     let line = |tag: &str| {
-        let l = out
-            .lines()
-            .find(|l| l.starts_with(tag))
-            .unwrap_or_else(|| panic!("no {tag} in\n{out}"));
+        let l = out.lines().find(|l| l.starts_with(tag)).unwrap_or_else(|| panic!("no {tag} in\n{out}"));
         l.split("  —").next().unwrap_or(l).to_string()
     };
-    let (st, moved) = want(
-        glam::Vec3::new(-20.0, 3.0, 0.0),
-        glam::Vec3::new(20.0, 3.0, 0.0),
-    );
+    let (st, moved) = want(glam::Vec3::new(-20.0, 3.0, 0.0), glam::Vec3::new(20.0, 3.0, 0.0));
     assert_eq!(st, 0, "{out}");
     assert_eq!(line("moved"), format!("moved Success {moved}"));
-    assert_ne!(
-        line("first").split_once(' ').unwrap().1,
-        line("moved").split_once(' ').unwrap().1,
-        "the wall's move was not seen"
-    );
-    let (st, long) = want(
-        glam::Vec3::new(-20.0, 3.0, 0.0),
-        glam::Vec3::new(500.0, 3.0, 0.0),
-    );
+    assert_ne!(line("first").split_once(' ').unwrap().1, line("moved").split_once(' ').unwrap().1, "the wall's move was not seen");
+    let (st, long) = want(glam::Vec3::new(-20.0, 3.0, 0.0), glam::Vec3::new(500.0, 3.0, 0.0));
     assert_eq!(st, 0, "{out}");
     assert_eq!(line("long"), format!("long Success {long}"));
 }
@@ -882,9 +719,7 @@ local r=PS:CreatePath() r:ComputeAsync(Vector3.new(-20,3,0),Vector3.new(500,3,0)
 #[test]
 fn compute_async_yields_only_the_caller_and_resumes_with_the_same_path() {
     let before = super::nav::SOLVED_OFF_MAIN.load(std::sync::atomic::Ordering::Relaxed);
-    let caller = format!(
-        "{PATH_SETUP}{}",
-        r#"
+    let caller = format!("{PATH_SETUP}{}", r#"
 part(Vector3.new(2,10,30),Vector3.new(0,5,0))
 local p=PS:CreatePath()
 _G.p=p
@@ -894,25 +729,12 @@ local s={} for _,x in p:GetWaypoints() do table.insert(s,string.format("%.4f,%.4
 print("async",p.Status.Name,table.concat(s,";"))
 local q=PS:FindPathAsync(Vector3.new(-20,3,0),Vector3.new(20,3,0))
 print("find",q.Status.Name,#q:GetWaypoints()==#p:GetWaypoints())
-"#
-    );
+"#);
     let other = r#"print("other", _G.p.Status.Name)"#;
     let mut d = Document::new_place();
-    let sss = d
-        .find_child(d.dom.root_ref(), "ServerScriptService")
-        .unwrap();
-    let s1 = d.dom.insert(
-        sss,
-        InstanceBuilder::new("Script")
-            .with_name("A")
-            .with_property("Source", caller),
-    );
-    let s2 = d.dom.insert(
-        sss,
-        InstanceBuilder::new("Script")
-            .with_name("B")
-            .with_property("Source", other.to_string()),
-    );
+    let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+    let s1 = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("A").with_property("Source", caller));
+    let s2 = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("B").with_property("Source", other.to_string()));
     let rt = Runtime::new().unwrap();
     rt.enter(World::new(d, RunMode::Run));
     rt.bind_globals().unwrap();
@@ -922,78 +744,35 @@ print("find",q.Status.Name,#q:GetWaypoints()==#p:GetWaypoints())
         rt.step(1.0 / 60.0);
     }
     let mut w = rt.leave();
-    let out = w
-        .output
-        .iter()
-        .map(|(_, t)| t.split("  —").next().unwrap_or(t).to_string())
-        .collect::<Vec<_>>();
+    let out = w.output.iter().map(|(_, t)| t.split("  —").next().unwrap_or(t).to_string()).collect::<Vec<_>>();
     let doc = std::mem::replace(w.dm(), Document::empty());
-    let at = |p: &str| {
-        out.iter()
-            .position(|l| l.starts_with(p))
-            .unwrap_or_else(|| panic!("no {p} in {out:#?}"))
-    };
+    let at = |p: &str| out.iter().position(|l| l.starts_with(p)).unwrap_or_else(|| panic!("no {p} in {out:#?}"));
     // The second script ran while the first was waiting on its search.
-    assert!(
-        at("calling") < at("other") && at("other") < at("async"),
-        "{out:#?}"
-    );
+    assert!(at("calling") < at("other") && at("other") < at("async"), "{out:#?}");
     assert_eq!(out[at("other")], "other NoPath");
-    let s = super::nav::solve(
-        &doc,
-        &super::nav::Agent::default(),
-        glam::Vec3::new(-20.0, 3.0, 0.0),
-        glam::Vec3::new(20.0, 3.0, 0.0),
-    );
-    let want: Vec<String> = s
-        .waypoints
-        .iter()
-        .map(|w| format!("{:.4},{:.4},{:.4},{}", w.pos.x, w.pos.y, w.pos.z, w.action))
-        .collect();
-    assert_eq!(
-        out[at("async")],
-        format!("async Success {}", want.join(";"))
-    );
+    let s = super::nav::solve(&doc, &super::nav::Agent::default(), glam::Vec3::new(-20.0, 3.0, 0.0), glam::Vec3::new(20.0, 3.0, 0.0));
+    let want: Vec<String> = s.waypoints.iter().map(|w| format!("{:.4},{:.4},{:.4},{}", w.pos.x, w.pos.y, w.pos.z, w.action)).collect();
+    assert_eq!(out[at("async")], format!("async Success {}", want.join(";")));
     assert_eq!(out[at("find")], "find Success true");
     assert!(super::nav::SOLVED_OFF_MAIN.load(std::sync::atomic::Ordering::Relaxed) >= before + 2);
 }
 
 #[test]
 fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
-    use super::ops;
     use glam::{Mat3, Vec3};
     use rbx_dom_weak::types::{Color3uint8, Variant, Vector3};
     use rbx_dom_weak::ustr;
     use rustudio_core::math::Xform;
+    use super::ops;
 
-    let make_part = |doc: &mut Document,
-                     parent: rbx_dom_weak::types::Ref,
-                     name: &str,
-                     pos: Vec3,
-                     size: Vec3,
-                     rgb: [u8; 3]| {
+    let make_part = |doc: &mut Document, parent: rbx_dom_weak::types::Ref, name: &str, pos: Vec3, size: Vec3, rgb: [u8; 3]| {
         doc.dom.insert(
             parent,
             InstanceBuilder::new("Part")
                 .with_name(name)
-                .with_property(
-                    "CFrame",
-                    Variant::CFrame(
-                        Xform {
-                            pos,
-                            rot: Mat3::IDENTITY,
-                        }
-                        .to_cframe(),
-                    ),
-                )
-                .with_property(
-                    "Size",
-                    Variant::Vector3(Vector3::new(size.x, size.y, size.z)),
-                )
-                .with_property(
-                    "Color",
-                    Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2])),
-                )
+                .with_property("CFrame", Variant::CFrame(Xform { pos, rot: Mat3::IDENTITY }.to_cframe()))
+                .with_property("Size", Variant::Vector3(Vector3::new(size.x, size.y, size.z)))
+                .with_property("Color", Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2])))
                 .with_property("Anchored", Variant::Bool(true)),
         )
     };
@@ -1003,22 +782,8 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     };
     let mut doc = Document::new_place();
     let ws = doc.workspace().unwrap();
-    let a = make_part(
-        &mut doc,
-        ws,
-        "RedBox",
-        Vec3::new(0.0, 2.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [255, 0, 0],
-    );
-    let b = make_part(
-        &mut doc,
-        ws,
-        "BlueBox",
-        Vec3::new(2.0, 2.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [0, 0, 255],
-    );
+    let a = make_part(&mut doc, ws, "RedBox", Vec3::new(0.0, 2.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [255, 0, 0]);
+    let b = make_part(&mut doc, ws, "BlueBox", Vec3::new(2.0, 2.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [0, 0, 255]);
 
     // 1. Union two colored parts -> UnionOperation with both colors, undoable.
     let u = ops::doc_union(&mut doc, &[a, b]).expect("union");
@@ -1027,36 +792,17 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     assert!(doc.dom.get_by_ref(a).is_none());
     assert!(doc.dom.get_by_ref(b).is_none());
     let u_size = rustudio_render::scene::vec3_of(doc.prop(u, "Size")).unwrap();
-    assert!(
-        (u_size - Vec3::new(6.0, 4.0, 4.0)).length() < 1e-3,
-        "u_size={u_size}"
-    );
+    assert!((u_size - Vec3::new(6.0, 4.0, 4.0)).length() < 1e-3, "u_size={u_size}");
 
     // Verify nested multi-color preservation: union the Red+Blue union with a Green part.
-    let c = make_part(
-        &mut doc,
-        ws,
-        "GreenBox",
-        Vec3::new(-2.0, 2.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [0, 255, 0],
-    );
+    let c = make_part(&mut doc, ws, "GreenBox", Vec3::new(-2.0, 2.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [0, 255, 0]);
     let u2 = ops::doc_union(&mut doc, &[u, c]).expect("nested union");
     let mesh_id = rustudio_core::mesh::union_mesh(&doc, u2).unwrap().id;
     let tris = rustudio_core::assets::mesh_colored_triangles(&mesh_id).unwrap();
-    let has_red = tris
-        .iter()
-        .any(|(_, col)| col.is_some_and(|x| x[0] > 0.9 && x[1] < 0.1 && x[2] < 0.1));
-    let has_blue = tris
-        .iter()
-        .any(|(_, col)| col.is_some_and(|x| x[2] > 0.9 && x[0] < 0.1 && x[1] < 0.1));
-    let has_green = tris
-        .iter()
-        .any(|(_, col)| col.is_some_and(|x| x[1] > 0.9 && x[0] < 0.1 && x[2] < 0.1));
-    assert!(
-        has_red && has_blue && has_green,
-        "nested union lost colors: r={has_red} b={has_blue} g={has_green}"
-    );
+    let has_red = tris.iter().any(|(_, col)| col.is_some_and(|x| x[0] > 0.9 && x[1] < 0.1 && x[2] < 0.1));
+    let has_blue = tris.iter().any(|(_, col)| col.is_some_and(|x| x[2] > 0.9 && x[0] < 0.1 && x[1] < 0.1));
+    let has_green = tris.iter().any(|(_, col)| col.is_some_and(|x| x[1] > 0.9 && x[0] < 0.1 && x[2] < 0.1));
+    assert!(has_red && has_blue && has_green, "nested union lost colors: r={has_red} b={has_blue} g={has_green}");
 
     // Undo nested union back to u + c, then remove c.
     assert_eq!(doc.undo().as_deref(), Some("Union"));
@@ -1071,30 +817,15 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     doc.set_props(
         "Transform Union",
         vec![
-            (
-                u,
-                ustr("CFrame"),
-                Variant::CFrame(
-                    Xform {
-                        pos: new_pos,
-                        rot: new_rot,
-                    }
-                    .to_cframe(),
-                ),
-            ),
-            (
-                u,
-                ustr("Size"),
-                Variant::Vector3(Vector3::new(new_size.x, new_size.y, new_size.z)),
-            ),
+            (u, ustr("CFrame"), Variant::CFrame(Xform { pos: new_pos, rot: new_rot }.to_cframe())),
+            (u, ustr("Size"), Variant::Vector3(Vector3::new(new_size.x, new_size.y, new_size.z))),
         ],
         None,
     );
     let sep = ops::doc_separate(&mut doc, &[u]).expect("separate");
     assert_eq!(sep.len(), 2);
     assert!(doc.dom.get_by_ref(u).is_none());
-    let mut sep_by_name: std::collections::HashMap<String, rbx_dom_weak::types::Ref> =
-        std::collections::HashMap::new();
+    let mut sep_by_name: std::collections::HashMap<String, rbx_dom_weak::types::Ref> = std::collections::HashMap::new();
     for r in &sep {
         sep_by_name.insert(name_of(&doc, *r).unwrap(), *r);
     }
@@ -1106,16 +837,8 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     let rb_sz = rustudio_render::scene::vec3_of(doc.prop(rb, "Size")).unwrap();
     // Original local offsets were (-1,0,0) and (+1,0,0); scaled 2x -> (-2,0,0) and (+2,0,0);
     // rotated +90° around Y -> (0,0,+2) and (0,0,-2) relative to new_pos!
-    assert!(
-        (ra_xf.pos - (new_pos + Vec3::new(0.0, 0.0, 2.0))).length() < 1e-3,
-        "ra_pos={}",
-        ra_xf.pos
-    );
-    assert!(
-        (rb_xf.pos - (new_pos + Vec3::new(0.0, 0.0, -2.0))).length() < 1e-3,
-        "rb_pos={}",
-        rb_xf.pos
-    );
+    assert!((ra_xf.pos - (new_pos + Vec3::new(0.0, 0.0, 2.0))).length() < 1e-3, "ra_pos={}", ra_xf.pos);
+    assert!((rb_xf.pos - (new_pos + Vec3::new(0.0, 0.0, -2.0))).length() < 1e-3, "rb_pos={}", rb_xf.pos);
     assert!((ra_sz - Vec3::splat(8.0)).length() < 1e-3, "ra_sz={ra_sz}");
     assert!((rb_sz - Vec3::splat(8.0)).length() < 1e-3, "rb_sz={rb_sz}");
 
@@ -1126,22 +849,8 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     assert!(doc.dom.get_by_ref(u).is_none());
 
     // 3. Negate + selection-order-independent Union (NegateOperation FIRST!).
-    let solid = make_part(
-        &mut doc,
-        ws,
-        "Solid",
-        Vec3::new(0.0, 5.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [200, 200, 200],
-    );
-    let cutter = make_part(
-        &mut doc,
-        ws,
-        "Cutter",
-        Vec3::new(2.0, 5.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [0, 200, 0],
-    );
+    let solid = make_part(&mut doc, ws, "Solid", Vec3::new(0.0, 5.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [200, 200, 200]);
+    let cutter = make_part(&mut doc, ws, "Cutter", Vec3::new(2.0, 5.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [0, 200, 0]);
     let negs = ops::doc_negate(&mut doc, &[cutter]).expect("negate");
     assert_eq!(negs.len(), 1);
     let neg = negs[0];
@@ -1149,18 +858,9 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     assert_eq!(name_of(&doc, neg).as_deref(), Some("NegativePart"));
 
     // Verify NegateOperation visual rendering parity: translucent red, no vertex colors, no shadow light.
-    let neg_draw =
-        rustudio_render::scene::part_draw(&doc, doc.dom.get_by_ref(neg).unwrap()).unwrap();
-    assert!(
-        neg_draw.draw.alpha <= 0.5 + 1e-5,
-        "neg alpha={}",
-        neg_draw.draw.alpha
-    );
-    assert!(
-        neg_draw.draw.color[0] > neg_draw.draw.color[1] * 2.0,
-        "neg color={:?}",
-        neg_draw.draw.color
-    );
+    let neg_draw = rustudio_render::scene::part_draw(&doc, doc.dom.get_by_ref(neg).unwrap()).unwrap();
+    assert!(neg_draw.draw.alpha <= 0.5 + 1e-5, "neg alpha={}", neg_draw.draw.alpha);
+    assert!(neg_draw.draw.color[0] > neg_draw.draw.color[1] * 2.0, "neg color={:?}", neg_draw.draw.color);
     assert!(!neg_draw.mesh_asset.as_ref().unwrap().vertex_colors);
     assert!(neg_draw.light.is_none());
 
@@ -1168,66 +868,28 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     let carved = ops::doc_union(&mut doc, &[neg, solid]).expect("carved union");
     assert_eq!(doc.class_of(carved).as_deref(), Some("UnionOperation"));
     let carved_sz = rustudio_render::scene::vec3_of(doc.prop(carved, "Size")).unwrap();
-    assert!(
-        (carved_sz - Vec3::new(2.0, 4.0, 4.0)).length() < 1e-3,
-        "carved_sz={carved_sz}"
-    );
+    assert!((carved_sz - Vec3::new(2.0, 4.0, 4.0)).length() < 1e-3, "carved_sz={carved_sz}");
 
     // Separating carved brings back Solid + NegativePart; negating NegativePart un-negates back to Cutter!
     let back = ops::doc_separate(&mut doc, &[carved]).expect("separate carved");
     assert_eq!(back.len(), 2);
-    let back_neg = back
-        .iter()
-        .copied()
-        .find(|&r| doc.class_of(r).as_deref() == Some("NegateOperation"))
-        .unwrap();
+    let back_neg = back.iter().copied().find(|&r| doc.class_of(r).as_deref() == Some("NegateOperation")).unwrap();
     let unneg = ops::doc_negate(&mut doc, &[back_neg]).expect("un-negate");
     assert_eq!(unneg.len(), 1);
     assert_eq!(doc.class_of(unneg[0]).as_deref(), Some("Part"));
     assert_eq!(name_of(&doc, unneg[0]).as_deref(), Some("Cutter"));
 
     // 4. Intersect overlapping vs non-overlapping parts.
-    let ia = make_part(
-        &mut doc,
-        ws,
-        "IA",
-        Vec3::new(0.0, 20.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [255, 128, 0],
-    );
-    let ib = make_part(
-        &mut doc,
-        ws,
-        "IB",
-        Vec3::new(2.0, 20.0, 0.0),
-        Vec3::new(4.0, 4.0, 4.0),
-        [0, 128, 255],
-    );
+    let ia = make_part(&mut doc, ws, "IA", Vec3::new(0.0, 20.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [255, 128, 0]);
+    let ib = make_part(&mut doc, ws, "IB", Vec3::new(2.0, 20.0, 0.0), Vec3::new(4.0, 4.0, 4.0), [0, 128, 255]);
     let inter = ops::doc_intersect(&mut doc, &[ia, ib]).expect("intersect");
     assert_eq!(doc.class_of(inter).as_deref(), Some("IntersectOperation"));
     assert_eq!(name_of(&doc, inter).as_deref(), Some("Intersection"));
     let inter_sz = rustudio_render::scene::vec3_of(doc.prop(inter, "Size")).unwrap();
-    assert!(
-        (inter_sz - Vec3::new(2.0, 4.0, 4.0)).length() < 1e-3,
-        "inter_sz={inter_sz}"
-    );
+    assert!((inter_sz - Vec3::new(2.0, 4.0, 4.0)).length() < 1e-3, "inter_sz={inter_sz}");
 
-    let far1 = make_part(
-        &mut doc,
-        ws,
-        "Far1",
-        Vec3::new(100.0, 0.0, 0.0),
-        Vec3::splat(2.0),
-        [255, 255, 255],
-    );
-    let far2 = make_part(
-        &mut doc,
-        ws,
-        "Far2",
-        Vec3::new(120.0, 0.0, 0.0),
-        Vec3::splat(2.0),
-        [255, 255, 255],
-    );
+    let far1 = make_part(&mut doc, ws, "Far1", Vec3::new(100.0, 0.0, 0.0), Vec3::splat(2.0), [255, 255, 255]);
+    let far2 = make_part(&mut doc, ws, "Far2", Vec3::new(120.0, 0.0, 0.0), Vec3::splat(2.0), [255, 255, 255]);
     assert!(ops::doc_intersect(&mut doc, &[far1, far2]).is_err());
     // Failed intersect must leave original parts untouched!
     assert!(doc.dom.get_by_ref(far1).is_some() && doc.dom.get_by_ref(far2).is_some());
@@ -1239,36 +901,18 @@ fn editor_solid_modeling_union_negate_intersect_separate_and_undo() {
     assert_eq!(doc.class_of(n_both).as_deref(), Some("NegateOperation"));
     let n_sep = ops::doc_separate(&mut doc, &[n_both]).expect("separate compound negate");
     assert_eq!(n_sep.len(), 2);
-    assert!(n_sep
-        .iter()
-        .all(|&r| doc.class_of(r).as_deref() == Some("NegateOperation")));
+    assert!(n_sep.iter().all(|&r| doc.class_of(r).as_deref() == Some("NegateOperation")));
 
     // 6. SmoothingAngle live mesh smoothing test.
-    let mut cube_mesh = rustudio_core::mesh::parse(
-        &super::csg::csgmdl(
-            &super::csg::triangles(&super::csg::part_polys(
-                &super::csg::Shape::Block,
-                &Xform {
-                    pos: Vec3::ZERO,
-                    rot: Mat3::IDENTITY,
-                },
-                Vec3::splat(2.0),
-                [1.0; 3],
-            ))
+    let mut cube_mesh = rustudio_core::mesh::parse(&super::csg::csgmdl(
+        &super::csg::triangles(&super::csg::part_polys(&super::csg::Shape::Block, &Xform { pos: Vec3::ZERO, rot: Mat3::IDENTITY }, Vec3::splat(2.0), [1.0; 3]))
             .into_iter()
             .map(|(t, c)| (t.map(|p| p.as_vec3()), c))
             .collect::<Vec<_>>(),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    ).unwrap()).unwrap();
     let sharp = cube_mesh.normals[0];
     rustudio_core::mesh::apply_smoothing_angle(&mut cube_mesh, 100.0);
-    assert!(
-        (cube_mesh.normals[0] - sharp).length() > 0.3,
-        "expected smoothed cube corner normal, got {:?}",
-        cube_mesh.normals[0]
-    );
+    assert!((cube_mesh.normals[0] - sharp).length() > 0.3, "expected smoothed cube corner normal, got {:?}", cube_mesh.normals[0]);
 }
 
 #[test]
@@ -1284,13 +928,10 @@ fn geometry_service_async_options_physical_config_and_substitute() {
             .with_name("SeedA")
             .with_property("Anchored", true)
             .with_property("Size", rbx_dom_weak::types::Vector3::new(4.0, 4.0, 4.0))
-            .with_property(
-                "CFrame",
-                rbx_dom_weak::types::CFrame::new(
-                    rbx_dom_weak::types::Vector3::new(0.0, 10.0, 0.0),
-                    rbx_dom_weak::types::Matrix3::identity(),
-                ),
-            ),
+            .with_property("CFrame", rbx_dom_weak::types::CFrame::new(
+                rbx_dom_weak::types::Vector3::new(0.0, 10.0, 0.0),
+                rbx_dom_weak::types::Matrix3::identity(),
+            )),
     );
     let seed_b = d.dom.insert(
         ws,
@@ -1298,26 +939,18 @@ fn geometry_service_async_options_physical_config_and_substitute() {
             .with_name("SeedB")
             .with_property("Anchored", true)
             .with_property("Size", rbx_dom_weak::types::Vector3::new(2.0, 2.0, 2.0))
-            .with_property(
-                "CFrame",
-                rbx_dom_weak::types::CFrame::new(
-                    rbx_dom_weak::types::Vector3::new(1.0, 10.0, 0.0),
-                    rbx_dom_weak::types::Matrix3::identity(),
-                ),
-            ),
+            .with_property("CFrame", rbx_dom_weak::types::CFrame::new(
+                rbx_dom_weak::types::Vector3::new(1.0, 10.0, 0.0),
+                rbx_dom_weak::types::Matrix3::identity(),
+            )),
     );
     let seed_u = super::ops::doc_union(&mut d, &[seed_a, seed_b]).expect("seed union");
     if let Some(inst) = d.dom.get_by_ref_mut(seed_u) {
         inst.name = "SeedUnion".into();
-        inst.properties.insert(
-            rbx_dom_weak::ustr("SmoothingAngle"),
-            rbx_dom_weak::types::Variant::Float32(45.0),
-        );
+        inst.properties.insert(rbx_dom_weak::ustr("SmoothingAngle"), rbx_dom_weak::types::Variant::Float32(45.0));
     }
 
-    let sss = d
-        .find_child(d.dom.root_ref(), "ServerScriptService")
-        .unwrap();
+    let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
     let s = d.dom.insert(
         sss,
         InstanceBuilder::new("Script").with_name("CsgParity").with_property(
@@ -1399,12 +1032,7 @@ print("csg-parity-pass")
         rt.step(1.0 / 60.0);
     }
     let w = rt.leave();
-    let out: String = w
-        .output
-        .iter()
-        .map(|(_, m)| m.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let out: String = w.output.iter().map(|(_, m)| m.as_str()).collect::<Vec<_>>().join("\n");
     assert!(out.contains("csg-parity-pass"), "output:\n{out}");
     let after = super::ops::CSG_SOLVED_OFF_MAIN.load(std::sync::atomic::Ordering::Relaxed);
     assert!(after > before, "expected CSG work to run off main thread");
@@ -1424,40 +1052,137 @@ print("csg-parity-pass")
 
     for name in ["Carved", "Target", "Frag1", "Swept"] {
         let r = find(name);
-        let phys = doc
-            .prop(r, "PhysicalConfigData")
-            .expect("PhysicalConfigData present");
+        let phys = doc.prop(r, "PhysicalConfigData").expect("PhysicalConfigData present");
         let bytes: Vec<u8> = match phys {
             rbx_dom_weak::types::Variant::BinaryString(b) => AsRef::<[u8]>::as_ref(&b).to_vec(),
             rbx_dom_weak::types::Variant::SharedString(s) => s.data().to_vec(),
             other => panic!("{name}: unexpected PhysicalConfigData variant {other:?}"),
         };
         assert!(!bytes.is_empty(), "{name}: empty PhysicalConfigData");
-        assert!(
-            rustudio_physics::physics_mesh::decode(&bytes).is_ok(),
-            "{name}: invalid CSGPHS"
-        );
-        assert!(
-            doc.prop(r, "UnscaledVolume").is_some(),
-            "{name}: missing UnscaledVolume"
-        );
-        assert!(
-            doc.prop(r, "UnscaledCofm").is_some(),
-            "{name}: missing UnscaledCofm"
-        );
-        assert!(
-            doc.prop(r, "InitialSize").is_some(),
-            "{name}: missing InitialSize"
-        );
+        assert!(rustudio_physics::physics_mesh::decode(&bytes).is_ok(), "{name}: invalid CSGPHS");
+        assert!(doc.prop(r, "UnscaledVolume").is_some(), "{name}: missing UnscaledVolume");
+        assert!(doc.prop(r, "UnscaledCofm").is_some(), "{name}: missing UnscaledCofm");
+        assert!(doc.prop(r, "InitialSize").is_some(), "{name}: missing InitialSize");
     }
 
     let carved = find("Carved");
-    let Some(rbx_dom_weak::types::Variant::Float32(vol)) = doc.prop(carved, "UnscaledVolume")
-    else {
+    let Some(rbx_dom_weak::types::Variant::Float32(vol)) = doc.prop(carved, "UnscaledVolume") else {
         panic!("Carved UnscaledVolume missing");
     };
+    assert!((vol - 48.0).abs() < 0.5, "Carved 4^3 - 2*4*2 exact volume should be ~48, got {vol}");
+}
+
+#[test]
+fn editor_union_serializes_modern_solid_mesh_holder_for_roblox_publish() {
+    use glam::{Mat3, Vec3};
+    use rbx_dom_weak::types::{Color3uint8, Enum, Variant, Vector3};
+    use rbx_dom_weak::InstanceBuilder;
+    use rustudio_core::doc::Document;
+    use rustudio_core::math::Xform;
+
+    let mut doc = Document::new_place();
+    let ws = doc.workspace().unwrap();
+    let add_part = |doc: &mut Document, name: &str, pos: Vec3, size: Vec3, rgb: [u8; 3]| {
+        doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_name(name)
+                .with_property("CFrame", Variant::CFrame(Xform { pos, rot: Mat3::IDENTITY }.to_cframe()))
+                .with_property("Size", Variant::Vector3(Vector3::new(size.x, size.y, size.z)))
+                .with_property("Color", Variant::Color3uint8(Color3uint8::new(rgb[0], rgb[1], rgb[2]))),
+        )
+    };
+    let a = add_part(&mut doc, "WallA", Vec3::new(0.0, 5.0, 0.0), Vec3::new(10.0, 10.0, 1.0), [180, 160, 140]);
+    let b = add_part(&mut doc, "WallB", Vec3::new(5.0, 5.0, 5.0), Vec3::new(1.0, 10.0, 10.0), [140, 160, 180]);
+    let u = super::ops::doc_union(&mut doc, &[a, b]).expect("doc_union");
+
+    // Publish-path binary zstd round-trip.
+    let mut bytes = Vec::new();
+    doc.save_snapshot_async()
+        .encode_binary_zstd(&mut bytes)
+        .expect("zstd place encode");
+    let mut rt = Document::from_place_bytes(&bytes, "walls.rbxl".into()).expect("decode place");
+    let rt_u = rt
+        .dom
+        .descendants()
+        .find(|i| i.class == "UnionOperation")
+        .expect("UnionOperation present after publish round-trip")
+        .referent();
+
+    let holder = match rt.prop(rt_u, "SolidMeshHolder") {
+        Some(Variant::NetAssetRef(h)) if !h.data().is_empty() => h,
+        other => panic!("expected non-empty SolidMeshHolder NetAssetRef, got {other:?}"),
+    };
+    assert_eq!(&holder.data()[..2], &[0x03, 0x01]);
+    assert_eq!(&holder.data()[14..23], b"SolidMesh");
+    let mesh = rustudio_core::mesh::parse(holder.data()).expect("SolidMeshHolder parses");
+    assert!(!mesh.positions.is_empty());
+    assert_eq!(mesh.colors.len(), mesh.positions.len());
     assert!(
-        (vol - 48.0).abs() < 0.5,
-        "Carved 4^3 - 2*4*2 exact volume should be ~48, got {vol}"
+        match rt.prop(rt_u, "MeshData2") {
+            None => true,
+            Some(Variant::SharedString(s)) => s.data().is_empty(),
+            _ => false,
+        },
+        "modern Studio union leaves MeshData2 empty"
     );
+    assert_eq!(rt.prop(rt_u, "FormFactor"), Some(Variant::Enum(Enum::from_u32(3))));
+    assert_eq!(rt.prop(rt_u, "FluidFidelityInternal"), Some(Variant::Enum(Enum::from_u32(0))));
+    let phys = match rt.prop(rt_u, "PhysicalConfigData") {
+        Some(Variant::SharedString(s)) => s,
+        other => panic!("expected PhysicalConfigData SharedString, got {other:?}"),
+    };
+    assert!(rustudio_physics::physics_mesh::decode(phys.data()).is_ok());
+
+    // Separate still works after round-trip.
+    let sep = super::ops::doc_separate(&mut rt, &[rt_u]).expect("separate after round-trip");
+    assert_eq!(sep.len(), 2);
+}
+
+#[test]
+fn editor_non_manifold_corner_union_falls_back_to_tangent_complete_mesh_data2() {
+    use glam::{Mat3, Vec3};
+    use rbx_dom_weak::types::{Color3uint8, Variant, Vector3};
+    use rbx_dom_weak::InstanceBuilder;
+    use rustudio_core::doc::Document;
+    use rustudio_core::math::Xform;
+
+    let mut doc = Document::new_place();
+    let ws = doc.workspace().unwrap();
+    let add_part = |doc: &mut Document, name: &str, pos: Vec3, size: Vec3| {
+        doc.dom.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_name(name)
+                .with_property("CFrame", Variant::CFrame(Xform { pos, rot: Mat3::IDENTITY }.to_cframe()))
+                .with_property("Size", Variant::Vector3(Vector3::new(size.x, size.y, size.z)))
+                .with_property("Color", Variant::Color3uint8(Color3uint8::new(200, 180, 160))),
+        )
+    };
+    // Two walls touching along a single vertical corner edge (x=5, z=0.5):
+    // 4 triangles share that edge, which Roblox's manifold check
+    // rejects and replaces with a 1x1x1 fallback cube.
+    let a = add_part(&mut doc, "WallA", Vec3::new(0.0, 5.0, 0.0), Vec3::new(10.0, 10.0, 1.0));
+    let b = add_part(&mut doc, "WallB", Vec3::new(5.5, 5.0, 5.5), Vec3::new(1.0, 10.0, 10.0));
+    let u = super::ops::doc_union(&mut doc, &[a, b]).expect("doc_union");
+
+    assert!(
+        match doc.prop(u, "SolidMeshHolder") {
+            None => true,
+            Some(Variant::NetAssetRef(h)) => h.data().is_empty(),
+            _ => false,
+        },
+        "non-manifold union must not emit SolidMeshHolder"
+    );
+    let md2 = match doc.prop(u, "MeshData2") {
+        Some(Variant::SharedString(s)) if !s.data().is_empty() => s,
+        other => panic!("non-manifold union should fall back to MeshData2, got {other:?}"),
+    };
+    assert!(
+        !rustudio_core::mesh::csgmdl_missing_tangents(md2.data()),
+        "fallback MeshData2 must include tangents"
+    );
+    let parsed = rustudio_core::mesh::parse(md2.data()).expect("fallback MeshData2 parses");
+    assert!(!parsed.positions.is_empty());
+    assert!(parsed.projection_tags.iter().all(|&t| (1..=6).contains(&t)));
 }

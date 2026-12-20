@@ -19,9 +19,9 @@
 //! seed from them (Roblox's Animate script runs math.randomseed(tick())),
 //! so a run's start time must not leak in.
 
-use crate::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use crate::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 struct Fixed {
     dt: f64,
@@ -41,11 +41,7 @@ pub fn enable(dt: f64) {
         .ok()
         .and_then(|v| v.parse::<f64>().ok())
         .unwrap_or(FIXED_EPOCH);
-    let _ = FIXED.set(Fixed {
-        dt,
-        base: Instant::now(),
-        epoch,
-    });
+    let _ = FIXED.set(Fixed { dt, base: Instant::now(), epoch });
     ACTIVE.store(true, Ordering::Relaxed);
 }
 
@@ -60,7 +56,12 @@ pub fn on() -> bool {
 }
 
 pub fn dt() -> Option<f32> {
-    on().then(|| FIXED.get().unwrap().dt as f32)
+    dt_f64().map(|dt| dt as f32)
+}
+
+/// Exact fixed frame duration in seconds (`--fixed-dt`), when active.
+pub fn dt_f64() -> Option<f64> {
+    on().then(|| FIXED.get().unwrap().dt)
 }
 /// One frame's step of simulated time (no-op on the wall clock).
 pub fn advance() {
@@ -74,10 +75,7 @@ fn sim_secs(f: &Fixed) -> f64 {
 }
 
 fn wall_epoch() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
 /// `Instant::now()`, or the start plus simulated time.
@@ -116,8 +114,7 @@ pub fn epoch_secs() -> f64 {
 /// machine is.
 pub fn job_recv<T>(rx: &std::sync::mpsc::Receiver<T>) -> Result<T, std::sync::mpsc::TryRecvError> {
     if on() {
-        rx.recv()
-            .map_err(|_| std::sync::mpsc::TryRecvError::Disconnected)
+        rx.recv().map_err(|_| std::sync::mpsc::TryRecvError::Disconnected)
     } else {
         rx.try_recv()
     }

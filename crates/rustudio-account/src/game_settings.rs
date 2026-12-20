@@ -1,5 +1,4 @@
-//! Roblox Studio's Game Settings / Experience Settings API client, reverse
-//! engineered directly from Studio 0.748's `GameSettings.rbxm`:
+//! Experience Settings (Game Settings) API client:
 //! - `GameInfoController`: `develop/v2/universes/{id}/configuration`,
 //!   `develop/v1/universes/{id}/icon`, `games/v1/games/{id}/media`,
 //!   `publish/v1/games/{id}/icon`, `publish/v1/games/{id}/thumbnail/image`,
@@ -100,8 +99,7 @@ fn needs_activation_check(active: bool, status: u16, text: &str) -> bool {
     match parse_json(text).and_then(|v| v.pointer("/errors/0/code")?.as_i64()) {
         Some(code) => code == 3,
         None => error_message(text).is_some_and(|m| {
-            m.trim_end_matches('.')
-                .eq_ignore_ascii_case("You are not authorized to configure this universe")
+            m.trim_end_matches('.').eq_ignore_ascii_case("You are not authorized to configure this universe")
         }),
     }
 }
@@ -127,9 +125,7 @@ fn activation_error(text: &str, check: Result<(u16, String)>) -> Error {
         Some(true) => "Check that you can manage this experience’s audience in Creator Hub.",
         None => "Check the content rating, publishing requirements and your access to manage this experience in Creator Hub.",
     };
-    let why = error_message(text)
-        .map(|m| format!(": {m}"))
-        .unwrap_or_default();
+    let why = error_message(text).map(|m| format!(": {m}")).unwrap_or_default();
     Error::new(format!("{hint} Roblox activation returned HTTP 403{why}"))
 }
 
@@ -429,14 +425,10 @@ pub mod creator_hub {
         format!("https://create.roblox.com/dashboard/creations/experiences/{universe_id}/associated-items?activeTab=Badge")
     }
     pub fn localization(universe_id: u64) -> String {
-        format!(
-            "https://create.roblox.com/dashboard/creations/experiences/{universe_id}/localization"
-        )
+        format!("https://create.roblox.com/dashboard/creations/experiences/{universe_id}/localization")
     }
     pub fn collaborators(universe_id: u64) -> String {
-        format!(
-            "https://create.roblox.com/dashboard/creations/experiences/{universe_id}/collaboration"
-        )
+        format!("https://create.roblox.com/dashboard/creations/experiences/{universe_id}/collaboration")
     }
     pub fn secrets(universe_id: u64) -> String {
         format!("https://create.roblox.com/dashboard/creations/experiences/{universe_id}/secrets")
@@ -499,35 +491,21 @@ fn u64_field(v: &Value, k: &str) -> Option<u64> {
     v.get(k).and_then(Value::as_u64)
 }
 
-fn parse_configuration(
-    universe_id: u64,
-    cfg: &Value,
-    univ: Option<&Value>,
-) -> UniverseConfiguration {
+fn parse_configuration(universe_id: u64, cfg: &Value, univ: Option<&Value>) -> UniverseConfiguration {
     let playable_devices = cfg
         .get("playableDevices")
         .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
 
     let perms = cfg.get("permissions");
     let allow_third_party_sales = perms
-        .and_then(|p| {
-            p.get("IsThirdPartyPurchaseAllowed")
-                .or_else(|| p.get("isThirdPartyPurchaseAllowed"))
-        })
+        .and_then(|p| p.get("IsThirdPartyPurchaseAllowed").or_else(|| p.get("isThirdPartyPurchaseAllowed")))
         .or_else(|| cfg.get("isThirdPartyPurchaseAllowed"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let allow_third_party_teleports = perms
-        .and_then(|p| {
-            p.get("IsThirdPartyTeleportAllowed")
-                .or_else(|| p.get("isThirdPartyTeleportAllowed"))
-        })
+        .and_then(|p| p.get("IsThirdPartyTeleportAllowed").or_else(|| p.get("isThirdPartyTeleportAllowed")))
         .or_else(|| cfg.get("isThirdPartyTeleportAllowed"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
@@ -656,20 +634,14 @@ impl UniverseConfiguration {
         }
         let perms = cfg.get("permissions");
         if let Some(v) = perms
-            .and_then(|p| {
-                p.get("IsThirdPartyPurchaseAllowed")
-                    .or_else(|| p.get("isThirdPartyPurchaseAllowed"))
-            })
+            .and_then(|p| p.get("IsThirdPartyPurchaseAllowed").or_else(|| p.get("isThirdPartyPurchaseAllowed")))
             .or_else(|| cfg.get("isThirdPartyPurchaseAllowed"))
             .and_then(Value::as_bool)
         {
             self.allow_third_party_sales = v;
         }
         if let Some(v) = perms
-            .and_then(|p| {
-                p.get("IsThirdPartyTeleportAllowed")
-                    .or_else(|| p.get("isThirdPartyTeleportAllowed"))
-            })
+            .and_then(|p| p.get("IsThirdPartyTeleportAllowed").or_else(|| p.get("isThirdPartyTeleportAllowed")))
             .or_else(|| cfg.get("isThirdPartyTeleportAllowed"))
             .and_then(Value::as_bool)
         {
@@ -682,10 +654,7 @@ impl UniverseConfiguration {
         {
             self.allow_mesh_texture_apis = v;
         }
-        if let Some(v) = cfg
-            .get("isRewardedOnDemandAdsAllowed")
-            .and_then(Value::as_bool)
-        {
+        if let Some(v) = cfg.get("isRewardedOnDemandAdsAllowed").and_then(Value::as_bool) {
             self.allow_rewarded_ads = v;
         }
         if let Some(v) = cfg.get("universeAvatarType").and_then(Value::as_str) {
@@ -711,30 +680,20 @@ impl CloudApi {
     /// page load jobs). Core configuration failure is returned as `Err`;
     /// secondary endpoints (guidelines, genre, voice, AMP, monetization, media)
     /// degrade gracefully when unavailable or forbidden.
-    pub fn fetch_game_settings(
-        &self,
-        universe_id: u64,
-        root_place_id: u64,
-    ) -> Result<GameSettingsSnapshot> {
+    pub fn fetch_game_settings(&self, universe_id: u64, root_place_id: u64) -> Result<GameSettingsSnapshot> {
         if universe_id == 0 {
             return Err(Error::new("Universe ID must be positive"));
         }
         std::thread::scope(|s| {
             let h_cfg = s.spawn(|| {
                 self.get_json(
-                    &format!(
-                        "{}/v2/universes/{universe_id}/configuration",
-                        self.ep.develop
-                    ),
+                    &format!("{}/v2/universes/{universe_id}/configuration", self.ep.develop),
                     "develop.roblox.com/v2/universes/{id}/configuration",
                 )
                 .or_else(|e| {
                     // Fallback to v1 configuration if v2 isn't permitted/available
                     self.get_json(
-                        &format!(
-                            "{}/v1/universes/{universe_id}/configuration",
-                            self.ep.develop
-                        ),
+                        &format!("{}/v1/universes/{universe_id}/configuration", self.ep.develop),
                         "develop.roblox.com/v1/universes/{id}/configuration",
                     )
                     .map_err(|_| e)
@@ -756,15 +715,10 @@ impl CloudApi {
             let h_mon = s.spawn(|| self.fetch_monetization_summary(universe_id));
             let h_tc = s.spawn(|| self.team_create(universe_id));
 
-            let cfg_res = h_cfg
-                .join()
-                .unwrap_or_else(|_| Err(Error::new("config worker panicked")));
+            let cfg_res = h_cfg.join().unwrap_or_else(|_| Err(Error::new("config worker panicked")));
             let univ_val = h_univ.join().unwrap_or(None);
             let (can_manage_config, config) = match cfg_res {
-                Ok(cfg_val) => (
-                    true,
-                    parse_configuration(universe_id, &cfg_val, univ_val.as_ref()),
-                ),
+                Ok(cfg_val) => (true, parse_configuration(universe_id, &cfg_val, univ_val.as_ref())),
                 Err(err) => {
                     // Collaborators without `canManage` receive HTTP 403 on
                     // `/configuration`. Match Studio's view-only fallback by
@@ -784,8 +738,7 @@ impl CloudApi {
                             .or(univ_val.as_ref())
                             .cloned()
                             .unwrap_or_default();
-                        let mut cfg =
-                            parse_configuration(universe_id, &fallback, univ_val.as_ref());
+                        let mut cfg = parse_configuration(universe_id, &fallback, univ_val.as_ref());
                         if let Some(pg) = &public_game {
                             if cfg.name.is_empty() {
                                 cfg.name = str_field(pg, "name");
@@ -807,11 +760,7 @@ impl CloudApi {
                     }
                 }
             };
-            let effective_root = if root_place_id != 0 {
-                root_place_id
-            } else {
-                config.root_place_id
-            };
+            let effective_root = if root_place_id != 0 { root_place_id } else { config.root_place_id };
             let has_published_version = if effective_root != 0 {
                 self.has_published_version(effective_root)
             } else {
@@ -866,14 +815,8 @@ impl CloudApi {
                             asset_type: str_field(item, "assetType"),
                             approved: bool_field(item, "approved"),
                             alt_text: str_field(item, "altText"),
-                            video_hash: item
-                                .get("videoHash")
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
-                            video_title: item
-                                .get("videoTitle")
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
+                            video_hash: item.get("videoHash").and_then(Value::as_str).map(str::to_string),
+                            video_title: item.get("videoTitle").and_then(Value::as_str).map(str::to_string),
                         })
                     })
                     .collect()
@@ -917,10 +860,7 @@ impl CloudApi {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        Some(AgeGuidelines {
-            content_maturity,
-            display_name,
-        })
+        Some(AgeGuidelines { content_maturity, display_name })
     }
 
     pub fn fetch_experience_genre(&self, universe_id: u64) -> Option<String> {
@@ -937,10 +877,7 @@ impl CloudApi {
 
     pub fn has_published_version(&self, place_id: u64) -> bool {
         let Ok(v) = self.get_json(
-            &format!(
-                "{}/v1/assets/{place_id}/published-versions",
-                self.ep.develop
-            ),
+            &format!("{}/v1/assets/{place_id}/published-versions", self.ep.develop),
             "published versions",
         ) else {
             return false;
@@ -952,10 +889,7 @@ impl CloudApi {
 
     pub fn fetch_communication_settings(&self, universe_id: u64) -> CommunicationSettings {
         let mut out = CommunicationSettings::default();
-        if let Ok(v) = self.get_json(
-            &format!("{}/v1/settings", self.ep.voice),
-            "voice user settings",
-        ) {
+        if let Ok(v) = self.get_json(&format!("{}/v1/settings", self.ep.voice), "voice user settings") {
             out.user_avatar_chat_enabled = bool_field(&v, "isAvatarChatEnabled");
         }
         if let Ok(v) = self.get_json(
@@ -984,14 +918,8 @@ impl CloudApi {
     }
 
     pub fn fetch_monetization_summary(&self, universe_id: u64) -> MonetizationSummary {
-        let mut out = MonetizationSummary {
-            tax_rate: 0.3,
-            ..Default::default()
-        };
-        if let Ok(v) = self.get_json(
-            &format!("{}/v1/resale-tax-rate", self.ep.economy),
-            "resale tax rate",
-        ) {
+        let mut out = MonetizationSummary { tax_rate: 0.3, ..Default::default() };
+        if let Ok(v) = self.get_json(&format!("{}/v1/resale-tax-rate", self.ep.economy), "resale tax rate") {
             if let Some(r) = v.get("taxRate").and_then(Value::as_f64) {
                 out.tax_rate = r;
             }
@@ -1000,10 +928,7 @@ impl CloudApi {
             }
         }
         if let Ok(v) = self.get_json(
-            &format!(
-                "{}/v1/universes/{universe_id}/configuration/vip-servers",
-                self.ep.develop
-            ),
+            &format!("{}/v1/universes/{universe_id}/configuration/vip-servers", self.ep.develop),
             "vip servers",
         ) {
             out.active_vip_servers = u64_field(&v, "activeServersCount").unwrap_or(0);
@@ -1019,25 +944,15 @@ impl CloudApi {
             out.rewarded_ads_eligible = v.get("isUniverseEligible").and_then(Value::as_bool);
         }
         if let Ok(v) = self.get_json(
-            &format!(
-                "{}/developer-products/v2/universes/{universe_id}/developerproducts",
-                self.ep.apis
-            ),
+            &format!("{}/developer-products/v2/universes/{universe_id}/developerproducts", self.ep.apis),
             "developer products",
         ) {
             if let Some(arr) = v.get("developerProducts").and_then(Value::as_array) {
                 out.dev_products = arr
                     .iter()
                     .filter_map(|p| {
-                        let id = p
-                            .get("id")
-                            .or_else(|| p.get("ProductId"))
-                            .and_then(Value::as_u64)?;
-                        let product_id = p
-                            .get("ProductId")
-                            .or_else(|| p.get("productId"))
-                            .and_then(Value::as_u64)
-                            .unwrap_or(id);
+                        let id = p.get("id").or_else(|| p.get("ProductId")).and_then(Value::as_u64)?;
+                        let product_id = p.get("ProductId").or_else(|| p.get("productId")).and_then(Value::as_u64).unwrap_or(id);
                         let name = p
                             .get("Name")
                             .or_else(|| p.get("name"))
@@ -1067,10 +982,7 @@ impl CloudApi {
             }
         }
         if let Ok(v) = self.get_json(
-            &format!(
-                "{}/v1/universes/{universe_id}/badges?limit=50",
-                self.ep.badges
-            ),
+            &format!("{}/v1/universes/{universe_id}/badges?limit=50", self.ep.badges),
             "badges",
         ) {
             if let Some(arr) = v.get("data").and_then(Value::as_array) {
@@ -1102,10 +1014,7 @@ impl CloudApi {
         if patch.is_empty() {
             return Ok(None);
         }
-        let url = format!(
-            "{}/v2/universes/{universe_id}/configuration",
-            self.ep.develop
-        );
+        let url = format!("{}/v2/universes/{universe_id}/configuration", self.ep.develop);
         let body = patch.to_json().to_string();
         let (status, text) = self
             .session
@@ -1127,33 +1036,21 @@ impl CloudApi {
                 for err in errs {
                     let code = err.get("code").and_then(Value::as_i64).unwrap_or(0);
                     let msg = err.get("message").and_then(Value::as_str).unwrap_or("");
-                    let user_msg = err
-                        .get("userFacingMessage")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
+                    let user_msg = err.get("userFacingMessage").and_then(Value::as_str).unwrap_or("");
                     // Roblox develop v2 error codes: 7 = NameModerated, 8 = DescriptionModerated
-                    if code == 7
-                        || msg.to_ascii_lowercase().contains("name")
-                            && msg.to_ascii_lowercase().contains("moderat")
-                    {
+                    if code == 7 || msg.to_ascii_lowercase().contains("name") && msg.to_ascii_lowercase().contains("moderat") {
                         name_moderated = true;
                     }
-                    if code == 8
-                        || msg.to_ascii_lowercase().contains("description")
-                            && msg.to_ascii_lowercase().contains("moderat")
-                    {
+                    if code == 8 || msg.to_ascii_lowercase().contains("description") && msg.to_ascii_lowercase().contains("moderat") {
                         description_moderated = true;
                     }
                     if user_msg.contains("UTC") || msg.contains("UTC") {
-                        vip_price_cooldown =
-                            Some(if !user_msg.is_empty() { user_msg } else { msg }.to_string());
+                        vip_price_cooldown = Some(if !user_msg.is_empty() { user_msg } else { msg }.to_string());
                     }
                 }
             }
         }
-        let why = error_message(&text)
-            .map(|m| format!(": {m}"))
-            .unwrap_or_default();
+        let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
         Err(ConfigSaveError {
             message: format!("Update experience configuration returned HTTP {status}{why}"),
             name_moderated,
@@ -1169,19 +1066,12 @@ impl CloudApi {
         let url = format!("{}/v1/universes/{universe_id}/{verb}", self.ep.develop);
         let (status, text) = self.session.post_csrf(&url, "application/json", b"{}")?;
         if needs_activation_check(active, status, &text) {
-            let url = format!(
-                "{}/v1/universes/{universe_id}/activation-eligibility",
-                self.ep.develop
-            );
+            let url = format!("{}/v1/universes/{universe_id}/activation-eligibility", self.ep.develop);
             return Err(activation_error(&text, self.session.get(&url)));
         }
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Set experience playability ({verb}) returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Set experience playability ({verb}) returned HTTP {status}{why}")));
         }
         Ok(())
     }
@@ -1196,63 +1086,34 @@ impl CloudApi {
         chat_group_api: Option<bool>,
     ) -> Result<()> {
         let calls: [(&str, String, Option<bool>); 3] = [
-            (
-                "Microphone",
-                format!("{}/v1/settings/universe/{universe_id}", self.ep.voice),
-                audio,
-            ),
-            (
-                "Camera",
-                format!(
-                    "{}/v1/settings/universe/avatarvideo/{universe_id}",
-                    self.ep.voice
-                ),
-                video,
-            ),
+            ("Microphone", format!("{}/v1/settings/universe/{universe_id}", self.ep.voice), audio),
+            ("Camera", format!("{}/v1/settings/universe/avatarvideo/{universe_id}", self.ep.voice), video),
             (
                 "Chat Group API",
-                format!(
-                    "{}/v1/settings/universe/chat-group-api/{universe_id}",
-                    self.ep.voice
-                ),
+                format!("{}/v1/settings/universe/chat-group-api/{universe_id}", self.ep.voice),
                 chat_group_api,
             ),
         ];
         for (label, url, opt_in) in calls {
             let Some(opt_in) = opt_in else { continue };
             let body = json!({ "optIn": opt_in }).to_string();
-            let (status, text) =
-                self.session
-                    .post_csrf(&url, "application/json", body.as_bytes())?;
+            let (status, text) = self.session.post_csrf(&url, "application/json", body.as_bytes())?;
             if !(200..300).contains(&status) {
-                let why = error_message(&text)
-                    .map(|m| format!(": {m}"))
-                    .unwrap_or_default();
-                return Err(Error::new(format!(
-                    "Update {label} returned HTTP {status}{why}"
-                )));
+                let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+                return Err(Error::new(format!("Update {label} returned HTTP {status}{why}")));
             }
         }
         Ok(())
     }
 
     /// Uploads a new experience icon via `POST publish/v1/games/{id}/icon`.
-    pub fn upload_universe_icon(
-        &self,
-        universe_id: u64,
-        filename: &str,
-        bytes: &[u8],
-    ) -> Result<u64> {
+    pub fn upload_universe_icon(&self, universe_id: u64, filename: &str, bytes: &[u8]) -> Result<u64> {
         let (ct, body) = build_publish_image_multipart(filename, bytes);
         let url = format!("{}/v1/games/{universe_id}/icon", self.ep.publish);
         let (status, text) = self.session.post_csrf(&url, &ct, &body)?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Upload experience icon returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Upload experience icon returned HTTP {status}{why}")));
         }
         let target_id = parse_json(&text)
             .and_then(|v| u64_field(&v, "targetId").or_else(|| u64_field(&v, "imageId")))
@@ -1261,22 +1122,13 @@ impl CloudApi {
     }
 
     /// Uploads a new screenshot thumbnail via `POST publish/v1/games/{id}/thumbnail/image`.
-    pub fn upload_universe_thumbnail(
-        &self,
-        universe_id: u64,
-        filename: &str,
-        bytes: &[u8],
-    ) -> Result<u64> {
+    pub fn upload_universe_thumbnail(&self, universe_id: u64, filename: &str, bytes: &[u8]) -> Result<u64> {
         let (ct, body) = build_publish_image_multipart(filename, bytes);
         let url = format!("{}/v1/games/{universe_id}/thumbnail/image", self.ep.publish);
         let (status, text) = self.session.post_csrf(&url, &ct, &body)?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Upload screenshot returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Upload screenshot returned HTTP {status}{why}")));
         }
         let target_id = parse_json(&text)
             .and_then(|v| u64_field(&v, "targetId"))
@@ -1286,67 +1138,35 @@ impl CloudApi {
 
     /// Deletes a screenshot thumbnail via `DELETE develop/v1/universes/{id}/thumbnails/{tid}`.
     pub fn delete_universe_thumbnail(&self, universe_id: u64, thumbnail_id: u64) -> Result<()> {
-        let url = format!(
-            "{}/v1/universes/{universe_id}/thumbnails/{thumbnail_id}",
-            self.ep.develop
-        );
-        let (status, text) = self
-            .session
-            .send_csrf("DELETE", &url, "application/json", b"")?;
+        let url = format!("{}/v1/universes/{universe_id}/thumbnails/{thumbnail_id}", self.ep.develop);
+        let (status, text) = self.session.send_csrf("DELETE", &url, "application/json", b"")?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Delete screenshot returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Delete screenshot returned HTTP {status}{why}")));
         }
         Ok(())
     }
 
     /// Reorders thumbnails via `POST develop/v1/universes/{id}/thumbnails/order`.
     pub fn set_thumbnail_order(&self, universe_id: u64, thumbnail_ids: &[u64]) -> Result<()> {
-        let url = format!(
-            "{}/v1/universes/{universe_id}/thumbnails/order",
-            self.ep.develop
-        );
+        let url = format!("{}/v1/universes/{universe_id}/thumbnails/order", self.ep.develop);
         let body = json!({ "thumbnailIds": thumbnail_ids }).to_string();
-        let (status, text) = self
-            .session
-            .post_csrf(&url, "application/json", body.as_bytes())?;
+        let (status, text) = self.session.post_csrf(&url, "application/json", body.as_bytes())?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Reorder screenshots returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Reorder screenshots returned HTTP {status}{why}")));
         }
         Ok(())
     }
 
     /// Updates thumbnail alt text via `POST develop/v1/universes/{id}/thumbnails/alt-text`.
-    pub fn set_thumbnail_alt_text(
-        &self,
-        universe_id: u64,
-        thumbnail_id: u64,
-        alt_text: &str,
-    ) -> Result<()> {
-        let url = format!(
-            "{}/v1/universes/{universe_id}/thumbnails/alt-text",
-            self.ep.develop
-        );
+    pub fn set_thumbnail_alt_text(&self, universe_id: u64, thumbnail_id: u64, alt_text: &str) -> Result<()> {
+        let url = format!("{}/v1/universes/{universe_id}/thumbnails/alt-text", self.ep.develop);
         let body = json!({ "thumbnailId": thumbnail_id, "altText": alt_text }).to_string();
-        let (status, text) = self
-            .session
-            .post_csrf(&url, "application/json", body.as_bytes())?;
+        let (status, text) = self.session.post_csrf(&url, "application/json", body.as_bytes())?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Update screenshot alt text returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Update screenshot alt text returned HTTP {status}{why}")));
         }
         Ok(())
     }
@@ -1370,28 +1190,14 @@ impl CloudApi {
             "description": description,
         })
         .to_string();
-        let (status, text) = self
-            .session
-            .post_csrf(&url, "application/json", body.as_bytes())?;
+        let (status, text) = self.session.post_csrf(&url, "application/json", body.as_bytes())?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Create developer product returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Create developer product returned HTTP {status}{why}")));
         }
         let v = parse_json(&text).unwrap_or_default();
-        let id = v
-            .get("id")
-            .or_else(|| v.get("productId"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let product_id = v
-            .get("productId")
-            .or_else(|| v.get("ProductId"))
-            .and_then(Value::as_u64)
-            .unwrap_or(id);
+        let id = v.get("id").or_else(|| v.get("productId")).and_then(Value::as_u64).unwrap_or(0);
+        let product_id = v.get("productId").or_else(|| v.get("ProductId")).and_then(Value::as_u64).unwrap_or(id);
         Ok(DeveloperProduct {
             id,
             product_id,
@@ -1420,16 +1226,10 @@ impl CloudApi {
             "Description": description,
         })
         .to_string();
-        let (status, text) = self
-            .session
-            .post_csrf(&url, "application/json", body.as_bytes())?;
+        let (status, text) = self.session.post_csrf(&url, "application/json", body.as_bytes())?;
         if !(200..300).contains(&status) {
-            let why = error_message(&text)
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default();
-            return Err(Error::new(format!(
-                "Update developer product returned HTTP {status}{why}"
-            )));
+            let why = error_message(&text).map(|m| format!(": {m}")).unwrap_or_default();
+            return Err(Error::new(format!("Update developer product returned HTTP {status}{why}")));
         }
         Ok(())
     }
@@ -1448,9 +1248,7 @@ impl CloudApi {
             .ok_or_else(|| Error::new("Thumbnail image URL missing"))?;
         let (status, bytes) = self.session.fetch_bytes(image_url, false)?;
         if status != 200 {
-            return Err(Error::new(format!(
-                "Thumbnail download returned HTTP {status}"
-            )));
+            return Err(Error::new(format!("Thumbnail download returned HTTP {status}")));
         }
         Ok(bytes)
     }
@@ -1500,10 +1298,7 @@ impl CloudApi {
         let cfg_fut = async {
             match self
                 .get_json(
-                    &format!(
-                        "{}/v2/universes/{universe_id}/configuration",
-                        self.ep.develop
-                    ),
+                    &format!("{}/v2/universes/{universe_id}/configuration", self.ep.develop),
                     "develop.roblox.com/v2/universes/{id}/configuration",
                 )
                 .await
@@ -1511,10 +1306,7 @@ impl CloudApi {
                 Ok(v) => Ok(v),
                 Err(e) => self
                     .get_json(
-                        &format!(
-                            "{}/v1/universes/{universe_id}/configuration",
-                            self.ep.develop
-                        ),
+                        &format!("{}/v1/universes/{universe_id}/configuration", self.ep.develop),
                         "develop.roblox.com/v1/universes/{id}/configuration",
                     )
                     .await
@@ -1531,10 +1323,7 @@ impl CloudApi {
         };
 
         let (
-            (
-                ((cfg_res, univ_val), (icon, thumbnails)),
-                ((guidelines, experience_genre), (communication, mesh_texture_amp)),
-            ),
+            (((cfg_res, univ_val), (icon, thumbnails)), ((guidelines, experience_genre), (communication, mesh_texture_amp))),
             (monetization, team_create),
         ) = join2(
             join2(
@@ -1564,10 +1353,7 @@ impl CloudApi {
         .await;
 
         let (can_manage_config, config) = match cfg_res {
-            Ok(cfg_val) => (
-                true,
-                parse_configuration(universe_id, &cfg_val, univ_val.as_ref()),
-            ),
+            Ok(cfg_val) => (true, parse_configuration(universe_id, &cfg_val, univ_val.as_ref())),
             Err(err) => {
                 let is_forbidden = err.0.contains("HTTP 403") || err.0.contains("HTTP 401");
                 let public_game = self
@@ -1746,10 +1532,7 @@ impl CloudApi {
     pub async fn has_published_version_async(&self, place_id: u64) -> bool {
         let Ok(v) = self
             .get_json(
-                &format!(
-                    "{}/v1/assets/{place_id}/published-versions",
-                    self.ep.develop
-                ),
+                &format!("{}/v1/assets/{place_id}/published-versions", self.ep.develop),
                 "published versions",
             )
             .await
@@ -1767,10 +1550,7 @@ impl CloudApi {
     ) -> CommunicationSettings {
         let mut out = CommunicationSettings::default();
         if let Ok(v) = self
-            .get_json(
-                &format!("{}/v1/settings", self.ep.voice),
-                "voice user settings",
-            )
+            .get_json(&format!("{}/v1/settings", self.ep.voice), "voice user settings")
             .await
         {
             out.user_avatar_chat_enabled = bool_field(&v, "isAvatarChatEnabled");
@@ -1803,16 +1583,16 @@ impl CloudApi {
             .unwrap_or(MeshTextureAmpStatus::Unknown)
     }
 
-    pub async fn fetch_monetization_summary_async(&self, universe_id: u64) -> MonetizationSummary {
+    pub async fn fetch_monetization_summary_async(
+        &self,
+        universe_id: u64,
+    ) -> MonetizationSummary {
         let mut out = MonetizationSummary {
             tax_rate: 0.3,
             ..Default::default()
         };
         if let Ok(v) = self
-            .get_json(
-                &format!("{}/v1/resale-tax-rate", self.ep.economy),
-                "resale tax rate",
-            )
+            .get_json(&format!("{}/v1/resale-tax-rate", self.ep.economy), "resale tax rate")
             .await
         {
             if let Some(r) = v.get("taxRate").and_then(Value::as_f64) {
@@ -1900,10 +1680,7 @@ impl CloudApi {
         }
         if let Ok(v) = self
             .get_json(
-                &format!(
-                    "{}/v1/universes/{universe_id}/badges?limit=50",
-                    self.ep.badges
-                ),
+                &format!("{}/v1/universes/{universe_id}/badges?limit=50", self.ep.badges),
                 "badges",
             )
             .await
@@ -1934,10 +1711,7 @@ impl CloudApi {
         if patch.is_empty() {
             return Ok(None);
         }
-        let url = format!(
-            "{}/v2/universes/{universe_id}/configuration",
-            self.ep.develop
-        );
+        let url = format!("{}/v2/universes/{universe_id}/configuration", self.ep.develop);
         let body = patch.to_json().to_string();
         let (status, text) = self
             .session
@@ -1977,8 +1751,9 @@ impl CloudApi {
                         description_moderated = true;
                     }
                     if user_msg.contains("UTC") || msg.contains("UTC") {
-                        vip_price_cooldown =
-                            Some(if !user_msg.is_empty() { user_msg } else { msg }.to_string());
+                        vip_price_cooldown = Some(
+                            if !user_msg.is_empty() { user_msg } else { msg }.to_string(),
+                        );
                     }
                 }
             }
@@ -2002,14 +1777,8 @@ impl CloudApi {
             .post_csrf_async(&url, "application/json", b"{}", &[])
             .await?;
         if needs_activation_check(active, status, &text) {
-            let url = format!(
-                "{}/v1/universes/{universe_id}/activation-eligibility",
-                self.ep.develop
-            );
-            return Err(activation_error(
-                &text,
-                self.session.get_text_async(&url).await,
-            ));
+            let url = format!("{}/v1/universes/{universe_id}/activation-eligibility", self.ep.develop);
+            return Err(activation_error(&text, self.session.get_text_async(&url).await));
         }
         if !(200..300).contains(&status) {
             let why = error_message(&text)
@@ -2037,10 +1806,7 @@ impl CloudApi {
             ),
             (
                 "Camera",
-                format!(
-                    "{}/v1/settings/universe/avatarvideo/{universe_id}",
-                    self.ep.voice
-                ),
+                format!("{}/v1/settings/universe/avatarvideo/{universe_id}", self.ep.voice),
                 video,
             ),
             (
@@ -2079,7 +1845,10 @@ impl CloudApi {
     ) -> Result<u64> {
         let (ct, body) = build_publish_image_multipart(filename, bytes);
         let url = format!("{}/v1/games/{universe_id}/icon", self.ep.publish);
-        let (status, text) = self.session.post_csrf_async(&url, &ct, &body, &[]).await?;
+        let (status, text) = self
+            .session
+            .post_csrf_async(&url, &ct, &body, &[])
+            .await?;
         if !(200..300).contains(&status) {
             let why = error_message(&text)
                 .map(|m| format!(": {m}"))
@@ -2102,7 +1871,10 @@ impl CloudApi {
     ) -> Result<u64> {
         let (ct, body) = build_publish_image_multipart(filename, bytes);
         let url = format!("{}/v1/games/{universe_id}/thumbnail/image", self.ep.publish);
-        let (status, text) = self.session.post_csrf_async(&url, &ct, &body, &[]).await?;
+        let (status, text) = self
+            .session
+            .post_csrf_async(&url, &ct, &body, &[])
+            .await?;
         if !(200..300).contains(&status) {
             let why = error_message(&text)
                 .map(|m| format!(": {m}"))
@@ -2146,10 +1918,7 @@ impl CloudApi {
         universe_id: u64,
         thumbnail_ids: &[u64],
     ) -> Result<()> {
-        let url = format!(
-            "{}/v1/universes/{universe_id}/thumbnails/order",
-            self.ep.develop
-        );
+        let url = format!("{}/v1/universes/{universe_id}/thumbnails/order", self.ep.develop);
         let body = json!({ "thumbnailIds": thumbnail_ids }).to_string();
         let (status, text) = self
             .session
@@ -2312,11 +2081,7 @@ mod tests {
     fn test_api(srv: &MockServer) -> CloudApi {
         let session = Session::unchecked(
             Cookie::new("test-cookie").unwrap(),
-            Profile {
-                id: 42,
-                name: "Builder".into(),
-                display_name: "Builder".into(),
-            },
+            Profile { id: 42, name: "Builder".into(), display_name: "Builder".into() },
         );
         CloudApi::new(session, Endpoints::mock(&srv.base), None)
     }
@@ -2420,10 +2185,7 @@ mod tests {
         assert!(snap.can_manage_config);
         assert_eq!(snap.config.name, "Galaxy Obby");
         assert_eq!(snap.config.description, "Jump across stars");
-        assert_eq!(
-            snap.config.playable_devices,
-            vec!["Computer", "Phone", "Tablet"]
-        );
+        assert_eq!(snap.config.playable_devices, vec!["Computer", "Phone", "Tablet"]);
         assert_eq!(snap.config.playability(), Playability::Public);
         assert!(snap.config.is_for_sale);
         assert_eq!(snap.config.price, Some(25));
@@ -2457,24 +2219,19 @@ mod tests {
 
     #[test]
     fn patch_configuration_sends_minimal_diff_and_parses_moderation_errors() {
-        let srv = MockServer::start(Arc::new(|req: &MockRequest| {
-            match (req.method.as_str(), req.path.as_str()) {
-                ("PATCH", "/develop/v2/universes/10/configuration") => {
-                    let body: Value = serde_json::from_slice(&req.body).unwrap();
-                    if body.get("name").and_then(Value::as_str) == Some("BadName") {
-                        MockReply::json(
-                            400,
-                            r#"{"errors":[{"code":7,"message":"Name was moderated"}]}"#,
-                        )
-                    } else {
-                        assert_eq!(body.as_object().unwrap().len(), 2);
-                        assert_eq!(body["name"], "GoodName");
-                        assert_eq!(body["permissions"]["IsThirdPartyPurchaseAllowed"], true);
-                        MockReply::json(200, "{}")
-                    }
+        let srv = MockServer::start(Arc::new(|req: &MockRequest| match (req.method.as_str(), req.path.as_str()) {
+            ("PATCH", "/develop/v2/universes/10/configuration") => {
+                let body: Value = serde_json::from_slice(&req.body).unwrap();
+                if body.get("name").and_then(Value::as_str) == Some("BadName") {
+                    MockReply::json(400, r#"{"errors":[{"code":7,"message":"Name was moderated"}]}"#)
+                } else {
+                    assert_eq!(body.as_object().unwrap().len(), 2);
+                    assert_eq!(body["name"], "GoodName");
+                    assert_eq!(body["permissions"]["IsThirdPartyPurchaseAllowed"], true);
+                    MockReply::json(200, "{}")
                 }
-                _ => MockReply::json(404, "{}"),
             }
+            _ => MockReply::json(404, "{}"),
         }))
         .expect("mock server");
         let api = test_api(&srv);
@@ -2482,10 +2239,7 @@ mod tests {
         let err = api
             .patch_universe_configuration(
                 10,
-                &ConfigurationPatch {
-                    name: Some("BadName".into()),
-                    ..Default::default()
-                },
+                &ConfigurationPatch { name: Some("BadName".into()), ..Default::default() },
             )
             .unwrap_err();
         assert!(err.name_moderated);
@@ -2516,10 +2270,7 @@ mod tests {
             _ => MockReply::json(404, "{}"),
         })).unwrap();
         let err = test_api(&srv).set_universe_active(55, true).unwrap_err().0;
-        assert!(
-            err.contains("questionnaire") && err.contains("HTTP 403"),
-            "{err}"
-        );
+        assert!(err.contains("questionnaire") && err.contains("HTTP 403"), "{err}");
         assert!(err.contains("You are not authorized to configure this universe."));
         assert_eq!(srv.requests().len(), 2);
     }
@@ -2527,26 +2278,16 @@ mod tests {
     #[test]
     fn activation_guidance_respects_eligibility_and_missing_data() {
         let explain = |body: &str| activation_error("{}", Ok((200, body.into()))).0;
-        let account = explain(
-            r#"{"isEligible":false,"isUserEligibleForPublicPublish":false,"maturityRated":true}"#,
-        );
+        let account = explain(r#"{"isEligible":false,"isUserEligibleForPublicPublish":false,"maturityRated":true}"#);
         assert!(account.contains("account") && !account.contains("questionnaire"));
-        let provisional = explain(
-            r#"{"isEligible":false,"maturityRated":false,"provisionalRatingAllowed":true}"#,
-        );
+        let provisional = explain(r#"{"isEligible":false,"maturityRated":false,"provisionalRatingAllowed":true}"#);
         assert!(!provisional.contains("questionnaire"));
         let eligible = explain(r#"{"isEligible":true,"maturityRated":false}"#);
         assert!(eligible.contains("manage") && !eligible.contains("questionnaire"));
         let fallback = explain("invalid");
         assert!(fallback.contains("HTTP 403") && !fallback.contains("needs a content rating"));
-        assert_eq!(
-            fallback,
-            activation_error("{}", Err(Error::new("offline"))).0
-        );
-        assert_eq!(
-            fallback,
-            activation_error("{}", Ok((403, r#"{"isEligible":true}"#.into()))).0
-        );
+        assert_eq!(fallback, activation_error("{}", Err(Error::new("offline"))).0);
+        assert_eq!(fallback, activation_error("{}", Ok((403, r#"{"isEligible":true}"#.into()))).0);
     }
 
     #[test]
@@ -2555,90 +2296,63 @@ mod tests {
         assert!(needs_activation_check(true, 403, denied));
         assert!(!needs_activation_check(false, 403, denied));
         assert!(!needs_activation_check(true, 200, denied));
-        assert!(!needs_activation_check(
-            true,
-            403,
-            r#"{"errors":[{"code":6,"message":"Under review"}]}"#
-        ));
-        assert!(!needs_activation_check(
-            true,
-            403,
-            r#"{"errors":[{"code":0,"message":"Token Validation Failed"}]}"#
-        ));
+        assert!(!needs_activation_check(true, 403, r#"{"errors":[{"code":6,"message":"Under review"}]}"#));
+        assert!(!needs_activation_check(true, 403, r#"{"errors":[{"code":0,"message":"Token Validation Failed"}]}"#));
     }
 
     #[test]
     fn communication_playability_media_and_dev_product_writes() {
-        let srv = MockServer::start(Arc::new(|req: &MockRequest| {
-            match (req.method.as_str(), req.path.as_str()) {
-                ("POST", "/develop/v1/universes/55/activate") => MockReply::json(200, "{}"),
-                ("POST", "/develop/v1/universes/55/deactivate") => MockReply::json(200, "{}"),
-                ("POST", "/voice/v1/settings/universe/55") => {
-                    let v: Value = serde_json::from_slice(&req.body).unwrap();
-                    assert_eq!(v["optIn"], true);
-                    MockReply::json(200, "{}")
-                }
-                ("POST", "/voice/v1/settings/universe/avatarvideo/55") => {
-                    let v: Value = serde_json::from_slice(&req.body).unwrap();
-                    assert_eq!(v["optIn"], false);
-                    MockReply::json(200, "{}")
-                }
-                ("POST", "/publish/v1/games/55/icon") => {
-                    let body = String::from_utf8_lossy(&req.body);
-                    assert!(body.contains("name=\"request.files\""));
-                    assert!(body.contains("Content-Type: image/png"));
-                    MockReply::json(200, r#"{"targetId": 12345}"#)
-                }
-                ("POST", "/publish/v1/games/55/thumbnail/image") => {
-                    MockReply::json(200, r#"{"targetId": 67890}"#)
-                }
-                ("DELETE", "/develop/v1/universes/55/thumbnails/67890") => {
-                    MockReply::json(200, "{}")
-                }
-                ("POST", "/develop/v1/universes/55/thumbnails/order") => {
-                    let v: Value = serde_json::from_slice(&req.body).unwrap();
-                    assert_eq!(v["thumbnailIds"], json!([2, 1]));
-                    MockReply::json(200, "{}")
-                }
-                ("POST", "/develop/v1/universes/55/thumbnails/alt-text") => {
-                    MockReply::json(200, "{}")
-                }
-                ("POST", "/apis/developer-products/v1/universes/55/developerproducts") => {
-                    MockReply::json(200, r#"{"id": 99, "productId": 199}"#)
-                }
-                (
-                    "POST",
-                    "/apis/developer-products/v1/universes/55/developerproducts/199/update",
-                ) => MockReply::json(200, "{}"),
-                _ => MockReply::json(404, "{}"),
+        let srv = MockServer::start(Arc::new(|req: &MockRequest| match (req.method.as_str(), req.path.as_str()) {
+            ("POST", "/develop/v1/universes/55/activate") => MockReply::json(200, "{}"),
+            ("POST", "/develop/v1/universes/55/deactivate") => MockReply::json(200, "{}"),
+            ("POST", "/voice/v1/settings/universe/55") => {
+                let v: Value = serde_json::from_slice(&req.body).unwrap();
+                assert_eq!(v["optIn"], true);
+                MockReply::json(200, "{}")
             }
+            ("POST", "/voice/v1/settings/universe/avatarvideo/55") => {
+                let v: Value = serde_json::from_slice(&req.body).unwrap();
+                assert_eq!(v["optIn"], false);
+                MockReply::json(200, "{}")
+            }
+            ("POST", "/publish/v1/games/55/icon") => {
+                let body = String::from_utf8_lossy(&req.body);
+                assert!(body.contains("name=\"request.files\""));
+                assert!(body.contains("Content-Type: image/png"));
+                MockReply::json(200, r#"{"targetId": 12345}"#)
+            }
+            ("POST", "/publish/v1/games/55/thumbnail/image") => {
+                MockReply::json(200, r#"{"targetId": 67890}"#)
+            }
+            ("DELETE", "/develop/v1/universes/55/thumbnails/67890") => MockReply::json(200, "{}"),
+            ("POST", "/develop/v1/universes/55/thumbnails/order") => {
+                let v: Value = serde_json::from_slice(&req.body).unwrap();
+                assert_eq!(v["thumbnailIds"], json!([2, 1]));
+                MockReply::json(200, "{}")
+            }
+            ("POST", "/develop/v1/universes/55/thumbnails/alt-text") => MockReply::json(200, "{}"),
+            ("POST", "/apis/developer-products/v1/universes/55/developerproducts") => {
+                MockReply::json(200, r#"{"id": 99, "productId": 199}"#)
+            }
+            ("POST", "/apis/developer-products/v1/universes/55/developerproducts/199/update") => {
+                MockReply::json(200, "{}")
+            }
+            _ => MockReply::json(404, "{}"),
         }))
         .expect("mock server");
         let api = test_api(&srv);
 
         api.set_universe_active(55, true).unwrap();
         api.set_universe_active(55, false).unwrap();
-        api.set_communication_settings(55, Some(true), Some(false), None)
-            .unwrap();
-        assert_eq!(
-            api.upload_universe_icon(55, "icon.png", b"\x89PNG")
-                .unwrap(),
-            12345
-        );
-        assert_eq!(
-            api.upload_universe_thumbnail(55, "shot.png", b"\x89PNG")
-                .unwrap(),
-            67890
-        );
+        api.set_communication_settings(55, Some(true), Some(false), None).unwrap();
+        assert_eq!(api.upload_universe_icon(55, "icon.png", b"\x89PNG").unwrap(), 12345);
+        assert_eq!(api.upload_universe_thumbnail(55, "shot.png", b"\x89PNG").unwrap(), 67890);
         api.set_thumbnail_order(55, &[2, 1]).unwrap();
         api.set_thumbnail_alt_text(55, 67890, "Lobby").unwrap();
         api.delete_universe_thumbnail(55, 67890).unwrap();
-        let prod = api
-            .create_developer_product(55, "VIP", 100, "Perks")
-            .unwrap();
+        let prod = api.create_developer_product(55, "VIP", 100, "Perks").unwrap();
         assert_eq!(prod.product_id, 199);
-        api.update_developer_product(55, 199, "VIP+", 150, "More perks")
-            .unwrap();
+        api.update_developer_product(55, 199, "VIP+", 150, "More perks").unwrap();
     }
 
     #[test]
@@ -2663,9 +2377,7 @@ mod tests {
         }))
         .expect("mock server");
         let api = test_api(&srv);
-        let snap = api
-            .fetch_game_settings(88, 99)
-            .expect("view-only fallback ok");
+        let snap = api.fetch_game_settings(88, 99).expect("view-only fallback ok");
         assert!(!snap.can_manage_config);
         assert_eq!(snap.config.name, "Shared Group Game");
         assert_eq!(snap.config.description, "Collab world");
@@ -2708,9 +2420,7 @@ mod tests {
         .expect("mock server");
 
         let api = test_api(&srv);
-        let snap = api
-            .fetch_game_settings(778, 779)
-            .expect("v1 fallback succeeded");
+        let snap = api.fetch_game_settings(778, 779).expect("v1 fallback succeeded");
         assert!(snap.can_manage_config);
         assert!(snap.config.studio_access_to_apis_allowed);
         assert!(!snap.config.allow_third_party_sales);
@@ -2719,11 +2429,10 @@ mod tests {
 
     #[test]
     fn patch_configuration_response_overlay_overrides_stale_get() {
-        let srv = MockServer::start(Arc::new(|req: &MockRequest| {
-            match (req.method.as_str(), req.path.as_str()) {
-                ("PATCH", "/develop/v2/universes/780/configuration") => MockReply::json(
-                    200,
-                    r#"{
+        let srv = MockServer::start(Arc::new(|req: &MockRequest| match (req.method.as_str(), req.path.as_str()) {
+            ("PATCH", "/develop/v2/universes/780/configuration") => MockReply::json(
+                200,
+                r#"{
                     "id": 780,
                     "studioAccessToApisAllowed": true,
                     "isMeshTextureApiAccessAllowed": true,
@@ -2731,9 +2440,8 @@ mod tests {
                         "IsThirdPartyPurchaseAllowed": true
                     }
                 }"#,
-                ),
-                _ => MockReply::json(404, "{}"),
-            }
+            ),
+            _ => MockReply::json(404, "{}"),
         }))
         .expect("mock server");
 

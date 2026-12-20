@@ -27,11 +27,7 @@ fn read_studio_arc(rel: &str) -> Option<Arc<[u8]>> {
 }
 
 fn theme_dir(dark: bool) -> &'static str {
-    if dark {
-        "Dark"
-    } else {
-        "Light"
-    }
+    if dark { "Dark" } else { "Light" }
 }
 
 /// Walks `class` and its Roblox superclass chain (up to 16 hops) using the

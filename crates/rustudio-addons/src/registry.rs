@@ -220,14 +220,14 @@ pub fn env_disables_addons(val: Option<&str>) -> bool {
     }
 }
 
-/// Default Desktop user addons folder (`RUSTUDIO_ADDONS_DIR` if set and non-empty,
-/// else `<data>/rustudio/addons`).
+/// Default user addons folder (`RUSTUDIO_ADDONS_DIR` if set and non-empty,
+/// else `rustudio_core::paths::addons()`).
 pub fn default_addons_dir() -> PathBuf {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(dir) = std::env::var_os("RUSTUDIO_ADDONS_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    rustudio_core::paths::data().join("rustudio").join("addons")
+    rustudio_core::paths::addons()
 }
 
 #[derive(Default)]
@@ -712,9 +712,7 @@ impl AddonRegistry {
                             if norm == entry_path || !is_luau_module_path(&norm) {
                                 continue;
                             }
-                            if crate::manifest::validate_relative_path("runtime.module", &norm)
-                                .is_err()
-                            {
+                            if crate::manifest::validate_relative_path("runtime.module", &norm).is_err() {
                                 continue;
                             }
                             match read_utf8(read_bytes, &norm) {
@@ -971,11 +969,7 @@ accent = "{accent}"
             .snippet_packs()
             .iter()
             .any(|p| p.addon_id == LUAU_SNIPPETS_ADDON_ID));
-        assert!(
-            !reg.find_addon(LUAU_SNIPPETS_ADDON_ID)
-                .unwrap()
-                .default_enabled
-        );
+        assert!(!reg.find_addon(LUAU_SNIPPETS_ADDON_ID).unwrap().default_enabled);
         let ff = reg
             .find_addon(ENHANCED_FORCEFIELD_ADDON_ID)
             .expect("built-in Enhanced ForceField addon must exist");
@@ -1007,29 +1001,14 @@ snippets = ["snips.json"]
 "#
             .to_vec(),
         );
-        files.insert(
-            "ui.toml".into(),
-            b"appearance = \"dark\"\n[colors]\naccent = \"#ff0088\"\n".to_vec(),
-        );
-        files.insert(
-            "script.toml".into(),
-            b"appearance = \"dark\"\n[tokens]\nkeyword = \"#ffaa00\"\n".to_vec(),
-        );
+        files.insert("ui.toml".into(), b"appearance = \"dark\"\n[colors]\naccent = \"#ff0088\"\n".to_vec());
+        files.insert("script.toml".into(), b"appearance = \"dark\"\n[tokens]\nkeyword = \"#ffaa00\"\n".to_vec());
         files.insert("icons.toml".into(), b"[classes]\nScript = { glyph = \"code\", color = \"#00ff00\" }\nPart = { image = \"part.png\" }\n".to_vec());
         files.insert("part.png".into(), vec![137, 80, 78, 71]);
-        files.insert(
-            "fonts.toml".into(),
-            b"[fonts]\nui_regular = \"font.ttf\"\n".to_vec(),
-        );
+        files.insert("fonts.toml".into(), b"[fonts]\nui_regular = \"font.ttf\"\n".to_vec());
         files.insert("font.ttf".into(), vec![0, 1, 0, 0]);
-        files.insert(
-            "keymap.toml".into(),
-            b"[bindings]\n\"script.find\" = \"Ctrl+K\"\n".to_vec(),
-        );
-        files.insert(
-            "snips.json".into(),
-            br#"{"Hello":{"prefix":"hi","body":"print(\"hi\")$0"}}"#.to_vec(),
-        );
+        files.insert("keymap.toml".into(), b"[bindings]\n\"script.find\" = \"Ctrl+K\"\n".to_vec());
+        files.insert("snips.json".into(), br#"{"Hello":{"prefix":"hi","body":"print(\"hi\")$0"}}"#.to_vec());
 
         let empty_user_dir = temp_dir("mem-pkg-empty-user");
         let reg = AddonRegistry::discover(&DiscoveryConfig {
@@ -1064,12 +1043,7 @@ snippets = ["snips.json"]
     #[test]
     fn deterministic_and_non_interactive_skip_user_dir_unless_opted_in() {
         let root = temp_dir("gating");
-        write_sample_addon(
-            &root.join("my-theme"),
-            "test.my-theme",
-            "My Theme",
-            "#ff5500",
-        );
+        write_sample_addon(&root.join("my-theme"), "test.my-theme", "My Theme", "#ff5500");
 
         let reg = AddonRegistry::discover(&DiscoveryConfig {
             interactive: true,
@@ -1261,10 +1235,7 @@ capabilities = ["commands"]
             .to_vec(),
         );
         mem_files.insert("main.luau".into(), b"return {}".to_vec());
-        mem_files.insert(
-            "lib/math_ext.lua".into(),
-            b"return { add = function(a,b) return a+b end }".to_vec(),
-        );
+        mem_files.insert("lib/math_ext.lua".into(), b"return { add = function(a,b) return a+b end }".to_vec());
 
         let reg = AddonRegistry::discover(&DiscoveryConfig {
             interactive: true,
@@ -1285,18 +1256,12 @@ capabilities = ["commands"]
         assert_eq!(fs_rt.entry_path, "src/init.luau");
         assert!(fs_rt.entry_source.contains("require('./util/helper')"));
         assert_eq!(
-            fs_rt
-                .modules
-                .get("src/util/helper.luau")
-                .map(String::as_str),
+            fs_rt.modules.get("src/util/helper.luau").map(String::as_str),
             Some("return { val = 42 }\n")
         );
 
         let mem_addon = reg.find_addon("acme.hello-mem").unwrap();
-        let mem_rt = mem_addon
-            .runtime_files
-            .as_ref()
-            .expect("Memory runtime loaded");
+        let mem_rt = mem_addon.runtime_files.as_ref().expect("Memory runtime loaded");
         assert_eq!(mem_rt.entry_path, "main.luau");
         assert!(mem_rt.modules.contains_key("lib/math_ext.lua"));
 
@@ -1334,9 +1299,9 @@ forcefield_style = "hologram"
         let _ = std::fs::remove_dir_all(&empty_user_dir);
         assert!(reg.find_addon("acme.bad-ff").is_none());
         assert!(
-            reg.diagnostics().iter().any(
-                |d| d.level == DiagnosticLevel::Error && d.message.contains("forcefield_style")
-            ),
+            reg.diagnostics()
+                .iter()
+                .any(|d| d.level == DiagnosticLevel::Error && d.message.contains("forcefield_style")),
             "expected forcefield_style error diagnostic, got: {:?}",
             reg.diagnostics()
         );

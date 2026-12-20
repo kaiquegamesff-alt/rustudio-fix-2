@@ -25,11 +25,7 @@ fn palette() -> &'static HashMap<String, HashMap<String, [[f32; 3]; 5]>> {
         let mut cur: Option<String> = None;
         let hex = |h: &str| -> Option<[f32; 3]> {
             let v = u32::from_str_radix(h, 16).ok()?;
-            Some([
-                ((v >> 16) & 255) as f32 / 255.0,
-                ((v >> 8) & 255) as f32 / 255.0,
-                (v & 255) as f32 / 255.0,
-            ])
+            Some([((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0])
         };
         for line in DATA.lines() {
             let f: Vec<&str> = line.trim().split(',').collect();
@@ -39,16 +35,12 @@ fn palette() -> &'static HashMap<String, HashMap<String, [[f32; 3]; 5]>> {
                 }
                 continue;
             }
-            let (Some(t), true) = (&cur, f.len() == 6) else {
-                continue;
-            };
+            let (Some(t), true) = (&cur, f.len() == 6) else { continue };
             let mut row = [[0.0; 3]; 5];
             for i in 0..5 {
                 row[i] = hex(f[i + 1]).unwrap_or(row[0]);
             }
-            out.entry(t.clone())
-                .or_default()
-                .insert(f[0].to_string(), row);
+            out.entry(t.clone()).or_default().insert(f[0].to_string(), row);
         }
         out
     })
@@ -101,9 +93,7 @@ pub fn set_theme(lua: &Lua, value: &Value) -> mlua::Result<bool> {
             Value::UserData(_) => "Instance".to_string(),
             v => v.type_name().to_string(),
         };
-        return Err(rt_err(format!(
-            "Unable to assign property Theme. StudioTheme expected, got {t}"
-        )));
+        return Err(rt_err(format!("Unable to assign property Theme. StudioTheme expected, got {t}")));
     };
     let v = if name == "Light" { 1 } else { 2 };
     let before = theme_name();
@@ -115,16 +105,14 @@ fn theme_instance(lua: &Lua, name: &'static str) -> mlua::Result<Value> {
     if lua.app_data_ref::<Themes>().is_none() {
         lua.set_app_data(Themes::default());
     }
-    let have = lua
-        .app_data_ref::<Themes>()
-        .and_then(|t| t.0.get(name).copied());
+    let have = lua.app_data_ref::<Themes>().and_then(|t| t.0.get(name).copied());
     let r = match have.filter(|r| world(lua).is_ok_and(|w| w.d().dom.get_by_ref(*r).is_some())) {
         Some(r) => r,
         None => {
-            let r = world(lua)?.dm().dom.insert(
-                Ref::none(),
-                rbx_dom_weak::InstanceBuilder::new("StudioTheme").with_name(name),
-            );
+            let r = world(lua)?
+                .dm()
+                .dom
+                .insert(Ref::none(), rbx_dom_weak::InstanceBuilder::new("StudioTheme").with_name(name));
             if let Some(mut t) = lua.app_data_mut::<Themes>() {
                 t.0.insert(name, r);
             }
@@ -142,17 +130,10 @@ fn enum_arg(v: &Value, en: &str) -> mlua::Result<Option<rustudio_engine::ltypes:
         Value::Number(n) => rustudio_engine::ltypes::LEnumItem::from_value(en, *n as u32),
         v => opt_ud::<rustudio_engine::ltypes::LEnumItem>(v).filter(|e| e.enum_type == en),
     };
-    item.map(Some)
-        .ok_or_else(|| rt_err(format!("Unable to cast value to {en}")))
+    item.map(Some).ok_or_else(|| rt_err(format!("Unable to cast value to {en}")))
 }
 
-pub fn call(
-    lua: &Lua,
-    class: &str,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if (class, name) != ("StudioTheme", "GetColor") {
         return None;
     }
@@ -161,15 +142,8 @@ pub fn call(
         // Studio's bridge takes them: Atmos passes "MainBackground".)
         let color = enum_arg(&argv(args, 1), "StudioStyleGuideColor")?
             .ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
-        let modifier = enum_arg(&argv(args, 2), "StudioStyleGuideModifier")?
-            .map(|e| e.value as usize)
-            .unwrap_or(0);
-        let theme = world(lua)?
-            .d()
-            .dom
-            .get_by_ref(this)
-            .map(|i| i.name.clone())
-            .unwrap_or_else(|| "Dark".into());
+        let modifier = enum_arg(&argv(args, 2), "StudioStyleGuideModifier")?.map(|e| e.value as usize).unwrap_or(0);
+        let theme = world(lua)?.d().dom.get_by_ref(this).map(|i| i.name.clone()).unwrap_or_else(|| "Dark".into());
         let mod_idx = modifier.min(4);
         let c = (studio_theme_is_default() && theme == theme_name())
             .then(|| crate::addons::studio_style_guide_override(&color.name, mod_idx))
@@ -181,11 +155,10 @@ pub fn call(
                     .map(|row| row[mod_idx])
             })
             .unwrap_or([0.0, 0.0, 0.0]);
-        ret1(Value::UserData(
-            lua.create_userdata(rustudio_engine::ltypes::LColor3(c))?,
-        ))
+        ret1(Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LColor3(c))?))
     })())
 }
+
 
 /// The theme plugins last heard about (per VM): `(theme_name, active_ui_theme_rev)`.
 struct SeenTheme(&'static str, u64);
@@ -230,21 +203,12 @@ fn watch_theme_impl(lua: &Lua, now: &'static str, rev: u64) -> mlua::Result<bool
         return Ok(false);
     }
     // settings().Studio, as a plugin would get it (identity 5).
-    let f = lua
-        .load("return settings().Studio")
-        .set_name("=plugin.theme")
-        .into_function()?;
+    let f = lua.load("return settings().Studio").set_name("=plugin.theme").into_function()?;
     let th = lua.create_thread(f)?;
     rustudio_engine::runtime::security::set(&th, rustudio_engine::runtime::security::PLUGIN_IDENT);
-    let Some(studio) = th.resume::<Value>(()).ok().and_then(|v| opt_inst(&v)) else {
-        return Ok(false);
-    };
+    let Some(studio) = th.resume::<Value>(()).ok().and_then(|v| opt_inst(&v)) else { return Ok(false) };
     let mut w = world(lua)?;
-    w.fire(
-        studio,
-        "Changed",
-        vec![Value::String(lua.create_string("Theme")?)],
-    );
+    w.fire(studio, "Changed", vec![Value::String(lua.create_string("Theme")?)]);
     w.fire(studio, "Changed:Theme", vec![]);
     w.fire(studio, "ThemeChanged", vec![]);
     Ok(true)

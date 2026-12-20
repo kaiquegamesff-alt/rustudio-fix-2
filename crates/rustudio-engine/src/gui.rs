@@ -3,7 +3,7 @@
 //! CanvasGroup, ViewportFrame) and modifiers (UIListLayout, UIGridLayout,
 //! UIPadding, UIScale, UIAspectRatioConstraint, UISizeConstraint,
 //! UITextSizeConstraint, UICorner, UIGradient, UIStroke), following the public
-//! Roblox docs and measured against Roblox Studio (offline Studio; see docs/MECHANICS.md).
+//! Roblox docs and measured against Roblox Studio (offline Studio).
 //!
 //! Every GUI is laid out in its own canvas (pixels), turned into egui shapes,
 //! tessellated, clipped in canvas space, and only then mapped to the screen:
@@ -24,9 +24,9 @@ use glam::Vec3;
 use rbx_dom_weak::types::{Ref, Variant};
 
 use rustudio_core::assets::{AssetStore, Fetch};
+use rustudio_render::camera::Camera;
 use rustudio_core::doc::{self, Document};
 use rustudio_core::mech;
-use rustudio_render::camera::Camera;
 use rustudio_render::scene::{enum_u32, f32_of};
 
 /// GUI image decodes running or waiting to upload at once; a further image
@@ -41,12 +41,12 @@ mod message;
 #[path = "gui_walk.rs"]
 mod walk;
 pub(crate) use walk::padded as read_padding;
-#[path = "gui_adorn.rs"]
-mod adorn;
-#[path = "gui_canvas_gpu.rs"]
-mod canvas_gpu;
 #[path = "gui_fx.rs"]
 mod fx;
+#[path = "gui_canvas_gpu.rs"]
+mod canvas_gpu;
+#[path = "gui_adorn.rs"]
+mod adorn;
 #[path = "gui_textbox.rs"]
 pub mod textbox;
 
@@ -86,10 +86,7 @@ pub struct CanvasFit {
 /// ScrollingFrame multiplies canvas scale by its parent's content size,
 /// but truncates the scaled offsets to integer pixels (Studio 0.747).
 pub(crate) fn canvas_size(cs: [f32; 4], parent: [f32; 2], scale: f32) -> [f32; 2] {
-    [
-        cs[0] * parent[0] + (cs[1] * scale).trunc(),
-        cs[2] * parent[1] + (cs[3] * scale).trunc(),
-    ]
+    [cs[0] * parent[0] + (cs[1] * scale).trunc(), cs[2] * parent[1] + (cs[3] * scale).trunc()]
 }
 
 /// Absolute canvas and window sizes read back through the far corner.
@@ -99,19 +96,9 @@ pub(crate) fn extent_at(pos: f32, size: f32) -> f32 {
 
 /// A scrollbar cuts the frame after the first corner read. The window
 /// itself is read back through that same corner (including inverted axes).
-pub(crate) fn scroll_extents(
-    pos: f32,
-    frame: f32,
-    bar: f32,
-    canvas: f32,
-    inset: bool,
-) -> (f32, f32) {
+pub(crate) fn scroll_extents(pos: f32, frame: f32, bar: f32, canvas: f32, inset: bool) -> (f32, f32) {
     let window = extent_at(pos, extent_at(pos, frame) - bar);
-    let canvas = if inset && canvas == frame - bar {
-        window
-    } else {
-        extent_at(pos, canvas)
-    };
+    let canvas = if inset && canvas == frame - bar { window } else { extent_at(pos, canvas) };
     (canvas, window)
 }
 
@@ -119,14 +106,8 @@ pub(crate) fn scroll_extents(
 /// Studio. The two insets are rounded separately, so subtracting them is
 /// not interchangeable with using the canvas width directly.
 pub(crate) fn canvas_axis(
-    frame: f32,
-    canvas: f32,
-    inset_bar: Option<f32>,
-    scroll: f32,
-    scale: f32,
-    density: f32,
-    leading: [f32; 2],
-    trailing: [f32; 2],
+    frame: f32, canvas: f32, inset_bar: Option<f32>, scroll: f32, scale: f32, density: f32,
+    leading: [f32; 2], trailing: [f32; 2],
 ) -> (f32, f32) {
     let inverse = scale.recip();
     let offset = ((scroll * density).round() / density) * inverse;
@@ -157,9 +138,7 @@ impl GuiBox {
     pub fn canvas_for(&self, cs: [f32; 4]) -> Option<[f32; 2]> {
         let f = self.canvas_fit?;
         let size = canvas_size(cs, f.basis, f.scale);
-        Some(std::array::from_fn(|i| {
-            extent_at(self.pos[i], size[i].max(f.floor[i]))
-        }))
+        Some(std::array::from_fn(|i| extent_at(self.pos[i], size[i].max(f.floor[i]))))
     }
 }
 
@@ -296,9 +275,7 @@ pub struct InspectView {
 pub fn share() -> std::sync::MutexGuard<'static, GuiShare> {
     static S: std::sync::OnceLock<[std::sync::Mutex<GuiShare>; 3]> = std::sync::OnceLock::new();
     let ch = SHARE_CHANNEL.with(|c| c.get()) as usize;
-    S.get_or_init(Default::default)[ch.min(2)]
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    S.get_or_init(Default::default)[ch.min(2)].lock().unwrap_or_else(|e| e.into_inner())
 }
 
 thread_local! {
@@ -344,21 +321,14 @@ impl StyledNode {
 pub(crate) fn with_style_modifiers<T>(d: &Document, host: Ref, f: impl FnOnce(&[Ref]) -> T) -> T {
     ACTIVE_STYLED.with(|cell| {
         let snap = cell.borrow();
-        let node = snap
-            .as_ref()
-            .filter(|(id, _, _)| *id == d.id)
-            .and_then(|(_, _, map)| map.get(&host));
+        let node = snap.as_ref().filter(|(id, _, _)| *id == d.id).and_then(|(_, _, map)| map.get(&host));
         f(node.map_or(&[], |n| n.modifiers.as_slice()))
     })
 }
 
 /// The detached style component `r` as its host last synced it, when `d`
 /// has no instance `r` (Play's presentation mirror).
-fn with_detached<T>(
-    d: &Document,
-    r: Ref,
-    f: impl FnOnce(&rbx_dom_weak::Instance) -> T,
-) -> Option<T> {
+fn with_detached<T>(d: &Document, r: Ref, f: impl FnOnce(&rbx_dom_weak::Instance) -> T) -> Option<T> {
     if d.dom.get_by_ref(r).is_some() {
         return None;
     }
@@ -421,11 +391,7 @@ pub(crate) fn enter_styled(doc_id: u64) -> StyledGuard {
         return StyledGuard { prev: Some(prev) };
     }
     let cur_rev = STYLED_REV[ch].load(Ordering::Acquire);
-    let already = ACTIVE_STYLED.with(|c| {
-        c.borrow()
-            .as_ref()
-            .is_some_and(|(id, rev, _)| *id == doc_id && *rev == cur_rev)
-    });
+    let already = ACTIVE_STYLED.with(|c| c.borrow().as_ref().is_some_and(|(id, rev, _)| *id == doc_id && *rev == cur_rev));
     if already {
         return StyledGuard { prev: None };
     }
@@ -479,8 +445,7 @@ pub fn clear_styled_doc(doc_id: u64) {
     let mut sh = share();
     let removed_props = sh.styled_by_doc.remove(&doc_id).is_some();
     let prev_aliases = sh.styled_doc_alias.len();
-    sh.styled_doc_alias
-        .retain(|&m, &mut s| m != doc_id && s != doc_id);
+    sh.styled_doc_alias.retain(|&m, &mut s| m != doc_id && s != doc_id);
     if removed_props || sh.styled_doc_alias.len() != prev_aliases {
         sh.styled_rev = sh.styled_rev.wrapping_add(1).max(1);
         let has = !sh.styled_by_doc.is_empty();
@@ -530,10 +495,7 @@ pub(crate) fn update_styled_props(
     }
     for (host, components) in modifiers {
         let refs: Vec<Ref> = components.iter().map(|(c, _)| *c).collect();
-        let old = map
-            .get_mut(&host)
-            .map(|m| std::mem::replace(&mut m.modifiers, refs.clone()))
-            .unwrap_or_default();
+        let old = map.get_mut(&host).map(|m| std::mem::replace(&mut m.modifiers, refs.clone())).unwrap_or_default();
         // (a component the host no longer has is forgotten)
         for gone in old.into_iter().filter(|c| !refs.contains(c)) {
             if let Some(m) = map.get_mut(&gone) {
@@ -667,12 +629,8 @@ enum Styled {
 fn styled_read(d: &Document, r: Ref, name: &str) -> Styled {
     ACTIVE_STYLED.with(|cell| {
         let borrow = cell.borrow();
-        let Some((doc_id, _, map)) = borrow.as_ref() else {
-            return Styled::Doc;
-        };
-        let Some(node) = map.get(&r).filter(|_| *doc_id == d.id) else {
-            return Styled::Doc;
-        };
+        let Some((doc_id, _, map)) = borrow.as_ref() else { return Styled::Doc };
+        let Some(node) = map.get(&r).filter(|_| *doc_id == d.id) else { return Styled::Doc };
         let key = rbx_dom_weak::Ustr::from_existing(name);
         let styled_v = key.and_then(|k| node.values.get(&k)).or_else(|| {
             styled_content_twin(name)
@@ -710,9 +668,10 @@ pub(crate) fn eff_prop(d: &Document, r: Ref, name: &str) -> Option<Variant> {
 /// Whether `(r, name)` has either an explicit DOM property or an active styled value.
 #[inline]
 pub(crate) fn has_eff_prop(d: &Document, r: Ref, name: &str) -> bool {
-    if d.dom.get_by_ref(r).is_some_and(|i| {
-        rbx_dom_weak::Ustr::from_existing(name).is_some_and(|k| i.properties.contains_key(&k))
-    }) {
+    if d.dom
+        .get_by_ref(r)
+        .is_some_and(|i| rbx_dom_weak::Ustr::from_existing(name).is_some_and(|k| i.properties.contains_key(&k)))
+    {
         return true;
     }
     styled_override(d, r, name).is_some()
@@ -732,6 +691,7 @@ pub enum GuiEvent {
         text: Option<String>,
         cursor: Option<i32>,
         selection: Option<i32>,
+        seq: u64,
     },
     /// GuiService.SelectedObject moved by keyboard navigation.
     Select(Option<Ref>),
@@ -743,6 +703,13 @@ pub enum GuiEvent {
     Scroll(Ref, [f32; 2]),
     /// ScrollingFrame.CanvasPosition dragged directly by a touch finger (pixels).
     TouchScroll(Ref, [f32; 2]),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct PendingTextBoxEdit {
+    pub(crate) r: Ref,
+    pub(crate) base_doc_text: String,
+    pub(crate) sent: std::collections::VecDeque<(u64, String)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -835,9 +802,15 @@ enum Img {
         base_bytes: usize,
         mip_bytes: usize,
         last_used: u64,
-        editable: bool,
     },
     Failed,
+}
+
+struct EditableTex {
+    handle: TextureHandle,
+    size: [usize; 2],
+    base_bytes: usize,
+    gen: u64,
 }
 
 enum FxImg {
@@ -849,17 +822,13 @@ enum FxImg {
     Failed,
 }
 
-/// An image's pixels and its mip levels (`half_image` each), or None when
-/// it doesn't decode.
-type DecodedImage = (String, Option<(egui::ColorImage, Vec<egui::ColorImage>)>);
+/// An image's decoded pixels, or None when it doesn't decode.
+type DecodedImage = (String, Option<egui::ColorImage>);
 
 /// Box-filter downscale decoded RGBA8 pixels by powers of two until both
 /// dimensions fit within `max_dim` (avoids exhausting VRAM on 2 GiB GPUs when
 /// a place has hundreds of 1024²/2048² particle or BillboardGui images).
-fn downscale_rgba(
-    mut img: rustudio_core::texture::Rgba,
-    max_dim: u32,
-) -> rustudio_core::texture::Rgba {
+fn downscale_rgba(mut img: rustudio_core::texture::Rgba, max_dim: u32) -> rustudio_core::texture::Rgba {
     let (mut cw, mut ch) = (img.width, img.height);
     if (cw <= max_dim && ch <= max_dim) || img.pixels.len() != (cw as usize) * (ch as usize) * 4 {
         return img;
@@ -895,33 +864,30 @@ fn downscale_rgba(
     img
 }
 
-fn decode_gui_image(
-    bytes: &[u8],
-    max_dim: u32,
-    max_mips: usize,
-) -> Option<(egui::ColorImage, Vec<egui::ColorImage>)> {
+fn gui_texture_options(want_mips: bool) -> egui::TextureOptions {
+    if want_mips {
+        egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear))
+    } else {
+        egui::TextureOptions::LINEAR
+    }
+}
+
+fn decode_gui_image(bytes: &[u8], max_dim: u32) -> Option<egui::ColorImage> {
     // Keep GUI spritesheets crisp up to 512px on mobile AND preserve the
     // original image dimensions in `source_size` so `ImageRectOffset`,
     // `ImageRectSize`, and 9-slice `SliceCenter` stay aligned even when
     // downsampled or compacted.
-    let (decoded, [orig_w, orig_h]) =
-        rustudio_core::texture::decode_with_orig_size(bytes, 512).ok()?;
+    let (decoded, [orig_w, orig_h]) = rustudio_core::texture::decode_with_orig_size(bytes, 512).ok()?;
     let img = downscale_rgba(decoded, max_dim);
     let size = [img.width as usize, img.height as usize];
     let mut base = egui::ColorImage::from_rgba_unmultiplied(size, &img.pixels);
     base.source_size = egui::vec2(orig_w as f32, orig_h as f32);
-    let mut levels = Vec::new();
-    let mut cur = base.clone();
-    while levels.len() < max_mips && (cur.size[0] >= 8 || cur.size[1] >= 8) {
-        cur = half_image(&cur);
-        levels.push(cur.clone());
-    }
-    Some((base, levels))
+    Some(base)
 }
 
 /// Decodes an image for 3D effects (particles, sparkles, beams, trails) as
 /// straight (unpremultiplied) RGBA8. Studio's ParticleCustomFS,
-/// ParticleCurveCrazySparklesFS and TrailFSLight sample unpremultiplied texels
+/// ParticleCurveCrazySparklesFS and trail lighting sample unpremultiplied texels
 /// and premultiply (or split RGB/A) in the fragment shader after filtering.
 fn decode_fx_image(bytes: &[u8], max_dim: u32) -> Option<egui::ColorImage> {
     let img = downscale_rgba(rustudio_core::texture::decode(bytes).ok()?, max_dim);
@@ -951,17 +917,12 @@ fn decode_off_thread(job: Box<dyn FnOnce() + Send>) {
         let rx = Arc::new(Mutex::new(rx));
         for i in 0..2 {
             let rx = rx.clone();
-            let _ = std::thread::Builder::new()
-                .name(format!("gui-decode-{i}"))
-                .spawn(move || loop {
-                    let job = rx.lock().ok().and_then(|r| r.recv().ok());
-                    let Some(job) = job else { return };
-                    let _p = rustudio_core::profiler::scope(
-                        "gui_image_decode",
-                        rustudio_core::profiler::Cat::Assets,
-                    );
-                    job();
-                });
+            let _ = std::thread::Builder::new().name(format!("gui-decode-{i}")).spawn(move || loop {
+                let job = rx.lock().ok().and_then(|r| r.recv().ok());
+                let Some(job) = job else { return };
+                let _p = rustudio_core::profiler::scope("gui_image_decode", rustudio_core::profiler::Cat::Assets);
+                job();
+            });
         }
         Mutex::new(tx)
     });
@@ -1005,6 +966,8 @@ pub struct Gui {
     pub touch_id: Option<u32>,
     /// Per-finger pressed GUI target `(ref, is_button)` for real multi-touch input (`Gui::input_touches`).
     pub(crate) touch_pressed: HashMap<u32, (Ref, bool)>,
+    /// Per-finger hovered GUI targets for real multi-touch input (`Gui::input_touches`).
+    pub(crate) touch_hovered: HashMap<u32, HashSet<Ref>>,
     /// Per-finger active touch-scroll state on a `ScrollingFrame` (`Gui::input_touches`).
     pub(crate) touch_scroll: HashMap<u32, TouchScroll>,
     /// Per-finger active touch-drag state `(object_ref, start_pos, moved_past_slop)`
@@ -1048,6 +1011,10 @@ pub struct Gui {
     canvas_groups: HashMap<Ref, TextureHandle>,
     /// CPU pixel mirrors of composited `CanvasGroup` textures (for nested CPU `CanvasGroup`s).
     canvas_group_cpu: HashMap<egui::TextureId, Arc<egui::ColorImage>>,
+    /// Cached 256×1 premultiplied 1D Gaussian CDF lookup texture for `UIShadow`
+    /// (plus CPU pixel mirror for CPU `CanvasGroup` rasterization).
+    shadow_lut: Option<(TextureHandle, Arc<egui::ColorImage>)>,
+
     /// Persistent GPU offscreen render targets for ScreenGui `CanvasGroup` instances.
     gpu_canvas_groups: HashMap<Ref, canvas_gpu::GpuCanvasTarget>,
     /// Reverse lookup `TextureId -> CanvasGroup Ref` for bottom-up GPU pass scheduling.
@@ -1055,10 +1022,7 @@ pub struct Gui {
     /// Images being decoded off the main thread (`texture`), the channel
     /// their pixels come back on, and decoded ones waiting for their upload.
     images_decoding: HashSet<String>,
-    image_decode: Option<(
-        std::sync::mpsc::Sender<DecodedImage>,
-        std::sync::mpsc::Receiver<DecodedImage>,
-    )>,
+    image_decode: Option<(std::sync::mpsc::Sender<DecodedImage>, std::sync::mpsc::Receiver<DecodedImage>)>,
     images_ready: std::collections::VecDeque<DecodedImage>,
     /// Straight (unpremultiplied) RGBA textures for 3D effects (`fx_texture`).
     fx_images: HashMap<String, FxImg>,
@@ -1078,16 +1042,16 @@ pub struct Gui {
     last_oom_epoch: u64,
     /// Last `AssetStore::retry_epoch()` observed; advancing clears stale `Img::Failed` / `FxImg::Failed`.
     last_retry_epoch: u64,
-    /// EditableImage textures (runtime/editable.rs) by id without the
-    /// generation: the generation shown (updated in place when it moves on).
-    editable_gens: HashMap<String, u64>,
-    /// Smaller copies of each GUI image (halving, premultiplied box filter):
-    /// egui-wgpu makes no mipmaps, Roblox samples GUI images with them, so a
-    /// 256 px icon drawn at 48 px was point-sampled (Laser Tag's ammo and
-    /// hotbar icons). `mip` picks one by the drawn minification.
-    mips: HashMap<String, Vec<egui::TextureHandle>>,
+    /// EditableImage GPU textures (runtime/editable.rs) keyed by id without
+    /// generation: slot `0` is bilinear (`ResampleMode::Default`), slot `1` is
+    /// nearest-neighbor (`ResampleMode::Pixelated`). Each mode is uploaded
+    /// lazily and updated in place when its generation advances.
+    editable_images: [HashMap<String, EditableTex>; 2],
     /// Font file → egui family name, once added to egui.
     fonts: HashMap<String, String>,
+    /// Font files currently parsing GSUB ligatures on a background worker thread
+    /// so mid-Play font additions never stall the UI thread.
+    fonts_preparing: HashMap<String, std::sync::mpsc::Receiver<(Arc<Vec<u8>>, Option<HashMap<String, char>>)>>,
     /// Last `FONT_RESET_GEN` observed by `self.fonts` (cleared when `set_fonts` wipes dynamic families).
     fonts_reset_gen: u64,
     fonts_failed: HashSet<String>,
@@ -1110,7 +1074,10 @@ pub struct Gui {
     screen_seq: HashMap<Ref, u64>,
     next_screen_seq: u64,
     layout_changed: bool,
+    /// Combined active hover set (`pointer_hovered ∪ touch_hovered`), mirrored to `share().hovered`.
     hovered: HashSet<Ref>,
+    /// Hover set driven by desktop / Virtual Mouse pointer input (`Gui::input_pointer`).
+    pointer_hovered: HashSet<Ref>,
     pressed: Option<(Ref, u8)>,
     /// Whether the pointer was over a sinking GuiObject on the last `input` call.
     last_over_sink: bool,
@@ -1128,6 +1095,12 @@ pub struct Gui {
     /// Live editing cursor (1-based UTF-8 byte offset, or -1 unfocused) & selection anchor.
     tb_cursor: i32,
     tb_sel: i32,
+    /// Monotonic counter for `GuiEvent::TextBoxUpdate` text edits emitted by this `Gui`.
+    tb_edit_seq: u64,
+    /// Optimistic local text for the focused `TextBox` while `TextBoxUpdate` edits are
+    /// in flight to the play/client worker, so a lagging mirrored `Document` never clamps
+    /// `tb_cursor` behind newly typed characters or overwrites rapid keystrokes.
+    tb_pending: Option<PendingTextBoxEdit>,
     /// Horizontal scroll offset (canvas px) per unwrapped TextBox.
     tb_scroll: HashMap<Ref, f32>,
     /// Last laid-out glyph geometry per drawn TextBox (for mouse click/drag hit-testing).
@@ -1385,11 +1358,7 @@ fn udim(d: &Document, r: Ref, name: &str) -> [f32; 2] {
 /// infinity, and infinity × a UIScale of 0 (a GUI tweened in from nothing)
 /// is NaN, which `f32::clamp` panics on: an infinite bound stays infinite.
 pub(crate) fn constraint_bound(bound: f32, scale: f32) -> f32 {
-    if bound.is_infinite() {
-        bound
-    } else {
-        bound * scale
-    }
+    if bound.is_infinite() { bound } else { bound * scale }
 }
 
 fn vec2(d: &Document, r: Ref, name: &str, default: [f32; 2]) -> [f32; 2] {
@@ -1452,18 +1421,11 @@ fn children(d: &Document, r: Ref) -> Vec<Ref> {
 
 /// The first enabled child of a class (UI modifiers).
 pub(crate) fn child_of_class(d: &Document, r: Ref, class: &str) -> Option<Ref> {
-    let enabled =
-        |&c: &Ref| d.class_of(c).is_some_and(|k| k == class) && boolp(d, c, "Enabled", true);
+    let enabled = |&c: &Ref| d.class_of(c).is_some_and(|k| k == class) && boolp(d, c, "Enabled", true);
     // (a detached style component may be missing from `d`: Play's
     // presentation mirror, `modifier_class`)
-    let styled =
-        |&c: &Ref| modifier_class(d, c).is_some_and(|k| k == class) && boolp(d, c, "Enabled", true);
-    d.dom
-        .get_by_ref(r)?
-        .children()
-        .iter()
-        .copied()
-        .find(enabled)
+    let styled = |&c: &Ref| modifier_class(d, c).is_some_and(|k| k == class) && boolp(d, c, "Enabled", true);
+    d.dom.get_by_ref(r)?.children().iter().copied().find(enabled)
         .or_else(|| with_style_modifiers(d, r, |mods| mods.iter().copied().find(styled)))
 }
 
@@ -1568,11 +1530,7 @@ impl GradLut {
         let offset = vec2(d, g, "Offset", [0.0, 0.0]);
         let (center, dir, full_len) = grad_basis(rect, rot, offset);
         GradLut {
-            lut: Arc::new(
-                (0..Self::STEPS)
-                    .map(|i| sample_gradient(d, g, i as f32 / (Self::STEPS - 1) as f32))
-                    .collect(),
-            ),
+            lut: Arc::new((0..Self::STEPS).map(|i| sample_gradient(d, g, i as f32 / (Self::STEPS - 1) as f32)).collect()),
             center,
             dir,
             inv_len: 1.0 / full_len,
@@ -1588,12 +1546,7 @@ impl GradLut {
         let (g, t) = self.at(p);
         let k = 1.0 - t;
         let m = |x: u8, f: f32| (x as f32 * f * k).round().clamp(0.0, 255.0) as u8;
-        Color32::from_rgba_premultiplied(
-            m(c.r(), g[0]),
-            m(c.g(), g[1]),
-            m(c.b(), g[2]),
-            m(c.a(), 1.0),
-        )
+        Color32::from_rgba_premultiplied(m(c.r(), g[0]), m(c.g(), g[1]), m(c.b(), g[2]), m(c.a(), 1.0))
     }
 }
 
@@ -1638,10 +1591,7 @@ fn recolor_galley_grad(galley: &Arc<egui::Galley>, pos: Pos2, grad: &Grad) -> Ar
         let row = Arc::make_mut(&mut pr.row);
         let color_starts = &row.visuals.color_glyph_vertex_starts;
         let is_color_vert = |vi: usize| -> bool {
-            !color_starts.is_empty()
-                && color_starts
-                    .iter()
-                    .any(|&s| vi >= s as usize && vi < s as usize + 4)
+            !color_starts.is_empty() && color_starts.iter().any(|&s| vi >= s as usize && vi < s as usize + 4)
         };
         let mesh = &mut row.visuals.mesh;
         let needs_slice = grad.cuts.len() > 2 && {
@@ -1651,18 +1601,10 @@ fn recolor_galley_grad(galley: &Arc<egui::Galley>, pos: Pos2, grad: &Grad) -> Ar
                 if is_color_vert(i0) {
                     continue;
                 }
-                let (Some(a), Some(b), Some(c)) = (
-                    mesh.vertices.get(i0),
-                    mesh.vertices.get(i1),
-                    mesh.vertices.get(i2),
-                ) else {
+                let (Some(a), Some(b), Some(c)) = (mesh.vertices.get(i0), mesh.vertices.get(i1), mesh.vertices.get(i2)) else {
                     continue;
                 };
-                let (ta, tb, tc) = (
-                    grad.t(a.pos + off),
-                    grad.t(b.pos + off),
-                    grad.t(c.pos + off),
-                );
+                let (ta, tb, tc) = (grad.t(a.pos + off), grad.t(b.pos + off), grad.t(c.pos + off));
                 let (lo, hi) = (ta.min(tb).min(tc), ta.max(tb).max(tc));
                 let first = grad.cuts.partition_point(|&k| k <= lo + 1e-4);
                 if first < grad.cuts.len() && grad.cuts[first] < hi - 1e-4 {
@@ -1706,18 +1648,10 @@ fn recolor_galley_grad(galley: &Arc<egui::Galley>, pos: Pos2, grad: &Grad) -> Ar
                 }
                 continue;
             }
-            let (Some(a), Some(b), Some(c)) = (
-                mesh.vertices.get(i0),
-                mesh.vertices.get(i1),
-                mesh.vertices.get(i2),
-            ) else {
+            let (Some(a), Some(b), Some(c)) = (mesh.vertices.get(i0), mesh.vertices.get(i1), mesh.vertices.get(i2)) else {
                 continue;
             };
-            let (ta, tb, tc) = (
-                grad.t(a.pos + off),
-                grad.t(b.pos + off),
-                grad.t(c.pos + off),
-            );
+            let (ta, tb, tc) = (grad.t(a.pos + off), grad.t(b.pos + off), grad.t(c.pos + off));
             let (lo, hi) = (ta.min(tb).min(tc), ta.max(tb).max(tc));
             let first = grad.cuts.partition_point(|&k| k <= lo + 1e-4);
             let end = grad.cuts.partition_point(|&k| k < hi - 1e-4).max(first);
@@ -1755,9 +1689,7 @@ fn recolor_galley_grad(galley: &Arc<egui::Galley>, pos: Pos2, grad: &Grad) -> Ar
                             above.push(poly[k]);
                         }
                         if (ts[k] < cut) != (ts[j] < cut) && ts[k] != cut && ts[j] != cut {
-                            let (p, q, tp, tq) = if (poly[k].pos.x, poly[k].pos.y)
-                                <= (poly[j].pos.x, poly[j].pos.y)
-                            {
+                            let (p, q, tp, tq) = if (poly[k].pos.x, poly[k].pos.y) <= (poly[j].pos.x, poly[j].pos.y) {
                                 (&poly[k], &poly[j], ts[k], ts[j])
                             } else {
                                 (&poly[j], &poly[k], ts[j], ts[k])
@@ -1783,8 +1715,7 @@ fn recolor_galley_grad(galley: &Arc<egui::Galley>, pos: Pos2, grad: &Grad) -> Ar
                     out.vertices.push(tv);
                 }
                 for k in 1..poly.len() as u32 - 1 {
-                    out.indices
-                        .extend_from_slice(&[base, base + k, base + k + 1]);
+                    out.indices.extend_from_slice(&[base, base + k, base + k + 1]);
                 }
             }
         }
@@ -1832,15 +1763,10 @@ impl Grad {
         let mut fine = Vec::with_capacity(cuts.len());
         for w in cuts.windows(2) {
             fine.push(w[0]);
-            let ((c0, a0), (c1, a1)) = (
-                sample_seqs(&color, &transparency, w[0]),
-                sample_seqs(&color, &transparency, w[1]),
-            );
+            let ((c0, a0), (c1, a1)) = (sample_seqs(&color, &transparency, w[0]), sample_seqs(&color, &transparency, w[1]));
             let dc = (0..3).map(|i| (c1[i] - c0[i]).abs()).fold(0.0, f32::max);
             let q = dc * (a1 - a0).abs();
-            let n = ((q * 255.0 / 4.0).sqrt().ceil())
-                .min(((w[1] - w[0]) * px_per_t).ceil())
-                .max(1.0) as usize;
+            let n = ((q * 255.0 / 4.0).sqrt().ceil()).min(((w[1] - w[0]) * px_per_t).ceil()).max(1.0) as usize;
             fine.extend((1..n).map(|i| w[0] + (w[1] - w[0]) * i as f32 / n as f32));
         }
         fine.extend(cuts.last());
@@ -1866,12 +1792,7 @@ impl Grad {
         let (g, t) = self.at(p);
         let k = 1.0 - t;
         let m = |x: u8, f: f32| (x as f32 * f * k).round().clamp(0.0, 255.0) as u8;
-        Color32::from_rgba_premultiplied(
-            m(c.r(), g[0]),
-            m(c.g(), g[1]),
-            m(c.b(), g[2]),
-            m(c.a(), 1.0),
-        )
+        Color32::from_rgba_premultiplied(m(c.r(), g[0]), m(c.g(), g[1]), m(c.b(), g[2]), m(c.a(), 1.0))
     }
     /// `m` (drawn in white, its vertex alpha the coverage: 0 on an
     /// anti-aliased fringe) coloured by `col` under this gradient. Vertex
@@ -1900,15 +1821,9 @@ impl Grad {
         self.mesh_with(m, |v| {
             let (gc, gt) = self.at(v.pos);
             let a = (alpha * (1.0 - gt)).clamp(0.0, 1.0);
-            let r = (v.color.r() as f32 * tint[0] * gc[0] * a)
-                .round()
-                .clamp(0.0, 255.0) as u8;
-            let g = (v.color.g() as f32 * tint[1] * gc[1] * a)
-                .round()
-                .clamp(0.0, 255.0) as u8;
-            let b = (v.color.b() as f32 * tint[2] * gc[2] * a)
-                .round()
-                .clamp(0.0, 255.0) as u8;
+            let r = (v.color.r() as f32 * tint[0] * gc[0] * a).round().clamp(0.0, 255.0) as u8;
+            let g = (v.color.g() as f32 * tint[1] * gc[1] * a).round().clamp(0.0, 255.0) as u8;
+            let b = (v.color.b() as f32 * tint[2] * gc[2] * a).round().clamp(0.0, 255.0) as u8;
             let ca = (v.color.a() as f32 * a).round().clamp(0.0, 255.0) as u8;
             Vertex {
                 pos: v.pos,
@@ -1930,9 +1845,7 @@ impl Grad {
                 m.vertices.get(tri[0] as usize),
                 m.vertices.get(tri[1] as usize),
                 m.vertices.get(tri[2] as usize),
-            ) else {
-                continue;
-            };
+            ) else { continue };
             let [ta, tb, tc] = [0, 1, 2].map(|i| ts[tri[i] as usize]);
             let (lo, hi) = (ta.min(tb).min(tc), ta.max(tb).max(tc));
             // The cuts strictly inside the triangle's span (sorted).
@@ -1970,9 +1883,7 @@ impl Grad {
                         if (ts[k] < cut) != (ts[j] < cut) && ts[k] != cut && ts[j] != cut {
                             // Interpolate from the same end whichever triangle
                             // owns the edge, so neighbours meet without a crack.
-                            let (p, q, tp, tq) = if (poly[k].pos.x, poly[k].pos.y)
-                                <= (poly[j].pos.x, poly[j].pos.y)
-                            {
+                            let (p, q, tp, tq) = if (poly[k].pos.x, poly[k].pos.y) <= (poly[j].pos.x, poly[j].pos.y) {
                                 (&poly[k], &poly[j], ts[k], ts[j])
                             } else {
                                 (&poly[j], &poly[k], ts[j], ts[k])
@@ -1994,8 +1905,7 @@ impl Grad {
                 let base = out.vertices.len() as u32;
                 out.vertices.extend(poly.iter().map(&paint));
                 for k in 1..poly.len() as u32 - 1 {
-                    out.indices
-                        .extend_from_slice(&[base, base + k, base + k + 1]);
+                    out.indices.extend_from_slice(&[base, base + k, base + k + 1]);
                 }
             }
         }
@@ -2022,30 +1932,12 @@ fn quarter_arc(n: usize) -> &'static [(f32, f32)] {
             .collect()
     }
     match n {
-        4 => {
-            static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new();
-            T.get_or_init(|| build(4))
-        }
-        8 => {
-            static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new();
-            T.get_or_init(|| build(8))
-        }
-        12 => {
-            static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new();
-            T.get_or_init(|| build(12))
-        }
-        16 => {
-            static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new();
-            T.get_or_init(|| build(16))
-        }
-        24 => {
-            static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new();
-            T.get_or_init(|| build(24))
-        }
-        _ => {
-            static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new();
-            T.get_or_init(|| build(32))
-        }
+        4 => { static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new(); T.get_or_init(|| build(4)) }
+        8 => { static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new(); T.get_or_init(|| build(8)) }
+        12 => { static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new(); T.get_or_init(|| build(12)) }
+        16 => { static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new(); T.get_or_init(|| build(16)) }
+        24 => { static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new(); T.get_or_init(|| build(24)) }
+        _ => { static T: OnceLock<Vec<(f32, f32)>> = OnceLock::new(); T.get_or_init(|| build(32)) }
     }
 }
 
@@ -2097,11 +1989,7 @@ pub(crate) fn rounded_rect_sdf(rect: Rect, radii: [f32; 4], p: Pos2) -> f32 {
     let half = rect.size() * 0.5;
     let rel = p - c;
     let rad = if rel.x < 0.0 {
-        if rel.y < 0.0 {
-            r[0]
-        } else {
-            r[3]
-        }
+        if rel.y < 0.0 { r[0] } else { r[3] }
     } else if rel.y < 0.0 {
         r[1]
     } else {
@@ -2250,17 +2138,9 @@ fn fill_rounded_aa_mesh_radii(
     if feather <= 0.0 {
         if center_vertex {
             let c = rect.center();
-            m.vertices.push(Vertex {
-                pos: c,
-                uv: uv_at(c),
-                color: col(c),
-            });
+            m.vertices.push(Vertex { pos: c, uv: uv_at(c), color: col(c) });
             for &(p, _) in &path {
-                m.vertices.push(Vertex {
-                    pos: p,
-                    uv: uv_at(p),
-                    color: col(p),
-                });
+                m.vertices.push(Vertex { pos: p, uv: uv_at(p), color: col(p) });
             }
             let nu = n as u32;
             for i in 0..nu {
@@ -2268,11 +2148,7 @@ fn fill_rounded_aa_mesh_radii(
             }
         } else {
             for &(p, _) in &path {
-                m.vertices.push(Vertex {
-                    pos: p,
-                    uv: uv_at(p),
-                    color: col(p),
-                });
+                m.vertices.push(Vertex { pos: p, uv: uv_at(p), color: col(p) });
             }
             for i in 2..n as u32 {
                 m.indices.extend_from_slice(&[0, i - 1, i]);
@@ -2289,39 +2165,25 @@ fn fill_rounded_aa_mesh_radii(
 
     if has_center {
         let c = rect.center();
-        m.vertices.push(Vertex {
-            pos: c,
-            uv: uv_at(c),
-            color: col(c),
-        });
+        m.vertices.push(Vertex { pos: c, uv: uv_at(c), color: col(c) });
     }
     let base = m.vertices.len() as u32;
     for &(p, normal) in &path {
         let p_in = p - normal * in_d;
         let p_out = p + normal * half;
-        m.vertices.push(Vertex {
-            pos: p_in,
-            uv: uv_at(p_in),
-            color: col(p_in),
-        });
-        m.vertices.push(Vertex {
-            pos: p_out,
-            uv: uv_at(p_out),
-            color: Color32::TRANSPARENT,
-        });
+        m.vertices.push(Vertex { pos: p_in, uv: uv_at(p_in), color: col(p_in) });
+        m.vertices.push(Vertex { pos: p_out, uv: uv_at(p_out), color: Color32::TRANSPARENT });
     }
 
     let nu = n as u32;
     if has_center {
         for i in 0..nu {
             let next = (i + 1) % nu;
-            m.indices
-                .extend_from_slice(&[0, base + i * 2, base + next * 2]);
+            m.indices.extend_from_slice(&[0, base + i * 2, base + next * 2]);
         }
     } else {
         for i in 2..nu {
-            m.indices
-                .extend_from_slice(&[base, base + (i - 1) * 2, base + i * 2]);
+            m.indices.extend_from_slice(&[base, base + (i - 1) * 2, base + i * 2]);
         }
     }
     // Anti-aliasing outer fringe (inner opaque -> outer transparent).
@@ -2331,8 +2193,7 @@ fn fill_rounded_aa_mesh_radii(
         let i_out = i_in + 1;
         let n_in = base + next * 2;
         let n_out = n_in + 1;
-        m.indices
-            .extend_from_slice(&[i_in, i_out, n_out, i_in, n_out, n_in]);
+        m.indices.extend_from_slice(&[i_in, i_out, n_out, i_in, n_out, n_in]);
     }
     m
 }
@@ -2386,39 +2247,17 @@ fn stroke_rounded_aa_mesh_radii(
             let p_in = p - normal * feather;
             let p_out = p + normal * feather;
             let c = col(p).gamma_multiply(opacity);
-            m.vertices.push(Vertex {
-                pos: p_in,
-                uv: egui::epaint::WHITE_UV,
-                color: Color32::TRANSPARENT,
-            });
-            m.vertices.push(Vertex {
-                pos: p,
-                uv: egui::epaint::WHITE_UV,
-                color: c,
-            });
-            m.vertices.push(Vertex {
-                pos: p_out,
-                uv: egui::epaint::WHITE_UV,
-                color: Color32::TRANSPARENT,
-            });
+            m.vertices.push(Vertex { pos: p_in, uv: egui::epaint::WHITE_UV, color: Color32::TRANSPARENT });
+            m.vertices.push(Vertex { pos: p, uv: egui::epaint::WHITE_UV, color: c });
+            m.vertices.push(Vertex { pos: p_out, uv: egui::epaint::WHITE_UV, color: Color32::TRANSPARENT });
         }
         for i in 0..nu {
             let next = (i + 1) % nu;
             let a = i * 3;
             let b = next * 3;
             m.indices.extend_from_slice(&[
-                a,
-                a + 1,
-                b + 1,
-                a,
-                b + 1,
-                b,
-                a + 1,
-                a + 2,
-                b + 2,
-                a + 1,
-                b + 2,
-                b + 1,
+                a, a + 1, b + 1, a, b + 1, b,
+                a + 1, a + 2, b + 2, a + 1, b + 2, b + 1,
             ]);
         }
     } else if feather > 0.0 {
@@ -2430,50 +2269,19 @@ fn stroke_rounded_aa_mesh_radii(
             let p1 = p - normal * (half_th - half_f);
             let p2 = p + normal * (half_th - half_f);
             let p3 = p + normal * (half_th + half_f);
-            m.vertices.push(Vertex {
-                pos: p0,
-                uv: egui::epaint::WHITE_UV,
-                color: Color32::TRANSPARENT,
-            });
-            m.vertices.push(Vertex {
-                pos: p1,
-                uv: egui::epaint::WHITE_UV,
-                color: col(p1),
-            });
-            m.vertices.push(Vertex {
-                pos: p2,
-                uv: egui::epaint::WHITE_UV,
-                color: col(p2),
-            });
-            m.vertices.push(Vertex {
-                pos: p3,
-                uv: egui::epaint::WHITE_UV,
-                color: Color32::TRANSPARENT,
-            });
+            m.vertices.push(Vertex { pos: p0, uv: egui::epaint::WHITE_UV, color: Color32::TRANSPARENT });
+            m.vertices.push(Vertex { pos: p1, uv: egui::epaint::WHITE_UV, color: col(p1) });
+            m.vertices.push(Vertex { pos: p2, uv: egui::epaint::WHITE_UV, color: col(p2) });
+            m.vertices.push(Vertex { pos: p3, uv: egui::epaint::WHITE_UV, color: Color32::TRANSPARENT });
         }
         for i in 0..nu {
             let next = (i + 1) % nu;
             let a = i * 4;
             let b = next * 4;
             m.indices.extend_from_slice(&[
-                a,
-                a + 1,
-                b + 1,
-                a,
-                b + 1,
-                b,
-                a + 1,
-                a + 2,
-                b + 2,
-                a + 1,
-                b + 2,
-                b + 1,
-                a + 2,
-                a + 3,
-                b + 3,
-                a + 2,
-                b + 3,
-                b + 2,
+                a, a + 1, b + 1, a, b + 1, b,
+                a + 1, a + 2, b + 2, a + 1, b + 2, b + 1,
+                a + 2, a + 3, b + 3, a + 2, b + 3, b + 2,
             ]);
         }
     } else {
@@ -2482,16 +2290,8 @@ fn stroke_rounded_aa_mesh_radii(
         for &(p, normal) in &path {
             let p_in = p - normal * half_th;
             let p_out = p + normal * half_th;
-            m.vertices.push(Vertex {
-                pos: p_in,
-                uv: egui::epaint::WHITE_UV,
-                color: col(p_in),
-            });
-            m.vertices.push(Vertex {
-                pos: p_out,
-                uv: egui::epaint::WHITE_UV,
-                color: col(p_out),
-            });
+            m.vertices.push(Vertex { pos: p_in, uv: egui::epaint::WHITE_UV, color: col(p_in) });
+            m.vertices.push(Vertex { pos: p_out, uv: egui::epaint::WHITE_UV, color: col(p_out) });
         }
         for i in 0..nu {
             let next = (i + 1) % nu;
@@ -2536,16 +2336,8 @@ impl StrokeJoin {
 /// `r` with a negative width or height collapsed onto its centre line.
 fn collapse_inverted(r: Rect) -> Rect {
     let (cx, cy) = (r.center().x, r.center().y);
-    let (x0, x1) = if r.min.x <= r.max.x {
-        (r.min.x, r.max.x)
-    } else {
-        (cx, cx)
-    };
-    let (y0, y1) = if r.min.y <= r.max.y {
-        (r.min.y, r.max.y)
-    } else {
-        (cy, cy)
-    };
+    let (x0, x1) = if r.min.x <= r.max.x { (r.min.x, r.max.x) } else { (cx, cx) };
+    let (y0, y1) = if r.min.y <= r.max.y { (r.min.y, r.max.y) } else { (cy, cy) };
     Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1))
 }
 
@@ -2572,11 +2364,7 @@ impl Contour {
                 out_c[q] = chamfers[q].max(0.0) * s;
             }
         }
-        Contour {
-            rect,
-            chamfers: out_c,
-            radii: out_r,
-        }
+        Contour { rect, chamfers: out_c, radii: out_r }
     }
     fn bounds(&self) -> Rect {
         self.rect
@@ -2594,16 +2382,8 @@ impl Contour {
         let ch = self.chamfers[q];
         let inset = rad + ch;
         let c = Pos2::new(
-            if sign.x < 0.0 {
-                self.rect.min.x + inset
-            } else {
-                self.rect.max.x - inset
-            },
-            if sign.y < 0.0 {
-                self.rect.min.y + inset
-            } else {
-                self.rect.max.y - inset
-            },
+            if sign.x < 0.0 { self.rect.min.x + inset } else { self.rect.max.x - inset },
+            if sign.y < 0.0 { self.rect.min.y + inset } else { self.rect.max.y - inset },
         );
         let v = if horizontal {
             c + egui::vec2(sign.x * ch, 0.0)
@@ -2700,11 +2480,7 @@ impl BorderStroke {
         let short = rect.width().min(rect.height());
         // StrokeSizingMode ScaledSize: Thickness is a fraction of the box's
         // shorter side; FixedSize: pixels, grown by UIScale.
-        let per = if enum_u32(eff_prop(d, s, "StrokeSizingMode")).unwrap_or(0) == 1 {
-            short
-        } else {
-            scale
-        };
+        let per = if enum_u32(eff_prop(d, s, "StrokeSizingMode")).unwrap_or(0) == 1 { short } else { scale };
         let th = num(d, s, "Thickness", 1.0) * per;
         if !(th > 0.0) || transparency >= 1.0 {
             return None;
@@ -2736,13 +2512,7 @@ impl BorderStroke {
 /// Edges are feathered `feather` wide, except straight axis-aligned ones
 /// when `crisp` (an unturned box: they sit on pixel edges, as fills do).
 /// A band thinner than `feather` is drawn as a faded centre line.
-fn stroke_band_mesh(
-    inner: Contour,
-    outer: Contour,
-    feather: f32,
-    crisp: bool,
-    col: Color32,
-) -> Mesh {
+fn stroke_band_mesh(inner: Contour, outer: Contour, feather: f32, crisp: bool, col: Color32) -> Mesh {
     let mut m = Mesh::default();
     let ob = outer.bounds();
     if ob.width() <= 0.0 || ob.height() <= 0.0 {
@@ -2778,16 +2548,9 @@ fn stroke_band_mesh(
     }
     let half = |c: &Contour, q: usize, u: egui::Vec2| {
         let axis = u.x == 0.0 || u.y == 0.0;
-        if crisp && (axis || c.is_sharp_corner(q)) {
-            0.0
-        } else {
-            feather * 0.5
-        }
+        if crisp && (axis || c.is_sharp_corner(q)) { 0.0 } else { feather * 0.5 }
     };
-    let th = samples
-        .iter()
-        .map(|(a, b, _, _)| (*b - *a).length())
-        .fold(f32::INFINITY, f32::min);
+    let th = samples.iter().map(|(a, b, _, _)| (*b - *a).length()).fold(f32::INFINITY, f32::min);
     let clear = Color32::TRANSPARENT;
     let rings: usize;
     if feather > 0.0 && th < feather {
@@ -2795,16 +2558,8 @@ fn stroke_band_mesh(
         rings = 3;
         for &(a, b, u, _) in &samples {
             let mid = a + (b - a) * 0.5;
-            for (p, c) in [
-                (mid - u * feather * 0.5, clear),
-                (mid, fade),
-                (mid + u * feather * 0.5, clear),
-            ] {
-                m.vertices.push(Vertex {
-                    pos: p,
-                    uv: egui::epaint::WHITE_UV,
-                    color: c,
-                });
+            for (p, c) in [(mid - u * feather * 0.5, clear), (mid, fade), (mid + u * feather * 0.5, clear)] {
+                m.vertices.push(Vertex { pos: p, uv: egui::epaint::WHITE_UV, color: c });
             }
         }
     } else {
@@ -2812,17 +2567,8 @@ fn stroke_band_mesh(
         for &(a, b, u, q) in &samples {
             let hi = if hole { half(&inner, q, u) } else { 0.0 };
             let ho = half(&outer, q, u);
-            for (p, c) in [
-                (a - u * hi, clear),
-                (a + u * hi, col),
-                (b - u * ho, col),
-                (b + u * ho, clear),
-            ] {
-                m.vertices.push(Vertex {
-                    pos: p,
-                    uv: egui::epaint::WHITE_UV,
-                    color: c,
-                });
+            for (p, c) in [(a - u * hi, clear), (a + u * hi, col), (b - u * ho, col), (b + u * ho, clear)] {
+                m.vertices.push(Vertex { pos: p, uv: egui::epaint::WHITE_UV, color: c });
             }
         }
     }
@@ -2830,8 +2576,7 @@ fn stroke_band_mesh(
     for s in 0..count {
         let (a, b) = (s * w, ((s + 1) % count) * w);
         for j in 0..w - 1 {
-            m.indices
-                .extend_from_slice(&[a + j, a + j + 1, b + j + 1, a + j, b + j + 1, b + j]);
+            m.indices.extend_from_slice(&[a + j, a + j + 1, b + j + 1, a + j, b + j + 1, b + j]);
         }
     }
     m
@@ -2890,27 +2635,19 @@ fn clip_mesh_rounded(m: Mesh, rect: Rect, radii: [f32; 4]) -> Mesh {
         let pts: Vec<Pos2> = match q {
             0 => {
                 let c = Pos2::new(l + r[0], t + r[0]);
-                arc.iter()
-                    .map(|&(co, si)| c + egui::vec2(-co, -si) * r[0])
-                    .collect()
+                arc.iter().map(|&(co, si)| c + egui::vec2(-co, -si) * r[0]).collect()
             }
             1 => {
                 let c = Pos2::new(ri - r[1], t + r[1]);
-                arc.iter()
-                    .map(|&(co, si)| c + egui::vec2(si, -co) * r[1])
-                    .collect()
+                arc.iter().map(|&(co, si)| c + egui::vec2(si, -co) * r[1]).collect()
             }
             2 => {
                 let c = Pos2::new(ri - r[2], b - r[2]);
-                arc.iter()
-                    .map(|&(co, si)| c + egui::vec2(co, si) * r[2])
-                    .collect()
+                arc.iter().map(|&(co, si)| c + egui::vec2(co, si) * r[2]).collect()
             }
             _ => {
                 let c = Pos2::new(l + r[3], b - r[3]);
-                arc.iter()
-                    .map(|&(co, si)| c + egui::vec2(-si, co) * r[3])
-                    .collect()
+                arc.iter().map(|&(co, si)| c + egui::vec2(-si, co) * r[3]).collect()
             }
         };
         corner_planes[q] = pts.windows(2).map(|w| (w[0], w[1])).collect();
@@ -2924,9 +2661,7 @@ fn clip_mesh_rounded(m: Mesh, rect: Rect, radii: [f32; 4]) -> Mesh {
             m.vertices.get(tri[0] as usize),
             m.vertices.get(tri[1] as usize),
             m.vertices.get(tri[2] as usize),
-        ) else {
-            continue;
-        };
+        ) else { continue };
         let mut tb = Rect::from_two_pos(va.pos, vb.pos);
         tb.extend_with(vc.pos);
         let mut touches_any = false;
@@ -2977,8 +2712,7 @@ fn clip_mesh_rounded(m: Mesh, rect: Rect, radii: [f32; 4]) -> Mesh {
             let n = poly.len() as u32;
             out.vertices.extend_from_slice(&poly);
             for k in 1..n - 1 {
-                out.indices
-                    .extend_from_slice(&[base, base + k, base + k + 1]);
+                out.indices.extend_from_slice(&[base, base + k, base + k + 1]);
             }
         }
     }
@@ -3050,9 +2784,7 @@ fn clip_mesh_front(m: &Mesh, w: impl Fn(Pos2) -> f32, min_w: f32) -> std::borrow
     let mut out = Mesh::with_texture(m.texture_id);
     for tri in m.indices.chunks_exact(3) {
         let corner = |i: u32| m.vertices.get(i as usize).zip(ws.get(i as usize));
-        let (Some(a), Some(b), Some(c)) = (corner(tri[0]), corner(tri[1]), corner(tri[2])) else {
-            continue;
-        };
+        let (Some(a), Some(b), Some(c)) = (corner(tri[0]), corner(tri[1]), corner(tri[2])) else { continue };
         // (one plane adds at most one vertex to a triangle)
         let mut poly = [Vertex::default(); 4];
         let mut len = 0;
@@ -3072,8 +2804,7 @@ fn clip_mesh_front(m: &Mesh, w: impl Fn(Pos2) -> f32, min_w: f32) -> std::borrow
             let base = out.vertices.len() as u32;
             out.vertices.extend_from_slice(&poly[..len]);
             for k in 1..len as u32 - 1 {
-                out.indices
-                    .extend_from_slice(&[base, base + k, base + k + 1]);
+                out.indices.extend_from_slice(&[base, base + k, base + k + 1]);
             }
         }
     }
@@ -3091,9 +2822,7 @@ fn clip_mesh(m: Mesh, clip: Rect) -> Mesh {
             m.vertices.get(tri[0] as usize),
             m.vertices.get(tri[1] as usize),
             m.vertices.get(tri[2] as usize),
-        ) else {
-            continue;
-        };
+        ) else { continue };
         // Each of the four planes adds at most one vertex to a convex polygon.
         let mut poly = [Vertex::default(); 7];
         poly[..3].copy_from_slice(&[*a, *b, *c]);
@@ -3143,11 +2872,9 @@ fn clip_mesh(m: Mesh, clip: Rect) -> Mesh {
 /// (`nx * x + ny * y + d >= 0` is inside), used for rotated `ClipsDescendants` / `CanvasGroup`s.
 fn clip_mesh_planes(m: Mesh, planes: &[[f32; 3]]) -> Mesh {
     if planes.is_empty()
-        || m.vertices.iter().all(|v| {
-            planes
-                .iter()
-                .all(|p| p[0] * v.pos.x + p[1] * v.pos.y + p[2] >= -1e-4)
-        })
+        || m.vertices
+            .iter()
+            .all(|v| planes.iter().all(|p| p[0] * v.pos.x + p[1] * v.pos.y + p[2] >= -1e-4))
     {
         return m;
     }
@@ -3183,11 +2910,7 @@ fn clip_mesh_planes(m: Mesh, planes: &[[f32; 3]]) -> Mesh {
                 }
                 if ia != ib {
                     let denom = da - db;
-                    let t = if denom.abs() > 1e-12 {
-                        (da / denom).clamp(0.0, 1.0)
-                    } else {
-                        0.5
-                    };
+                    let t = if denom.abs() > 1e-12 { (da / denom).clamp(0.0, 1.0) } else { 0.5 };
                     next.push(lerp_vertex(va, vb, t));
                 }
             }
@@ -3197,8 +2920,7 @@ fn clip_mesh_planes(m: Mesh, planes: &[[f32; 3]]) -> Mesh {
             let base = out.vertices.len() as u32;
             out.vertices.extend_from_slice(&poly);
             for k in 1..poly.len() as u32 - 1 {
-                out.indices
-                    .extend_from_slice(&[base, base + k, base + k + 1]);
+                out.indices.extend_from_slice(&[base, base + k, base + k + 1]);
             }
         }
     }
@@ -3323,10 +3045,7 @@ fn subdivide_known<X: Copy>(
             || flat(&a, &b, &c)
             || match on_screen {
                 (Some((pa, wa, _)), Some((pb, wb, _)), Some((pc, wc, _))) => {
-                    let long = (pa - pb)
-                        .length()
-                        .max((pb - pc).length())
-                        .max((pc - pa).length());
+                    let long = (pa - pb).length().max((pb - pc).length()).max((pc - pa).length());
                     let ratio = wa.max(wb).max(wc) / wa.min(wb).min(wc);
                     long * (ratio - 1.0) * 0.25 <= err
                 }
@@ -3645,8 +3364,7 @@ fn face_file(
 /// Khmer, Myanmar, Sinhala, Thai), Studio's PlatformContent NotoSansCJK
 /// (Chinese/Japanese/Korean) or OS CJK fallback, then system symbol fonts.
 pub(crate) fn fallback_fonts() -> &'static [&'static [u8]] {
-    static CACHE: std::sync::Mutex<Option<(u64, bool, &'static [&'static [u8]])>> =
-        std::sync::Mutex::new(None);
+    static CACHE: std::sync::Mutex<Option<(u64, bool, &'static [&'static [u8]])>> = std::sync::Mutex::new(None);
     let vfs_gen = rustudio_core::studio_vfs::generation();
     let studio_ready = rustudio_core::default_scripts::studio_dir().is_some();
     if let Ok(mut guard) = CACHE.lock() {
@@ -3675,29 +3393,17 @@ pub(crate) fn fallback_fonts() -> &'static [&'static [u8]] {
             .filter_map(|(name, dir)| (!dir).then_some(name))
             .collect()
     } else {
-        std::fs::read_dir(&content)
-            .into_iter()
-            .flatten()
-            .flatten()
+        std::fs::read_dir(&content).into_iter().flatten().flatten()
             .filter_map(|e| e.file_name().into_string().ok())
             .collect()
     };
     scripts.retain(|n| n.starts_with("NotoSans") || n.starts_with("NotoNaskh"));
-    scripts.extend(
-        crate::fallback::BUNDLED
-            .iter()
-            .map(|(name, _)| name.to_string())
-            .filter(|n| n.starts_with("Noto")),
-    );
+    scripts.extend(crate::fallback::BUNDLED.iter().map(|(name, _)| name.to_string())
+        .filter(|n| n.starts_with("Noto")));
     scripts.sort();
     scripts.dedup();
-    let base = [
-        "BuilderSans-Regular.otf",
-        "SourceSansPro-Regular.ttf",
-        "RobloxEmoji.ttf",
-        "TwemojiMozilla.ttf",
-        "Arimo-Regular.ttf",
-    ];
+    let base = ["BuilderSans-Regular.otf", "SourceSansPro-Regular.ttf", "RobloxEmoji.ttf",
+        "TwemojiMozilla.ttf", "Arimo-Regular.ttf"];
     for name in base.into_iter().chain(scripts.iter().map(String::as_str)) {
         let bytes = if vfs {
             rustudio_core::studio_vfs::read_studio(&format!("content/fonts/{name}"))
@@ -3714,18 +3420,13 @@ pub(crate) fn fallback_fonts() -> &'static [&'static [u8]] {
 
     let mut has_cjk = false;
     if vfs {
-        let mut cjk_vfs: Vec<String> =
-            rustudio_core::studio_vfs::list_dir("PlatformContent/pc/fonts")
-                .into_iter()
-                .filter_map(|(name, is_dir)| {
-                    (!is_dir && name.starts_with("NotoSansCJK")).then_some(name)
-                })
-                .collect();
+        let mut cjk_vfs: Vec<String> = rustudio_core::studio_vfs::list_dir("PlatformContent/pc/fonts")
+            .into_iter()
+            .filter_map(|(name, is_dir)| (!is_dir && name.starts_with("NotoSansCJK")).then_some(name))
+            .collect();
         cjk_vfs.sort();
         for name in cjk_vfs {
-            if let Some(bytes) =
-                rustudio_core::studio_vfs::read_studio(&format!("PlatformContent/pc/fonts/{name}"))
-            {
+            if let Some(bytes) = rustudio_core::studio_vfs::read_studio(&format!("PlatformContent/pc/fonts/{name}")) {
                 out.push(Box::leak(bytes.as_slice().to_vec().into_boxed_slice()));
                 has_cjk = true;
             }
@@ -3778,15 +3479,13 @@ pub(crate) fn fallback_fonts() -> &'static [&'static [u8]] {
 
         #[cfg(any(target_os = "ios", target_os = "android"))]
         let mut sys_budget: u64 = 8 * 1024 * 1024;
-        for p in rustudio_core::platform::fallback_font_files()
-            .iter()
-            .map(std::path::PathBuf::from)
-        {
+        for p in rustudio_core::platform::fallback_font_files().iter().map(std::path::PathBuf::from) {
             #[cfg(any(target_os = "ios", target_os = "android"))]
             {
-                let is_ttc = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                    e.eq_ignore_ascii_case("ttc") || e.eq_ignore_ascii_case("otc")
-                });
+                let is_ttc = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("ttc") || e.eq_ignore_ascii_case("otc"));
                 if is_ttc {
                     continue;
                 }
@@ -3812,11 +3511,7 @@ pub(crate) fn fallback_fonts() -> &'static [&'static [u8]] {
     }
 
     if let Some(bytes) = crate::fallback::loaded_cjk().or_else(|| {
-        if has_cjk {
-            None
-        } else {
-            crate::fallback::cached_cjk()
-        }
+        if has_cjk { None } else { crate::fallback::cached_cjk() }
     }) {
         out.push(bytes);
     }
@@ -3825,6 +3520,61 @@ pub(crate) fn fallback_fonts() -> &'static [&'static [u8]] {
         *guard = Some((vfs_gen, studio_ready, leaked));
     }
     leaked
+}
+
+/// Non-blocking fallback font lookup for realtime Play/UI frames: returns
+/// `Some` once the fallback font files are cached in memory, otherwise kicks
+/// off a one-shot background thread to read them off disk and returns `None`
+/// so `Gui::family` renders with the default face until ready instead of
+/// stalling the main thread on disk I/O. Deterministic / test / wasm builds
+/// load synchronously.
+fn fallback_fonts_ready() -> Option<&'static [&'static [u8]]> {
+    #[cfg(any(target_arch = "wasm32", test))]
+    {
+        return Some(fallback_fonts());
+    }
+    #[cfg(not(any(target_arch = "wasm32", test)))]
+    {
+        if rustudio_core::sim_clock::on() {
+            return Some(fallback_fonts());
+        }
+        static LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        static READY: std::sync::Mutex<Option<(u64, bool, &'static [&'static [u8]])>> = std::sync::Mutex::new(None);
+        let vfs_gen = rustudio_core::studio_vfs::generation();
+        let studio_ready = rustudio_core::default_scripts::studio_dir().is_some();
+        if let Ok(guard) = READY.lock() {
+            if let Some((g, sr, fonts)) = *guard {
+                if g == vfs_gen && sr == studio_ready {
+                    // Refresh fast if background CJK just landed (no disk I/O).
+                    if crate::fallback::loaded_cjk()
+                        .is_some_and(|cjk| !fonts.iter().any(|f| std::ptr::eq(*f, cjk)))
+                    {
+                        drop(guard);
+                        let updated = fallback_fonts();
+                        if let Ok(mut g2) = READY.lock() {
+                            *g2 = Some((vfs_gen, studio_ready, updated));
+                        }
+                        return Some(updated);
+                    }
+                    return Some(fonts);
+                }
+            }
+        }
+        if !LOADING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            let _ = std::thread::Builder::new()
+                .name("rustudio-fonts".into())
+                .spawn(move || {
+                    let g = rustudio_core::studio_vfs::generation();
+                    let sr = rustudio_core::default_scripts::studio_dir().is_some();
+                    let fonts = fallback_fonts();
+                    if let Ok(mut guard) = READY.lock() {
+                        *guard = Some((g, sr, fonts));
+                    }
+                    LOADING.store(false, std::sync::atomic::Ordering::Release);
+                });
+        }
+        None
+    }
 }
 
 /// Shared `FontData` for a fallback font with Roblox Studio's per-face
@@ -3844,17 +3594,14 @@ impl Gui {
         let due: Vec<(String, u32, bool)> = self
             .faces
             .iter()
-            .filter(|(k, (p, at))| {
-                p.is_none() && at.elapsed().as_secs_f32() >= 1.0 && store.allows(&k.0)
-            })
+            .filter(|(k, (p, at))| p.is_none() && at.elapsed().as_secs_f32() >= 1.0 && store.allows(&k.0))
             .map(|(k, _)| k.clone())
             .collect();
         let mut found = false;
         for key in due {
             let p = face_file(store, &key.0, key.1, key.2, &self.fonts_failed);
             found |= p.is_some();
-            self.faces
-                .insert(key, (p, rustudio_core::time::Instant::now()));
+            self.faces.insert(key, (p, rustudio_core::time::Instant::now()));
         }
         found
     }
@@ -3863,12 +3610,7 @@ impl Gui {
     /// document, so egui rebuilds its glyph atlas once for them instead of
     /// once per face as GUIs first show text in it (each rebuild re-walks
     /// every kept GUI: a game added faces 3–4 times during a round).
-    pub(crate) fn preload_faces(
-        &mut self,
-        ctx: &egui::Context,
-        store: &mut AssetStore,
-        d: &Document,
-    ) {
+    pub(crate) fn preload_faces(&mut self, ctx: &egui::Context, store: &mut AssetStore, d: &Document) {
         if self.faces_preloaded == Some(d.id) {
             return;
         }
@@ -3876,9 +3618,7 @@ impl Gui {
         let _p = rustudio_core::bench::scope("gui_preload_faces");
         let mut seen = HashSet::new();
         for &top in d.dom.root().children() {
-            let Some(svc) = d.dom.get_by_ref(top) else {
-                continue;
-            };
+            let Some(svc) = d.dom.get_by_ref(top) else { continue };
             if !matches!(
                 svc.class.as_str(),
                 "Workspace"
@@ -3925,8 +3665,7 @@ impl Gui {
             Some((p, at)) if p.is_some() || at.elapsed().as_secs_f32() < 1.0 => p.clone(),
             _ => {
                 let p = face_file(store, &font.0, font.1, font.2, &self.fonts_failed);
-                self.faces
-                    .insert(key, (p.clone(), rustudio_core::time::Instant::now()));
+                self.faces.insert(key, (p.clone(), rustudio_core::time::Instant::now()));
                 p
             }
         };
@@ -3941,6 +3680,7 @@ impl Gui {
         let reset_gen = FONT_RESET_GEN.load(std::sync::atomic::Ordering::Acquire);
         if self.fonts_reset_gen != reset_gen {
             self.fonts.clear();
+            self.fonts_preparing.clear();
             self.fonts_reset_gen = reset_gen;
         }
         if let Some(name) = self.fonts.get(&path) {
@@ -3955,23 +3695,86 @@ impl Gui {
         if self.fonts_failed.contains(&path) {
             return FontFamily::Proportional;
         }
-        let bytes = match store.content(&path, None) {
-            Fetch::Ready(b) => b,
-            Fetch::Pending => {
-                self.no_cache = Some("font loading");
-                self.face_pending = true;
-                return FontFamily::Proportional;
-            }
-            Fetch::Unavailable(_) => {
-                // (the next lookup takes the nearest face that is here)
-                self.faces
-                    .retain(|_, (p, _)| p.as_deref() != Some(path.as_str()));
-                self.fonts_failed.insert(path);
-                return FontFamily::Proportional;
-            }
+        let Some(fallbacks) = fallback_fonts_ready() else {
+            self.no_cache = Some("fallback fonts loading");
+            self.face_pending = true;
+            return FontFamily::Proportional;
         };
         let name = format!("rbx:{path}");
-        register_font_ligatures(&name, &bytes);
+        let (bytes, parsed_ligs) = {
+            let async_parse = !cfg!(any(target_arch = "wasm32", test)) && !rustudio_core::sim_clock::on();
+            if async_parse {
+                if let Some(rx) = self.fonts_preparing.get(&path) {
+                    match rx.try_recv() {
+                        Ok(done) => {
+                            self.fonts_preparing.remove(&path);
+                            done
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => {
+                            self.no_cache = Some("font parsing");
+                            self.face_pending = true;
+                            return FontFamily::Proportional;
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            self.fonts_preparing.remove(&path);
+                            return FontFamily::Proportional;
+                        }
+                    }
+                } else {
+                    let bytes = match store.content(&path, None) {
+                        Fetch::Ready(b) => b,
+                        Fetch::Pending => {
+                            self.no_cache = Some("font loading");
+                            self.face_pending = true;
+                            return FontFamily::Proportional;
+                        }
+                        Fetch::Unavailable(_) => {
+                            // (the next lookup takes the nearest face that is here)
+                            self.faces.retain(|_, (p, _)| p.as_deref() != Some(path.as_str()));
+                            self.fonts_failed.insert(path);
+                            return FontFamily::Proportional;
+                        }
+                    };
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let spawn_bytes = bytes.clone();
+                    let spawned = std::thread::Builder::new()
+                        .name("rustudio-font-prep".into())
+                        .spawn(move || {
+                            let ligs = parse_ttf_ligatures(&spawn_bytes);
+                            let _ = tx.send((spawn_bytes, ligs));
+                        });
+                    if spawned.is_ok() {
+                        self.fonts_preparing.insert(path, rx);
+                        self.no_cache = Some("font parsing");
+                        self.face_pending = true;
+                        return FontFamily::Proportional;
+                    }
+                    let ligs = parse_ttf_ligatures(&bytes);
+                    (bytes, ligs)
+                }
+            } else {
+                let bytes = match store.content(&path, None) {
+                    Fetch::Ready(b) => b,
+                    Fetch::Pending => {
+                        self.no_cache = Some("font loading");
+                        self.face_pending = true;
+                        return FontFamily::Proportional;
+                    }
+                    Fetch::Unavailable(_) => {
+                        // (the next lookup takes the nearest face that is here)
+                        self.faces.retain(|_, (p, _)| p.as_deref() != Some(path.as_str()));
+                        self.fonts_failed.insert(path);
+                        return FontFamily::Proportional;
+                    }
+                };
+                let ligs = parse_ttf_ligatures(&bytes);
+                (bytes, ligs)
+            }
+        };
+        if let Some(ligs) = parsed_ligs {
+            let mut guard = FONT_LIGATURES.lock().unwrap_or_else(|e| e.into_inner());
+            guard.get_or_insert_with(HashMap::new).insert(name.clone(), ligs);
+        }
         register_face_bytes(&name, &bytes);
         let family = FontFamily::Name(name.clone().into());
         ctx.add_font(egui::epaint::text::FontInsert::new(
@@ -3986,7 +3789,7 @@ impl Gui {
         // come from the shared fallback fonts after it, as Roblox's text falls
         // back. Sharing the fallback FontFace keys across families avoids
         // re-parsing large fonts (e.g. 16 MB NotoSansCJKjp, 1.3 MB Twemoji) per family.
-        for (i, bytes) in fallback_fonts().iter().enumerate() {
+        for (i, bytes) in fallbacks.iter().enumerate() {
             ctx.add_font(egui::epaint::text::FontInsert::new(
                 &format!("rbx:fallback{i}"),
                 fallback_font_data(bytes),
@@ -4019,9 +3822,7 @@ impl Gui {
         let k = match self.em_ratio.get(&key) {
             Some(k) => *k,
             None => {
-                let line = ctx
-                    .fonts_mut(|f| f.row_height(&egui::FontId::new(100.0, family.clone())))
-                    / 100.0;
+                let line = ctx.fonts_mut(|f| f.row_height(&egui::FontId::new(100.0, family.clone()))) / 100.0;
                 let k = rustudio_core::mech::GUI_FONT_EM_PER_TEXT_SIZE / line.max(0.5);
                 if matches!(family, FontFamily::Name(_)) {
                     self.em_ratio.insert(key, k);
@@ -4047,10 +3848,7 @@ impl Gui {
         let n = count as f32;
         let bar_w = BUFFER + n * (ICON + BUFFER);
         let bar = Rect::from_min_size(
-            Pos2::new(
-                view.center().x - bar_w / 2.0,
-                view.max.y - (ICON + 2.0 * BUFFER),
-            ),
+            Pos2::new(view.center().x - bar_w / 2.0, view.max.y - (ICON + 2.0 * BUFFER)),
             egui::vec2(bar_w, ICON + 2.0 * BUFFER),
         );
         let mut rects = Vec::with_capacity(count);
@@ -4087,15 +3885,10 @@ impl Gui {
             let icon = (!texture.is_empty())
                 .then(|| self.texture(ctx, store, doc_dir, texture))
                 .flatten();
-            if let Some((tex, [tw, th])) = icon {
-                let minify = (tw as f32 / (ICON * 0.8)).min(th as f32 / (ICON * 0.8))
-                    * ctx.pixels_per_point().recip();
+            if let Some((tex, _)) = icon {
                 painter.image(
-                    self.mip(texture, tex, minify),
-                    Rect::from_min_size(
-                        r.min + egui::vec2(ICON * 0.1, ICON * 0.1),
-                        egui::vec2(ICON * 0.8, ICON * 0.8),
-                    ),
+                    tex,
+                    Rect::from_min_size(r.min + egui::vec2(ICON * 0.1, ICON * 0.1), egui::vec2(ICON * 0.8, ICON * 0.8)),
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                     Color32::WHITE,
                 );
@@ -4104,21 +3897,14 @@ impl Gui {
                 // or failed to decode so hotbar slots never render completely blank.
                 let font = self.core_font(ctx, store, "SourceSans", 14.0);
                 let inner = r.shrink(1.0);
-                let galley =
-                    ctx.fonts_mut(|f| f.layout(name.clone(), font, Color32::WHITE, inner.width()));
+                let galley = ctx.fonts_mut(|f| f.layout(name.clone(), font, Color32::WHITE, inner.width()));
                 let at = inner.center() - galley.size() / 2.0;
                 painter.galley(at, galley, Color32::WHITE);
             }
             if i < 9 {
                 let font = self.core_font(ctx, store, "SourceSans", 14.0);
                 let b = Rect::from_min_size(r.min, egui::vec2(ICON * 0.15, ICON * 0.15));
-                painter.text(
-                    b.center(),
-                    egui::Align2::CENTER_CENTER,
-                    format!("{}", i + 1),
-                    font,
-                    Color32::WHITE,
-                );
+                painter.text(b.center(), egui::Align2::CENTER_CENTER, format!("{}", i + 1), font, Color32::WHITE);
             }
             if *equipped {
                 let t = ICON * 0.1;
@@ -4127,10 +3913,7 @@ impl Gui {
                     Rect::from_min_size(r.min, egui::vec2(t, ICON)),
                     Rect::from_min_size(r.min + egui::vec2(t, 0.0), egui::vec2(ICON - 2.0 * t, t)),
                     Rect::from_min_size(r.min + egui::vec2(ICON - t, 0.0), egui::vec2(t, ICON)),
-                    Rect::from_min_size(
-                        r.min + egui::vec2(t, ICON - t),
-                        egui::vec2(ICON - 2.0 * t, t),
-                    ),
+                    Rect::from_min_size(r.min + egui::vec2(t, ICON - t), egui::vec2(ICON - 2.0 * t, t)),
                 ] {
                     painter.rect_filled(e, 0.0, c);
                 }
@@ -4190,8 +3973,7 @@ impl Gui {
     ///    reload at compact resolution on next use.
     fn reclaim_vram(&mut self, needed_bytes: usize, force_oom_trim: bool) {
         let budget = rustudio_render::gpu_caps::gui_vram_budget();
-        let over_budget =
-            budget < usize::MAX && self.gui_vram_bytes.saturating_add(needed_bytes) > budget;
+        let over_budget = budget < usize::MAX && self.gui_vram_bytes.saturating_add(needed_bytes) > budget;
         if !force_oom_trim && !over_budget {
             return;
         }
@@ -4209,22 +3991,7 @@ impl Gui {
         let mut freed = 0usize;
         let mut evicted_gui = false;
 
-        // Pass 1: Drop optional GUI mipmap copies first (zero missing images).
-        if !self.mips.is_empty() {
-            evicted_gui = true;
-            self.mips.clear();
-            for img in self.images.values_mut() {
-                if let Img::Ready { mip_bytes, .. } = img {
-                    if *mip_bytes > 0 {
-                        self.gui_vram_bytes = self.gui_vram_bytes.saturating_sub(*mip_bytes);
-                        freed = freed.saturating_add(*mip_bytes);
-                        *mip_bytes = 0;
-                    }
-                }
-            }
-        }
-
-        // Pass 2: Evict least-recently-used cold textures (never those used on
+        // Pass 1: Evict least-recently-used cold textures (never those used on
         // the current frame, and never EditableImages).
         let need_evict = (budget < usize::MAX && self.gui_vram_bytes > target) || force_oom_trim;
         if need_evict {
@@ -4238,24 +4005,14 @@ impl Gui {
             };
             let mut candidates: Vec<(u64, usize, bool, String)> = Vec::new();
             for (k, v) in &self.images {
-                if let Img::Ready {
-                    base_bytes,
-                    mip_bytes,
-                    last_used,
-                    editable,
-                    ..
-                } = v
-                {
-                    if !*editable && *last_used <= max_last_used {
+                if let Img::Ready { base_bytes, mip_bytes, last_used, .. } = v {
+                    if *last_used <= max_last_used {
                         candidates.push((*last_used, base_bytes + mip_bytes, false, k.clone()));
                     }
                 }
             }
             for (k, v) in &self.fx_images {
-                if let FxImg::Ready {
-                    bytes, last_used, ..
-                } = v
-                {
+                if let FxImg::Ready { bytes, last_used, .. } = v {
                     if *last_used <= max_last_used {
                         candidates.push((*last_used, *bytes, true, k.clone()));
                     }
@@ -4263,8 +4020,10 @@ impl Gui {
             }
             // Oldest first; break ties by largest allocation first.
             candidates.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
-            for (_, bytes, is_fx, key) in candidates {
-                if budget < usize::MAX && self.gui_vram_bytes <= target {
+            let idle_cut = cur.saturating_sub(120);
+            for (last_used, bytes, is_fx, key) in candidates {
+                let still_over = budget < usize::MAX && self.gui_vram_bytes > target;
+                if !still_over && !(force_oom_trim && last_used <= idle_cut) {
                     break;
                 }
                 if is_fx {
@@ -4274,7 +4033,6 @@ impl Gui {
                     self.images.remove(&key);
                     self.images_nearest.remove(&key);
                     self.images_cpu.remove(&key);
-                    self.mips.remove(&key);
                 }
                 self.gui_vram_bytes = self.gui_vram_bytes.saturating_sub(bytes);
                 freed = freed.saturating_add(bytes);
@@ -4288,25 +4046,15 @@ impl Gui {
         if budget < usize::MAX && self.gui_vram_bytes > target {
             let mut oversized: Vec<(u64, usize, bool, String)> = Vec::new();
             for (k, v) in &self.images {
-                if let Img::Ready {
-                    base_bytes,
-                    mip_bytes,
-                    last_used,
-                    editable,
-                    ..
-                } = v
-                {
+                if let Img::Ready { base_bytes, mip_bytes, last_used, .. } = v {
                     let b = base_bytes + mip_bytes;
-                    if !*editable && b > COMPACT_BYTES && *last_used < self.vram_frame {
+                    if b > COMPACT_BYTES && *last_used < self.vram_frame {
                         oversized.push((*last_used, b, false, k.clone()));
                     }
                 }
             }
             for (k, v) in &self.fx_images {
-                if let FxImg::Ready {
-                    bytes, last_used, ..
-                } = v
-                {
+                if let FxImg::Ready { bytes, last_used, .. } = v {
                     if *bytes > COMPACT_BYTES && *last_used < self.vram_frame {
                         oversized.push((*last_used, *bytes, true, k.clone()));
                     }
@@ -4324,7 +4072,6 @@ impl Gui {
                     self.images.remove(&key);
                     self.images_nearest.remove(&key);
                     self.images_cpu.remove(&key);
-                    self.mips.remove(&key);
                 }
                 self.gui_vram_bytes = self.gui_vram_bytes.saturating_sub(bytes);
                 freed = freed.saturating_add(bytes);
@@ -4345,9 +4092,7 @@ impl Gui {
 
     fn compact_color_image(mut img: egui::ColorImage, max_dim: usize) -> egui::ColorImage {
         let orig_source_size = img.source_size;
-        while (img.size[0] > max_dim || img.size[1] > max_dim)
-            && (img.size[0] > 1 || img.size[1] > 1)
-        {
+        while (img.size[0] > max_dim || img.size[1] > max_dim) && (img.size[0] > 1 || img.size[1] > 1) {
             img = half_image(&img);
         }
         if orig_source_size.x >= 1.0 && orig_source_size.y >= 1.0 {
@@ -4359,10 +4104,80 @@ impl Gui {
     /// Whether an image went through `texture` (GUI images and, since
     /// round 26, effect textures): loaded, failed, or never asked for (None).
     pub fn image_state(&self, id: &str) -> Option<Result<(), String>> {
+        if let Some((base, _)) = rustudio_core::editable_source::image_key(id) {
+            return self.editable_images.iter().any(|m| m.contains_key(base)).then_some(Ok(()));
+        }
         match self.images.get(id)? {
             Img::Ready { .. } => Some(Ok(())),
             Img::Failed => Some(Err("not decoded or unavailable".into())),
         }
+    }
+
+    /// An EditableImage as an egui texture, updated in place when its
+    /// generation advances. `nearest = false` uses bilinear filtering without
+    /// mipmaps (`ResampleMode::Default`); `nearest = true` uses
+    /// nearest-neighbor (`ResampleMode::Pixelated`). Each mode is uploaded
+    /// lazily so single-mode usage pays for only one GPU texture.
+    fn editable_texture(
+        &mut self,
+        ctx: &egui::Context,
+        id: &str,
+        base: &str,
+        gen: u64,
+        nearest: bool,
+    ) -> Option<(egui::TextureId, [usize; 2])> {
+        // (EditableImage pixels change without a document mark)
+        self.no_cache = Some("editable image");
+        let slot = usize::from(nearest);
+        if let Some(entry) = self.editable_images[slot].get(base) {
+            if entry.gen >= gen {
+                return Some((entry.handle.id(), entry.size));
+            }
+        }
+        let (now, img) = rustudio_core::editable_source::image_pixels(id)?;
+        let size = [img.width as usize, img.height as usize];
+        let new_bytes = size[0].saturating_mul(size[1]).saturating_mul(4);
+        let color = egui::ColorImage::from_rgba_unmultiplied(size, &img.pixels);
+        let opts = if nearest {
+            egui::TextureOptions::NEAREST
+        } else {
+            egui::TextureOptions::LINEAR
+        };
+        let next_gen = now.max(gen);
+        let out = match self.editable_images[slot].get_mut(base) {
+            Some(entry) => {
+                entry.handle.set(color, opts);
+                entry.size = size;
+                self.gui_vram_bytes = self
+                    .gui_vram_bytes
+                    .saturating_sub(entry.base_bytes)
+                    .saturating_add(new_bytes);
+                entry.base_bytes = new_bytes;
+                entry.gen = next_gen;
+                (entry.handle.id(), size)
+            }
+            None => {
+                let name = if nearest {
+                    format!("gui-nearest:{base}")
+                } else {
+                    format!("gui:{base}")
+                };
+                let handle = ctx.load_texture(name, color, opts);
+                let out = (handle.id(), size);
+                self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(new_bytes);
+                self.editable_images[slot].insert(
+                    base.to_string(),
+                    EditableTex {
+                        handle,
+                        size,
+                        base_bytes: new_bytes,
+                        gen: next_gen,
+                    },
+                );
+                out
+            }
+        };
+        Some(out)
     }
 
     /// An image as an egui texture (and its pixel size), loaded on first use.
@@ -4375,63 +4190,7 @@ impl Gui {
     ) -> Option<(egui::TextureId, [usize; 2])> {
         let now_frame = self.vram_frame;
         if let Some((base, gen)) = rustudio_core::editable_source::image_key(id) {
-            // (EditableImage pixels change without a document mark)
-            self.no_cache = Some("editable image");
-            if self.editable_gens.get(base).is_some_and(|h| *h >= gen) {
-                if let Some(Img::Ready {
-                    handle,
-                    size,
-                    last_used,
-                    ..
-                }) = self.images.get_mut(base)
-                {
-                    *last_used = now_frame;
-                    return Some((handle.id(), *size));
-                }
-            }
-            let (now, img) = rustudio_core::editable_source::image_pixels(id)?;
-            let size = [img.width as usize, img.height as usize];
-            let new_bytes = size[0].saturating_mul(size[1]).saturating_mul(4);
-            let color = egui::ColorImage::from_rgba_unmultiplied(size, &img.pixels);
-            let opts = egui::TextureOptions::NEAREST;
-            let out = match self.images.get_mut(base) {
-                Some(Img::Ready {
-                    handle,
-                    size: s,
-                    base_bytes,
-                    last_used,
-                    ..
-                }) => {
-                    handle.set(color, opts);
-                    *s = size;
-                    self.gui_vram_bytes = self
-                        .gui_vram_bytes
-                        .saturating_sub(*base_bytes)
-                        .saturating_add(new_bytes);
-                    *base_bytes = new_bytes;
-                    *last_used = now_frame;
-                    (handle.id(), size)
-                }
-                _ => {
-                    let handle = ctx.load_texture(format!("gui:{base}"), color, opts);
-                    let out = (handle.id(), size);
-                    self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(new_bytes);
-                    self.images.insert(
-                        base.to_string(),
-                        Img::Ready {
-                            handle,
-                            size,
-                            base_bytes: new_bytes,
-                            mip_bytes: 0,
-                            last_used: now_frame,
-                            editable: true,
-                        },
-                    );
-                    out
-                }
-            };
-            self.editable_gens.insert(base.to_string(), now.max(gen));
-            return Some(out);
+            return self.editable_texture(ctx, id, base, gen, false);
         }
         if !store.allows(id) {
             return None;
@@ -4441,12 +4200,7 @@ impl Gui {
         }
         if let Some(i) = self.images.get_mut(id) {
             return match i {
-                Img::Ready {
-                    handle,
-                    size,
-                    last_used,
-                    ..
-                } => {
+                Img::Ready { handle, size, last_used, .. } => {
                     *last_used = now_frame;
                     Some((handle.id(), *size))
                 }
@@ -4473,13 +4227,12 @@ impl Gui {
             }
         };
         self.sync_oom_pressure();
-        let (max_dim, max_mips) = self.gui_image_limits();
+        let (max_dim, _max_mips) = self.gui_image_limits();
         // Fixed-step runs decode here, so captures don't depend on the
-        // host's timing; otherwise the decode and mip levels are made on
-        // the decode threads and the image shows from the frame they land
-        // (as while it downloads).
+        // host's timing; otherwise the decode is done on the decode threads
+        // and GPU mipmaps are generated when egui-wgpu uploads the texture.
         if rustudio_core::sim_clock::on() {
-            let decoded = decode_gui_image(&bytes, max_dim, max_mips);
+            let decoded = decode_gui_image(&bytes, max_dim);
             return self.finish_image(ctx, id, decoded);
         }
         if self.images_decoding.len() + self.images_ready.len() >= GUI_DECODES_IN_FLIGHT {
@@ -4487,14 +4240,12 @@ impl Gui {
             ctx.request_repaint();
             return None;
         }
-        let (tx, _) = self
-            .image_decode
-            .get_or_insert_with(std::sync::mpsc::channel);
+        let (tx, _) = self.image_decode.get_or_insert_with(std::sync::mpsc::channel);
         let tx = tx.clone();
         let repaint = ctx.clone();
         let name = id.to_string();
         decode_off_thread(Box::new(move || {
-            let decoded = decode_gui_image(&bytes, max_dim, max_mips);
+            let decoded = decode_gui_image(&bytes, max_dim);
             let _ = tx.send((name, decoded));
             repaint.request_repaint();
         }));
@@ -4513,11 +4264,7 @@ impl Gui {
 
     fn gui_image_limits(&self) -> (u32, usize) {
         let low = rustudio_render::gpu_caps::is_low_vram_global();
-        let mobile = cfg!(any(
-            target_arch = "wasm32",
-            target_os = "ios",
-            target_os = "android"
-        )) && rustudio_core::rustudio_settings::mobile_ui();
+        let mobile = cfg!(any(target_arch = "wasm32", target_os = "ios", target_os = "android")) && rustudio_core::rustudio_settings::mobile_ui();
         let oom = rustudio_render::gpu_health::oom_seen();
         let budget = rustudio_render::gpu_caps::gui_vram_budget();
         let (mut max_dim, mut max_mips) = if mobile {
@@ -4549,11 +4296,7 @@ impl Gui {
 
     fn fx_image_max_dim(&self) -> u32 {
         let low = rustudio_render::gpu_caps::is_low_vram_global();
-        let mobile = cfg!(any(
-            target_arch = "wasm32",
-            target_os = "ios",
-            target_os = "android"
-        )) && rustudio_core::rustudio_settings::mobile_ui();
+        let mobile = cfg!(any(target_arch = "wasm32", target_os = "ios", target_os = "android")) && rustudio_core::rustudio_settings::mobile_ui();
         let oom = rustudio_render::gpu_health::oom_seen();
         let budget = rustudio_render::gpu_caps::gui_vram_budget();
         let mut max_dim = if low || mobile { 256u32 } else { u32::MAX };
@@ -4583,9 +4326,7 @@ impl Gui {
         let mut budget: usize = 8 << 20;
         let mut first = true;
         while let Some((_, decoded)) = self.images_ready.front() {
-            let bytes = decoded
-                .as_ref()
-                .map_or(0, |(base, _)| base.pixels.len() * 4 * 4 / 3);
+            let bytes = decoded.as_ref().map_or(0, |base| base.pixels.len() * 4);
             if !first && bytes > budget {
                 ctx.request_repaint();
                 break;
@@ -4598,38 +4339,33 @@ impl Gui {
         }
     }
 
-    /// An image's textures (mip levels first, then the image, as they were
-    /// always made) from its decoded pixels.
+    /// Uploads a decoded GUI image into egui (with native GPU mipmaps when
+    /// within VRAM budget).
     fn finish_image(
         &mut self,
         ctx: &egui::Context,
         id: &str,
-        decoded: Option<(egui::ColorImage, Vec<egui::ColorImage>)>,
+        decoded: Option<egui::ColorImage>,
     ) -> Option<(egui::TextureId, [usize; 2])> {
-        let Some((mut base, mut levels)) = decoded else {
+        let Some(mut base) = decoded else {
             self.images.insert(id.to_string(), Img::Failed);
             return None;
         };
         let oom_changed = self.sync_oom_pressure();
         let oom = rustudio_render::gpu_health::oom_seen();
         let budget = rustudio_render::gpu_caps::gui_vram_budget();
+        let (_, max_mips) = self.gui_image_limits();
         let mut base_bytes = base.pixels.len() * 4;
-        let mut mip_bytes: usize = levels.iter().map(|l| l.pixels.len() * 4).sum();
-        if oom
-            || (budget < usize::MAX
-                && self.gui_vram_bytes.saturating_add(base_bytes + mip_bytes) > budget)
-        {
-            // Drop optional mip levels first and reclaim LRU textures so the
+        let mut want_mips = !oom && max_mips > 0 && (base.size[0] > 1 || base.size[1] > 1);
+        let mut mip_bytes = if want_mips { base_bytes / 3 } else { 0 };
+        if oom || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(base_bytes + mip_bytes) > budget) {
+            // Drop optional mipmaps first and reclaim LRU textures so the
             // image still loads instead of disappearing.
-            levels.clear();
+            want_mips = false;
             mip_bytes = 0;
             self.reclaim_vram(base_bytes, oom_changed);
-            if oom
-                || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(base_bytes) > budget)
-            {
-                let cap = if budget < usize::MAX
-                    && self.gui_vram_bytes.saturating_add(base_bytes) > budget
-                {
+            if oom || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(base_bytes) > budget) {
+                let cap = if budget < usize::MAX && self.gui_vram_bytes.saturating_add(base_bytes) > budget {
                     64
                 } else {
                     self.gui_image_limits().0 as usize
@@ -4639,20 +4375,6 @@ impl Gui {
                     base_bytes = base.pixels.len() * 4;
                 }
             }
-        }
-        let levels = levels
-            .into_iter()
-            .enumerate()
-            .map(|(i, level)| {
-                ctx.load_texture(
-                    format!("gui:{id}#{}", i + 1),
-                    level,
-                    egui::TextureOptions::LINEAR,
-                )
-            })
-            .collect::<Vec<_>>();
-        if !levels.is_empty() {
-            self.mips.insert(id.to_string(), levels);
         }
         // Report the original pre-downscale source dimensions so ImageRectOffset,
         // ImageRectSize, and 9-slice SliceCenter divide by the texture's authored
@@ -4666,7 +4388,7 @@ impl Gui {
             base.size
         };
         let cpu_copy = (base.pixels.len() <= 1024 * 1024).then(|| Arc::new(base.clone()));
-        let handle = ctx.load_texture(format!("gui:{id}"), base, egui::TextureOptions::LINEAR);
+        let handle = ctx.load_texture(format!("gui:{id}"), base, gui_texture_options(want_mips));
         let added_bytes = base_bytes.saturating_add(mip_bytes);
         self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(added_bytes);
         let tid = handle.id();
@@ -4683,7 +4405,6 @@ impl Gui {
                 base_bytes,
                 mip_bytes,
                 last_used: self.vram_frame,
-                editable: false,
             },
         );
         share().loaded.insert(id.to_string());
@@ -4698,10 +4419,10 @@ impl Gui {
         doc_dir: Option<&std::path::Path>,
         id: &str,
     ) -> Option<(egui::TextureId, [usize; 2])> {
-        let (base_tid, size) = self.texture(ctx, store, doc_dir, id)?;
-        if rustudio_core::editable_source::image_key(id).is_some() {
-            return Some((base_tid, size));
+        if let Some((base, gen)) = rustudio_core::editable_source::image_key(id) {
+            return self.editable_texture(ctx, id, base, gen, true);
         }
+        let (_base_tid, size) = self.texture(ctx, store, doc_dir, id)?;
         if let Some(handle) = self.images_nearest.get(id) {
             return Some((handle.id(), size));
         }
@@ -4750,13 +4471,15 @@ impl Gui {
                 None => FxImg::Failed,
                 Some(mut img) => {
                     let mut b = img.pixels.len() * 4;
-                    if oom
-                        || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(b) > budget)
-                    {
+                    let mut want_mips = !oom
+                        && rustudio_render::gpu_caps::world_gui_mips_budget() > 0
+                        && (img.size[0] > 1 || img.size[1] > 1);
+                    let mut mip_b = if want_mips { b / 3 } else { 0 };
+                    if oom || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(b + mip_b) > budget) {
+                        want_mips = false;
+                        mip_b = 0;
                         self.reclaim_vram(b, oom_changed);
-                        let cap = if budget < usize::MAX
-                            && self.gui_vram_bytes.saturating_add(b) > budget
-                        {
+                        let cap = if budget < usize::MAX && self.gui_vram_bytes.saturating_add(b) > budget {
                             64
                         } else {
                             self.fx_image_max_dim() as usize
@@ -4766,14 +4489,13 @@ impl Gui {
                             b = img.pixels.len() * 4;
                         }
                     }
-                    self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(b);
-                    let handle =
-                        ctx.load_texture(format!("fx:{name}"), img, egui::TextureOptions::LINEAR);
-                    FxImg::Ready {
-                        handle,
-                        bytes: b,
-                        last_used: self.vram_frame,
+                    let total_b = b.saturating_add(mip_b);
+                    self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(total_b);
+                    let handle = ctx.load_texture(format!("fx:{name}"), img, gui_texture_options(want_mips));
+                    if want_mips {
+                        egui_wgpu::mipgen::mark_straight_alpha(handle.id());
                     }
+                    FxImg::Ready { handle, bytes: total_b, last_used: self.vram_frame }
                 }
             };
             self.fx_images.insert(name, entry);
@@ -4783,9 +4505,7 @@ impl Gui {
         }
         if let Some(entry) = self.fx_images.get_mut(id) {
             return match entry {
-                FxImg::Ready {
-                    handle, last_used, ..
-                } => {
+                FxImg::Ready { handle, last_used, .. } => {
                     *last_used = self.vram_frame;
                     Some(handle.id())
                 }
@@ -4828,23 +4548,26 @@ impl Gui {
                 None => FxImg::Failed,
                 Some(mut img) => {
                     let mut b = img.pixels.len() * 4;
-                    if oom
-                        || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(b) > budget)
-                    {
+                    let mut want_mips = !oom
+                        && rustudio_render::gpu_caps::world_gui_mips_budget() > 0
+                        && (img.size[0] > 1 || img.size[1] > 1);
+                    let mut mip_b = if want_mips { b / 3 } else { 0 };
+                    if oom || (budget < usize::MAX && self.gui_vram_bytes.saturating_add(b + mip_b) > budget) {
+                        want_mips = false;
+                        mip_b = 0;
                         self.reclaim_vram(b, oom_changed);
                         if budget < usize::MAX && self.gui_vram_bytes.saturating_add(b) > budget {
                             img = Self::compact_color_image(img, 64);
                             b = img.pixels.len() * 4;
                         }
                     }
-                    self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(b);
-                    let handle =
-                        ctx.load_texture(format!("fx:{id}"), img, egui::TextureOptions::LINEAR);
-                    FxImg::Ready {
-                        handle,
-                        bytes: b,
-                        last_used: self.vram_frame,
+                    let total_b = b.saturating_add(mip_b);
+                    self.gui_vram_bytes = self.gui_vram_bytes.saturating_add(total_b);
+                    let handle = ctx.load_texture(format!("fx:{id}"), img, gui_texture_options(want_mips));
+                    if want_mips {
+                        egui_wgpu::mipgen::mark_straight_alpha(handle.id());
                     }
+                    FxImg::Ready { handle, bytes: total_b, last_used: self.vram_frame }
                 }
             };
             let tid = match &entry {
@@ -4858,9 +4581,7 @@ impl Gui {
             ctx.request_repaint();
             return None;
         }
-        let (tx, _) = self
-            .fx_image_decode
-            .get_or_insert_with(std::sync::mpsc::channel);
+        let (tx, _) = self.fx_image_decode.get_or_insert_with(std::sync::mpsc::channel);
         let tx = tx.clone();
         let repaint = ctx.clone();
         let name = id.to_string();
@@ -4873,18 +4594,6 @@ impl Gui {
         None
     }
 
-    /// The texture to draw image `id` with when `minify` texels of its level
-    /// 0 fall on each drawn pixel: level floor(log2(minify)), or `base`.
-    pub(crate) fn mip(&self, id: &str, base: egui::TextureId, minify: f32) -> egui::TextureId {
-        if !(minify >= 2.0) {
-            return base;
-        }
-        let level = minify.log2().floor() as usize;
-        match self.mips.get(id) {
-            Some(l) if !l.is_empty() => l[level.min(l.len()) - 1].id(),
-            _ => base,
-        }
-    }
 }
 
 impl Gui {
@@ -4905,9 +4614,7 @@ impl Gui {
     pub fn vf_requests(&self, d: &Document) -> HashMap<Ref, rustudio_render::render::vf::Request> {
         let mut out = HashMap::new();
         for &r in &self.vf_live {
-            let Some(&size) = self.vf_size.get(&r) else {
-                continue;
-            };
+            let Some(&size) = self.vf_size.get(&r) else { continue };
             if let Some(req) = vf_request_for(d, r, size) {
                 out.insert(r, req);
             }
@@ -4931,11 +4638,7 @@ impl Gui {
 
 /// Builds a `vf::Request` for a `ViewportFrame` at `size` (shared by live GUI
 /// draws and `ViewportFrame:CaptureSnapshotAsync`).
-pub fn vf_request_for(
-    d: &Document,
-    r: Ref,
-    size: [u32; 2],
-) -> Option<rustudio_render::render::vf::Request> {
+pub fn vf_request_for(d: &Document, r: Ref, size: [u32; 2]) -> Option<rustudio_render::render::vf::Request> {
     if !d.exists(r) {
         return None;
     }
@@ -4943,21 +4646,14 @@ pub fn vf_request_for(
     let fov = fov.to_radians();
     let ambient = color(d, r, "Ambient", [200.0 / 255.0; 3]);
     let light = color(d, r, "LightColor", [140.0 / 255.0; 3]);
-    let mut ldir = rustudio_render::scene::vec3_of(eff_prop(d, r, "LightDirection"))
-        .unwrap_or(Vec3::splat(-1.0));
+    let mut ldir = rustudio_render::scene::vec3_of(eff_prop(d, r, "LightDirection")).unwrap_or(Vec3::splat(-1.0));
     let length2 = ldir.length_squared();
-    let tolerance = if (length2.abs() + 1.0).is_infinite() {
-        1.0e-5
-    } else {
-        (length2.abs() + 1.0) * 1.0e-5
-    };
+    let tolerance = if (length2.abs() + 1.0).is_infinite() { 1.0e-5 } else { (length2.abs() + 1.0) * 1.0e-5 };
     if !(tolerance < length2.abs()) {
         ldir = Vec3::splat(-1.0);
     }
     let bg = color(d, r, "BackgroundColor3", [1.0; 3]);
-    let bt = f32_of(eff_prop(d, r, "BackgroundTransparency"))
-        .unwrap_or(0.0)
-        .clamp(0.0, 1.0);
+    let bt = f32_of(eff_prop(d, r, "BackgroundTransparency")).unwrap_or(0.0).clamp(0.0, 1.0);
     Some(rustudio_render::render::vf::Request {
         size: [size[0].clamp(1, 4096), size[1].clamp(1, 4096)],
         cam: xf,
@@ -4984,20 +4680,13 @@ pub fn vf_request_for(
 pub fn vf_camera(d: &Document, r: Ref) -> (rustudio_core::math::Xform, f32) {
     use rustudio_core::math::Xform;
     if let Some(Variant::Ref(c)) = d.prop(r, "CurrentCamera") {
-        if let Some(xf) = d
-            .exists(c)
-            .then(|| rustudio_render::scene::xform_of(d, c))
-            .flatten()
-        {
+        if let Some(xf) = d.exists(c).then(|| rustudio_render::scene::xform_of(d, c)).flatten() {
             return (xf, f32_of(d.prop(c, "FieldOfView")).unwrap_or(70.0));
         }
     }
     let xf = match d.prop(r, "CameraCFrame") {
         Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf).orthonormalized(),
-        _ => Xform {
-            pos: Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        },
+        _ => Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY },
     };
     let fov = f32_of(d.prop(r, "CameraFieldOfView")).map_or(70.0, f32::to_degrees);
     (xf, fov)
@@ -5012,16 +4701,8 @@ pub fn vf_snapshot_size(d: &Document, r: Ref, laid_out: Option<[u32; 2]>) -> [u3
         }
     }
     if let Some(Variant::UDim2(u)) = eff_prop(d, r, "Size") {
-        let w = if u.x.offset > 0 {
-            u.x.offset as u32
-        } else {
-            128
-        };
-        let h = if u.y.offset > 0 {
-            u.y.offset as u32
-        } else {
-            128
-        };
+        let w = if u.x.offset > 0 { u.x.offset as u32 } else { 128 };
+        let h = if u.y.offset > 0 { u.y.offset as u32 } else { 128 };
         return [w.clamp(1, 512), h.clamp(1, 512)];
     }
     [128, 128]
@@ -5036,9 +4717,7 @@ struct VfSnapQueue {
 
 fn vf_snaps() -> std::sync::MutexGuard<'static, VfSnapQueue> {
     static Q: std::sync::OnceLock<std::sync::Mutex<VfSnapQueue>> = std::sync::OnceLock::new();
-    Q.get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    Q.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Queues a `ViewportFrame:CaptureSnapshotAsync` request; returns its poll id.
@@ -5466,10 +5145,7 @@ mod tests {
         assert!(!cut.indices.is_empty());
         for v in &cut.vertices {
             assert!(w(v.pos) >= mech::NEAR - 1e-4, "{v:?}");
-            assert!(
-                (v.uv.y - v.pos.y / 100.0).abs() < 1e-5 && v.color == Color32::GREEN,
-                "{v:?}"
-            );
+            assert!((v.uv.y - v.pos.y / 100.0).abs() < 1e-5 && v.color == Color32::GREEN, "{v:?}");
         }
         let area: f32 = cut
             .indices
@@ -5481,18 +5157,14 @@ mod tests {
             .sum();
         assert!((area - 100.0 * (50.0 - mech::NEAR)).abs() < 0.01, "{area}");
         // Wholly in front: the same mesh, not a copy.
-        assert!(matches!(
-            clip_mesh_front(&m, |_| 5.0, mech::NEAR),
-            std::borrow::Cow::Borrowed(_)
-        ));
+        assert!(matches!(clip_mesh_front(&m, |_| 5.0, mech::NEAR), std::borrow::Cow::Borrowed(_)));
     }
 
     /// GUI images get halved copies with premultiplied means (odd edges kept).
     #[test]
     fn half_image_box_filter() {
         let px = |a: u8| Color32::from_rgba_premultiplied(a, a, a, a);
-        let img =
-            egui::ColorImage::new([3, 2], vec![px(0), px(255), px(10), px(255), px(0), px(30)]);
+        let img = egui::ColorImage::new([3, 2], vec![px(0), px(255), px(10), px(255), px(0), px(30)]);
         let h = half_image(&img);
         assert_eq!(h.size, [2, 1]);
         assert_eq!(h.pixels[0], px(128));
@@ -5518,67 +5190,118 @@ mod tests {
         let mut gui = Gui::default();
         gui.vram_frame = 1;
 
-        // Frame 1: load a cold GUI texture with mip levels and a cold FX texture.
-        let big = egui::ColorImage::filled(
-            [256, 256],
-            Color32::from_rgba_premultiplied(200, 100, 50, 255),
-        );
-        let mip = egui::ColorImage::filled(
-            [128, 128],
-            Color32::from_rgba_premultiplied(200, 100, 50, 255),
-        );
-        assert!(gui
-            .finish_image(&ctx, "cold_gui", Some((big.clone(), vec![mip])))
-            .is_some());
-        assert!(gui.mips.contains_key("cold_gui"));
+        // Frame 1: load a cold GUI texture (native GPU mips) and a cold FX texture.
+        let big = egui::ColorImage::filled([256, 256], Color32::from_rgba_premultiplied(200, 100, 50, 255));
+        assert!(gui.finish_image(&ctx, "cold_gui", Some(big.clone())).is_some());
         let cold_fx_h = ctx.load_texture("fx:cold_fx", big.clone(), egui::TextureOptions::LINEAR);
         let cold_fx_bytes = big.pixels.len() * 4;
         gui.gui_vram_bytes += cold_fx_bytes;
         gui.fx_images.insert(
             "cold_fx".into(),
-            FxImg::Ready {
-                handle: cold_fx_h,
-                bytes: cold_fx_bytes,
-                last_used: 1,
-            },
+            FxImg::Ready { handle: cold_fx_h, bytes: cold_fx_bytes, last_used: 1 },
         );
 
         // Frame 2: load an active FX texture used this frame.
         gui.vram_frame = 2;
-        let active_fx_h =
-            ctx.load_texture("fx:active_fx", big.clone(), egui::TextureOptions::LINEAR);
+        let active_fx_h = ctx.load_texture("fx:active_fx", big.clone(), egui::TextureOptions::LINEAR);
         gui.gui_vram_bytes += cold_fx_bytes;
         gui.fx_images.insert(
             "active_fx".into(),
-            FxImg::Ready {
-                handle: active_fx_h,
-                bytes: cold_fx_bytes,
-                last_used: 2,
-            },
+            FxImg::Ready { handle: active_fx_h, bytes: cold_fx_bytes, last_used: 2 },
         );
         let before = gui.gui_vram_bytes;
         assert!(before > 0);
 
-        // Force OOM reclamation: drops optional mips + cold LRU entries,
+        // Force OOM reclamation: evicts cold LRU entries,
         // keeps the active current-frame FX texture alive.
+        gui.vram_frame = 200;
+        if let Some(FxImg::Ready { last_used, .. }) = gui.fx_images.get_mut("active_fx") {
+            *last_used = 200;
+        }
         gui.reclaim_vram(0, true);
-        assert!(
-            gui.mips.is_empty(),
-            "optional GUI mips should be purged under pressure"
-        );
-        assert!(
-            gui.gui_vram_bytes < before,
-            "reclaim_vram should free tracked bytes"
-        );
-        assert!(matches!(
-            gui.fx_images.get("active_fx"),
-            Some(FxImg::Ready { .. })
-        ));
+        assert!(gui.gui_vram_bytes < before, "reclaim_vram should free tracked bytes");
+        assert!(matches!(gui.fx_images.get("active_fx"), Some(FxImg::Ready { .. })));
 
         // Compact helper scales oversized images cleanly to <= 64x64 (~16 KiB).
         let compacted = Gui::compact_color_image(big, 64);
         assert_eq!(compacted.size, [64, 64]);
         assert_eq!(compacted.pixels.len() * 4, 64 * 64 * 4);
+    }
+
+    #[test]
+    fn editable_image_resample_modes_are_lazy_and_filtered() {
+        use crate::runtime::editable;
+
+        let lua = mlua::Lua::new();
+        editable::install(&lua).expect("install editable source");
+        let ctx = egui::Context::default();
+        let mut gui = Gui::default();
+        let mut store = AssetStore::default();
+
+        let k_lin = Ref::new();
+        let k_pix = Ref::new();
+        let px_4x4 = vec![255u8; 4 * 4 * 4];
+        let id_lin = editable::external_image(k_lin, 4, 4, px_4x4.clone());
+        let id_pix = editable::external_image(k_pix, 4, 4, px_4x4.clone());
+
+        // 1. Default (bilinear) upload only allocates the linear slot with LINEAR (no mipmaps).
+        let (tid_lin, sz_lin) = gui.texture(&ctx, &mut store, None, &id_lin).expect("linear texture");
+        assert_eq!(sz_lin, [4, 4]);
+        assert_eq!(gui.editable_images[0].len(), 1);
+        assert_eq!(gui.editable_images[1].len(), 0);
+        assert_eq!(gui.gui_vram_bytes, 4 * 4 * 4);
+        assert!(matches!(gui.image_state(&id_lin), Some(Ok(()))));
+
+        // 2. Pixelated-only EditableImage only allocates the nearest slot with NEAREST.
+        let (tid_pix, sz_pix) =
+            gui.texture_nearest(&ctx, &mut store, None, &id_pix).expect("nearest texture");
+        assert_eq!(sz_pix, [4, 4]);
+        assert_eq!(gui.editable_images[0].len(), 1);
+        assert_eq!(gui.editable_images[1].len(), 1);
+        assert_eq!(gui.gui_vram_bytes, 2 * 4 * 4 * 4);
+        assert_ne!(tid_lin, tid_pix);
+
+        // Verify the uploaded TextureOptions from egui's texture delta.
+        let mut delta = ctx.tex_manager().write().take_delta();
+        let opts_of = |tid: egui::TextureId| {
+            delta
+                .set
+                .iter()
+                .find(|(id, _)| **id == tid)
+                .and_then(|(_, ds)| ds.last().map(|d| d.options))
+                .expect("texture delta present")
+        };
+        assert_eq!(opts_of(tid_lin), egui::TextureOptions::LINEAR);
+        assert_eq!(opts_of(tid_lin).mipmap_mode, None);
+        assert_eq!(opts_of(tid_pix), egui::TextureOptions::NEAREST);
+        delta.clear();
+
+        // 3. Using both modes on the same EditableImage keeps distinct handles and updates in place.
+        let (tid_lin_nearest, _) =
+            gui.texture_nearest(&ctx, &mut store, None, &id_lin).expect("second mode");
+        assert_ne!(tid_lin, tid_lin_nearest);
+        assert_eq!(gui.editable_images[0].len(), 1);
+        assert_eq!(gui.editable_images[1].len(), 2);
+
+        let id_lin_v2 = editable::external_image(k_lin, 8, 4, vec![128u8; 8 * 4 * 4]);
+        let (tid_lin_v2, sz_v2) =
+            gui.texture(&ctx, &mut store, None, &id_lin_v2).expect("updated linear");
+        assert_eq!(tid_lin_v2, tid_lin, "linear EditableImage updates in place");
+        assert_eq!(sz_v2, [8, 4]);
+        let mut delta2 = ctx.tex_manager().write().take_delta();
+        assert_eq!(delta2.set.len(), 2, "nearest init + linear v2 update only");
+        let v2_opts = delta2
+            .set
+            .iter()
+            .find(|(id, _)| **id == tid_lin)
+            .and_then(|(_, ds)| ds.last().map(|d| d.options))
+            .expect("v2 linear delta");
+        assert_eq!(v2_opts, egui::TextureOptions::LINEAR);
+        delta2.clear();
+        assert_eq!(gui.gui_vram_bytes, (8 * 4 + 4 * 4 + 4 * 4) * 4);
+
+        editable::drop_external_image(k_lin);
+        editable::drop_external_image(k_pix);
     }
 
     #[test]
@@ -5663,10 +5386,7 @@ mod tests {
             false,
         );
         assert!(fill.is_valid());
-        assert!(fill
-            .vertices
-            .iter()
-            .any(|v| v.color == Color32::TRANSPARENT));
+        assert!(fill.vertices.iter().any(|v| v.color == Color32::TRANSPARENT));
         assert!(fill.vertices.iter().any(|v| v.color == Color32::WHITE));
 
         let stroke = stroke_rounded_aa_mesh(r, Some(22.0), 2.0, 1.0, &|_| Color32::WHITE);
@@ -5677,14 +5397,7 @@ mod tests {
 
         // Textured rounded quad clamps UVs to the requested sub-rect.
         let uv = Rect::from_min_max(Pos2::new(0.25, 0.25), Pos2::new(0.75, 0.75));
-        let img = rounded_quad_mesh(
-            r,
-            uv,
-            egui::TextureId::default(),
-            &|_| Color32::WHITE,
-            12.0,
-            1.0,
-        );
+        let img = rounded_quad_mesh(r, uv, egui::TextureId::default(), &|_| Color32::WHITE, 12.0, 1.0);
         assert!(img.is_valid());
         assert!(img.vertices.iter().all(|v| {
             v.uv.x >= 0.2499 && v.uv.x <= 0.7501 && v.uv.y >= 0.2499 && v.uv.y <= 0.7501
@@ -5700,15 +5413,12 @@ mod tests {
     fn mesh_rgba_at(m: &Mesh, p: Pos2) -> Option<[f32; 4]> {
         for t in m.indices.chunks_exact(3) {
             let [a, b, c] = [0, 1, 2].map(|i| m.vertices[t[i] as usize]);
-            let d = (b.pos.y - c.pos.y) * (a.pos.x - c.pos.x)
-                + (c.pos.x - b.pos.x) * (a.pos.y - c.pos.y);
+            let d = (b.pos.y - c.pos.y) * (a.pos.x - c.pos.x) + (c.pos.x - b.pos.x) * (a.pos.y - c.pos.y);
             if d.abs() < 1e-9 {
                 continue;
             }
-            let wa =
-                ((b.pos.y - c.pos.y) * (p.x - c.pos.x) + (c.pos.x - b.pos.x) * (p.y - c.pos.y)) / d;
-            let wb =
-                ((c.pos.y - a.pos.y) * (p.x - c.pos.x) + (a.pos.x - c.pos.x) * (p.y - c.pos.y)) / d;
+            let wa = ((b.pos.y - c.pos.y) * (p.x - c.pos.x) + (c.pos.x - b.pos.x) * (p.y - c.pos.y)) / d;
+            let wb = ((c.pos.y - a.pos.y) * (p.x - c.pos.x) + (a.pos.x - c.pos.x) * (p.y - c.pos.y)) / d;
             let wc = 1.0 - wa - wb;
             if wa >= -1e-4 && wb >= -1e-4 && wc >= -1e-4 {
                 let ch = |i: usize| {
@@ -5734,10 +5444,8 @@ mod tests {
             assert!(m.is_valid());
             m
         };
-        let on =
-            |m: &Mesh, x: f32, y: f32| mesh_alpha_at(m, Pos2::new(x, y)).is_some_and(|a| a > 250.0);
-        let off =
-            |m: &Mesh, x: f32, y: f32| mesh_alpha_at(m, Pos2::new(x, y)).is_none_or(|a| a < 5.0);
+        let on = |m: &Mesh, x: f32, y: f32| mesh_alpha_at(m, Pos2::new(x, y)).is_some_and(|a| a > 250.0);
+        let off = |m: &Mesh, x: f32, y: f32| mesh_alpha_at(m, Pos2::new(x, y)).is_none_or(|a| a < 5.0);
         use StrokeJoin::*;
 
         // Outer, 10 px: wholly outside the box; Round (the default) rounds
@@ -5745,21 +5453,12 @@ mod tests {
         let round = band(10.0, 5.0, Round, 0.0, true);
         assert!(on(&round, 60.0, 12.0) && on(&round, 60.0, 78.0) && on(&round, 4.0, 45.0));
         assert!(off(&round, 60.0, 22.0) && off(&round, 60.0, 8.0));
-        assert!(
-            on(&round, 3.5, 13.5),
-            "9.2 px from the corner: inside the arc"
-        );
-        assert!(
-            off(&round, 1.0, 11.0),
-            "12.7 px from the corner: outside the arc"
-        );
+        assert!(on(&round, 3.5, 13.5), "9.2 px from the corner: inside the arc");
+        assert!(off(&round, 1.0, 11.0), "12.7 px from the corner: outside the arc");
         let miter = band(10.0, 5.0, Miter, 0.0, true);
         assert!(on(&miter, 1.0, 11.0));
         let bevel = band(10.0, 5.0, Bevel, 0.0, true);
-        assert!(
-            on(&bevel, 6.0, 17.0) && off(&bevel, 2.0, 13.0),
-            "cut along |dx| + |dy| = 10"
-        );
+        assert!(on(&bevel, 6.0, 17.0) && off(&bevel, 2.0, 13.0), "cut along |dx| + |dy| = 10");
 
         // Center: half outside, half inside; the outer corner rounds by 5.
         let center = band(10.0, 0.0, Round, 0.0, true);
@@ -5777,12 +5476,7 @@ mod tests {
         assert!(off(&offset, 60.0, 14.0) && on(&offset, 60.0, 10.5));
 
         // UICorner 8, Outer 4: rings 8..12 about the corner's centre (18, 28).
-        let at = |d: f32| {
-            (
-                18.0 - d * std::f32::consts::FRAC_1_SQRT_2,
-                28.0 - d * std::f32::consts::FRAC_1_SQRT_2,
-            )
-        };
+        let at = |d: f32| (18.0 - d * std::f32::consts::FRAC_1_SQRT_2, 28.0 - d * std::f32::consts::FRAC_1_SQRT_2);
         let rounded = band(4.0, 2.0, Round, 8.0, true);
         let (x, y) = at(10.0);
         assert!(on(&rounded, x, y));
@@ -5796,12 +5490,7 @@ mod tests {
 
         // Inner 10 under a UICorner of 20: rings 10..20 about (30, 40).
         let inside = band(10.0, -5.0, Round, 20.0, false);
-        let at = |d: f32| {
-            (
-                30.0 - d * std::f32::consts::FRAC_1_SQRT_2,
-                40.0 - d * std::f32::consts::FRAC_1_SQRT_2,
-            )
-        };
+        let at = |d: f32| (30.0 - d * std::f32::consts::FRAC_1_SQRT_2, 40.0 - d * std::f32::consts::FRAC_1_SQRT_2);
         let (x, y) = at(15.0);
         assert!(on(&inside, x, y));
         let (x, y) = at(21.5);
@@ -5819,47 +5508,24 @@ mod tests {
     /// UICorner, instead of fading across the triangles around it.
     #[test]
     fn gradient_cut_stays_hard() {
-        use rbx_dom_weak::{
-            types::{NumberSequence, NumberSequenceKeypoint, Vector2},
-            InstanceBuilder,
-        };
+        use rbx_dom_weak::{types::{NumberSequence, NumberSequenceKeypoint, Vector2}, InstanceBuilder};
         let mut doc = Document::new_place();
         let root = doc.dom.root_ref();
         let kp = |t: f32, v: f32| NumberSequenceKeypoint::new(t, v, 0.0);
-        let g = doc.dom.insert(
-            root,
-            InstanceBuilder::new("UIGradient")
-                .with_property(
-                    "Transparency",
-                    NumberSequence {
-                        keypoints: vec![kp(0.0, 0.0), kp(0.5, 0.0), kp(0.501, 1.0), kp(1.0, 1.0)],
-                    },
-                )
-                // Cut at 60% of the bar: Offset = fraction - 0.5.
-                .with_property("Offset", Vector2::new(0.1, 0.0)),
-        );
+        let g = doc.dom.insert(root, InstanceBuilder::new("UIGradient")
+            .with_property("Transparency", NumberSequence {
+                keypoints: vec![kp(0.0, 0.0), kp(0.5, 0.0), kp(0.501, 1.0), kp(1.0, 1.0)],
+            })
+            // Cut at 60% of the bar: Offset = fraction - 0.5.
+            .with_property("Offset", Vector2::new(0.1, 0.0)));
         let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), egui::vec2(200.0, 17.0));
         let gr = Grad::new(&doc, g, rect);
         let col = |p: Pos2| rgba([1.0, 0.0, 0.0], 1.0 - gr.at(p).1);
         let white = |_: Pos2| Color32::WHITE;
         let uv = Rect::from_min_max(egui::epaint::WHITE_UV, egui::epaint::WHITE_UV);
         for (name, shape) in [
-            (
-                "square",
-                quad_mesh(rect, uv, egui::TextureId::default(), &white, 1),
-            ),
-            (
-                "rounded",
-                fill_rounded_aa_mesh(
-                    rect,
-                    6.0,
-                    1.0,
-                    None,
-                    egui::TextureId::default(),
-                    &white,
-                    true,
-                ),
-            ),
+            ("square", quad_mesh(rect, uv, egui::TextureId::default(), &white, 1)),
+            ("rounded", fill_rounded_aa_mesh(rect, 6.0, 1.0, None, egui::TextureId::default(), &white, true)),
         ] {
             let m = gr.mesh(shape, &col);
             for y in [3.0, 8.5, 14.0] {
@@ -5868,10 +5534,7 @@ mod tests {
                 let left = mesh_alpha_at(&m, Pos2::new(119.0, y)).unwrap();
                 let right = mesh_alpha_at(&m, Pos2::new(121.0, y)).unwrap();
                 assert!(left > 254.0, "{name}: {left} just left of the cut at y {y}");
-                assert!(
-                    right < 1.0,
-                    "{name}: {right} just right of the cut at y {y}"
-                );
+                assert!(right < 1.0, "{name}: {right} just right of the cut at y {y}");
                 let mid = mesh_alpha_at(&m, Pos2::new(60.0, y)).unwrap();
                 assert!(mid > 254.0, "{name}: {mid} inside the fill at y {y}");
             }
@@ -5885,36 +5548,21 @@ mod tests {
     #[test]
     fn gradient_colour_and_transparency_fade_together() {
         use rbx_dom_weak::{
-            types::{
-                Color3, ColorSequence, ColorSequenceKeypoint, NumberSequence,
-                NumberSequenceKeypoint,
-            },
+            types::{Color3, ColorSequence, ColorSequenceKeypoint, NumberSequence, NumberSequenceKeypoint},
             InstanceBuilder,
         };
         let mut doc = Document::new_place();
         let root = doc.dom.root_ref();
-        let g = doc.dom.insert(
-            root,
-            InstanceBuilder::new("UIGradient")
-                .with_property(
-                    "Color",
-                    ColorSequence {
-                        keypoints: vec![
-                            ColorSequenceKeypoint::new(0.0, Color3::new(1.0, 1.0, 1.0)),
-                            ColorSequenceKeypoint::new(1.0, Color3::new(0.0, 0.0, 0.0)),
-                        ],
-                    },
-                )
-                .with_property(
-                    "Transparency",
-                    NumberSequence {
-                        keypoints: vec![
-                            NumberSequenceKeypoint::new(0.0, 0.0, 0.0),
-                            NumberSequenceKeypoint::new(1.0, 1.0, 0.0),
-                        ],
-                    },
-                ),
-        );
+        let g = doc.dom.insert(root, InstanceBuilder::new("UIGradient")
+            .with_property("Color", ColorSequence {
+                keypoints: vec![
+                    ColorSequenceKeypoint::new(0.0, Color3::new(1.0, 1.0, 1.0)),
+                    ColorSequenceKeypoint::new(1.0, Color3::new(0.0, 0.0, 0.0)),
+                ],
+            })
+            .with_property("Transparency", NumberSequence {
+                keypoints: vec![NumberSequenceKeypoint::new(0.0, 0.0, 0.0), NumberSequenceKeypoint::new(1.0, 1.0, 0.0)],
+            }));
         let rect = Rect::from_min_size(Pos2::new(0.0, 0.0), egui::vec2(200.0, 20.0));
         let gr = Grad::new(&doc, g, rect);
         let col = |p: Pos2| {
@@ -5923,19 +5571,13 @@ mod tests {
         };
         let white = |_: Pos2| Color32::WHITE;
         let uv = Rect::from_min_max(egui::epaint::WHITE_UV, egui::epaint::WHITE_UV);
-        let m = gr.mesh(
-            quad_mesh(rect, uv, egui::TextureId::default(), &white, 1),
-            &col,
-        );
+        let m = gr.mesh(quad_mesh(rect, uv, egui::TextureId::default(), &white, 1), &col);
         for x in [25.0, 50.0, 100.0, 150.0] {
             let p = Pos2::new(x, 10.0);
             let want = col(p);
             let got = mesh_rgba_at(&m, p).unwrap();
             for (i, w) in want.to_array().iter().enumerate() {
-                assert!(
-                    (got[i] - *w as f32).abs() <= 2.0,
-                    "at x {x}: {got:?}, want {want:?}"
-                );
+                assert!((got[i] - *w as f32).abs() <= 2.0, "at x {x}: {got:?}, want {want:?}");
             }
         }
     }
@@ -5946,19 +5588,13 @@ mod tests {
     #[test]
     fn gradient_mesh_matches_gradient() {
         use rbx_dom_weak::{
-            types::{
-                Color3, ColorSequence, ColorSequenceKeypoint, NumberSequence,
-                NumberSequenceKeypoint, Vector2,
-            },
+            types::{Color3, ColorSequence, ColorSequenceKeypoint, NumberSequence, NumberSequenceKeypoint, Vector2},
             InstanceBuilder,
         };
         let colours: Vec<_> = (0..=12)
             .map(|i| {
                 let f = i as f32 / 12.0;
-                ColorSequenceKeypoint::new(
-                    f,
-                    Color3::new((f * 7.0).sin().abs(), 1.0 - f, (i % 2) as f32),
-                )
+                ColorSequenceKeypoint::new(f, Color3::new((f * 7.0).sin().abs(), 1.0 - f, (i % 2) as f32))
             })
             .collect();
         let tr = NumberSequence {
@@ -5974,49 +5610,24 @@ mod tests {
         for rot in [0.0f32, 45.0, 90.0, 200.0] {
             let mut doc = Document::new_place();
             let root = doc.dom.root_ref();
-            let g = doc.dom.insert(
-                root,
-                InstanceBuilder::new("UIGradient")
-                    .with_property(
-                        "Color",
-                        ColorSequence {
-                            keypoints: colours.clone(),
-                        },
-                    )
-                    .with_property("Transparency", tr.clone())
-                    .with_property("Rotation", rot)
-                    .with_property("Offset", Vector2::new(0.15, -0.1)),
-            );
+            let g = doc.dom.insert(root, InstanceBuilder::new("UIGradient")
+                .with_property("Color", ColorSequence { keypoints: colours.clone() })
+                .with_property("Transparency", tr.clone())
+                .with_property("Rotation", rot)
+                .with_property("Offset", Vector2::new(0.15, -0.1)));
             let gr = Grad::new(&doc, g, rect);
             let col = |p: Pos2| {
                 let (c, t) = gr.at(p);
                 rgba(c, 1.0 - t)
             };
             for (name, shape) in [
-                (
-                    "square",
-                    quad_mesh(rect, uv, egui::TextureId::default(), &white, 1),
-                ),
-                (
-                    "rounded",
-                    fill_rounded_aa_mesh(
-                        rect,
-                        8.0,
-                        1.0,
-                        None,
-                        egui::TextureId::default(),
-                        &white,
-                        true,
-                    ),
-                ),
+                ("square", quad_mesh(rect, uv, egui::TextureId::default(), &white, 1)),
+                ("rounded", fill_rounded_aa_mesh(rect, 8.0, 1.0, None, egui::TextureId::default(), &white, true)),
             ] {
                 let m = gr.mesh(shape, &col);
                 for i in 0..20 {
                     for j in 0..6 {
-                        let p = Pos2::new(
-                            rect.left() + 12.0 + i as f32 * 7.0,
-                            rect.top() + 6.0 + j as f32 * 7.0,
-                        );
+                        let p = Pos2::new(rect.left() + 12.0 + i as f32 * 7.0, rect.top() + 6.0 + j as f32 * 7.0);
                         let want = col(p).to_array();
                         let got = mesh_rgba_at(&m, p).unwrap();
                         for k in 0..4 {
@@ -6079,37 +5690,15 @@ mod tests {
                 .with_property("CameraCFrame", at(-80.0))
                 .with_property("CameraFieldOfView", 20f32.to_radians()),
         );
-        let cam = d.dom.insert(
-            mirrored,
-            InstanceBuilder::new("Camera")
-                .with_property("CFrame", at(5.0))
-                .with_property("FieldOfView", 40f32),
-        );
+        let cam = d.dom.insert(mirrored, InstanceBuilder::new("Camera").with_property("CFrame", at(5.0)).with_property("FieldOfView", 40f32));
         let req = |d: &Document, r| vf_request_for(d, r, [10, 10]).unwrap();
         let r = req(&d, mirrored);
-        assert!(
-            (r.cam.pos - Vec3::new(-80.0, 2.0, 3.0)).length() < 1e-5
-                && (r.fov_y - 20f32.to_radians()).abs() < 1e-6,
-            "{r:?}"
-        );
+        assert!((r.cam.pos - Vec3::new(-80.0, 2.0, 3.0)).length() < 1e-5 && (r.fov_y - 20f32.to_radians()).abs() < 1e-6, "{r:?}");
         let r = req(&d, bare);
-        assert!(
-            r.cam.pos == Vec3::ZERO
-                && r.cam.rot == glam::Mat3::IDENTITY
-                && (r.fov_y - 70f32.to_radians()).abs() < 1e-6,
-            "{r:?}"
-        );
-        d.dom
-            .get_by_ref_mut(mirrored)
-            .unwrap()
-            .properties
-            .insert("CurrentCamera".into(), Variant::Ref(cam));
+        assert!(r.cam.pos == Vec3::ZERO && r.cam.rot == glam::Mat3::IDENTITY && (r.fov_y - 70f32.to_radians()).abs() < 1e-6, "{r:?}");
+        d.dom.get_by_ref_mut(mirrored).unwrap().properties.insert("CurrentCamera".into(), Variant::Ref(cam));
         let r = req(&d, mirrored);
-        assert!(
-            (r.cam.pos - Vec3::new(5.0, 2.0, 3.0)).length() < 1e-5
-                && (r.fov_y - 40f32.to_radians()).abs() < 1e-6,
-            "{r:?}"
-        );
+        assert!((r.cam.pos - Vec3::new(5.0, 2.0, 3.0)).length() < 1e-5 && (r.fov_y - 40f32.to_radians()).abs() < 1e-6, "{r:?}");
     }
 }
 
@@ -6164,10 +5753,8 @@ mod calibrate {
         let mut fam_list = vec!["ss".to_string()];
         for (i, bytes) in super::fallback_fonts().iter().enumerate() {
             let key = format!("rbx:fallback{i}");
-            defs.font_data.insert(
-                key.clone(),
-                std::sync::Arc::new(super::fallback_font_data(bytes)),
-            );
+            defs.font_data
+                .insert(key.clone(), std::sync::Arc::new(super::fallback_font_data(bytes)));
             fam_list.push(key);
         }
         let fam = egui::FontFamily::Name("ss".into());
@@ -6175,18 +5762,13 @@ mod calibrate {
         ctx.set_fonts(defs);
 
         let mut output = ctx.run_ui(Default::default(), |ui| {
-            let line = ui
-                .ctx()
-                .fonts_mut(|f| f.row_height(&egui::FontId::new(100.0, fam.clone())))
-                / 100.0;
+            let line = ui.ctx().fonts_mut(|f| f.row_height(&egui::FontId::new(100.0, fam.clone()))) / 100.0;
             let em = rustudio_core::mech::GUI_FONT_EM_PER_TEXT_SIZE / line.max(0.5);
             let font_id = egui::FontId::new(24.0 * em, fam.clone());
 
             // 1. Color emoji (COLR/CPAL) rasterize as color glyphs and match Studio's exact 21px width at 24px.
-            for sample in ["🏆", "🛒", "🎟", "❤️", "👨‍👩‍👧‍👦", "🇺🇸", "1️⃣"]
-            {
-                let mut f =
-                    egui::TextFormat::simple(font_id.clone(), egui::Color32::from_rgb(255, 70, 70));
+            for sample in ["🏆", "🛒", "🎟", "❤️", "👨‍👩‍👧‍👦", "🇺🇸", "1️⃣"] {
+                let mut f = egui::TextFormat::simple(font_id.clone(), egui::Color32::from_rgb(255, 70, 70));
                 f.studio_text_size = Some(24.0);
                 f.line_height = Some(24.0);
                 let mut job = egui::text::LayoutJob::default();
@@ -6201,13 +5783,8 @@ mod calibrate {
                     "{sample:?} should render as a COLR color glyph"
                 );
                 // Color glyph vertex must be white (un-tinted), not red (255, 70, 70).
-                let v0 =
-                    row.visuals.mesh.vertices[row.visuals.color_glyph_vertex_starts[0] as usize];
-                assert_eq!(
-                    v0.color,
-                    egui::Color32::WHITE,
-                    "{sample:?} color glyph was tinted"
-                );
+                let v0 = row.visuals.mesh.vertices[row.visuals.color_glyph_vertex_starts[0] as usize];
+                assert_eq!(v0.color, egui::Color32::WHITE, "{sample:?} color glyph was tinted");
             }
 
             // 2. Hebrew + Latin RTL paragraph visually reorders "שלום עולם Hello 42" -> "Hello 42" on left.
@@ -6219,11 +5796,7 @@ mod calibrate {
             job.round_output_to_gui = false;
             let g = ui.ctx().fonts_mut(|fo| fo.layout_job(job));
             let first_chr = g.rows[0].row.glyphs.first().map(|gl| gl.chr);
-            assert_eq!(
-                first_chr,
-                Some('H'),
-                "RTL paragraph should place 'Hello 42' on the left"
-            );
+            assert_eq!(first_chr, Some('H'), "RTL paragraph should place 'Hello 42' on the left");
         });
         output.textures_delta.clear();
     }
@@ -6233,26 +5806,15 @@ mod calibrate {
 /// TextSize), and its egui context: what `text_bounds_now` measures with.
 pub type FaceKey = (String, u32, bool);
 static TEXT_CTX: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
-static TEXT_FACES: std::sync::Mutex<Option<HashMap<FaceKey, (FontFamily, f32)>>> =
-    std::sync::Mutex::new(None);
+static TEXT_FACES: std::sync::Mutex<Option<HashMap<FaceKey, (FontFamily, f32)>>> = std::sync::Mutex::new(None);
 /// OpenType GSUB Type-4 ligatures (e.g. BuilderIcons `"tilt"` -> U+F200) per egui font family name.
-static FONT_LIGATURES: std::sync::Mutex<Option<HashMap<String, HashMap<String, char>>>> =
-    std::sync::Mutex::new(None);
+static FONT_LIGATURES: std::sync::Mutex<Option<HashMap<String, HashMap<String, char>>>> = std::sync::Mutex::new(None);
 
 fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
-    let u16be = |off: usize| -> Option<u16> {
-        Some(u16::from_be_bytes([*data.get(off)?, *data.get(off + 1)?]))
-    };
-    let i16be = |off: usize| -> Option<i16> {
-        Some(i16::from_be_bytes([*data.get(off)?, *data.get(off + 1)?]))
-    };
+    let u16be = |off: usize| -> Option<u16> { Some(u16::from_be_bytes([*data.get(off)?, *data.get(off + 1)?])) };
+    let i16be = |off: usize| -> Option<i16> { Some(i16::from_be_bytes([*data.get(off)?, *data.get(off + 1)?])) };
     let u32be = |off: usize| -> Option<u32> {
-        Some(u32::from_be_bytes([
-            *data.get(off)?,
-            *data.get(off + 1)?,
-            *data.get(off + 2)?,
-            *data.get(off + 3)?,
-        ]))
+        Some(u32::from_be_bytes([*data.get(off)?, *data.get(off + 1)?, *data.get(off + 2)?, *data.get(off + 3)?]))
     };
     let num_tables = u16be(4)? as usize;
     let mut cmap_off = None;
@@ -6261,11 +5823,8 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
         let rec = 12 + i * 16;
         let tag = data.get(rec..rec + 4)?;
         let off = u32be(rec + 8)? as usize;
-        if tag == b"cmap" {
-            cmap_off = Some(off);
-        } else if tag == b"GSUB" {
-            gsub_off = Some(off);
-        }
+        if tag == b"cmap" { cmap_off = Some(off); }
+        else if tag == b"GSUB" { gsub_off = Some(off); }
     }
     let (c_off, g_off) = (cmap_off?, gsub_off?);
     // Parse cmap format 4 to build glyph_id -> char
@@ -6274,9 +5833,7 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
     for i in 0..n_sub {
         let sub_off = u32be(c_off + 4 + i * 8 + 4)? as usize;
         let so = c_off + sub_off;
-        if u16be(so)? != 4 {
-            continue;
-        }
+        if u16be(so)? != 4 { continue; }
         let seg_count = (u16be(so + 6)? / 2) as usize;
         let end_base = so + 14;
         let start_base = end_base + seg_count * 2 + 2;
@@ -6284,9 +5841,7 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
         let ro_base = delta_base + seg_count * 2;
         for s in 0..seg_count {
             let ec = u16be(end_base + s * 2)?;
-            if ec == 0xFFFF {
-                continue;
-            }
+            if ec == 0xFFFF { continue; }
             let sc = u16be(start_base + s * 2)?;
             let dl = i16be(delta_base + s * 2)? as i32;
             let ro = u16be(ro_base + s * 2)? as usize;
@@ -6296,11 +5851,7 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
                 } else {
                     let ptr = ro_base + s * 2 + ro + (cp - sc) as usize * 2;
                     let raw = u16be(ptr)?;
-                    if raw == 0 {
-                        0
-                    } else {
-                        ((raw as i32 + dl) & 0xFFFF) as u16
-                    }
+                    if raw == 0 { 0 } else { ((raw as i32 + dl) & 0xFFFF) as u16 }
                 };
                 if gid != 0 {
                     if let Some(ch) = char::from_u32(cp as u32) {
@@ -6317,9 +5868,7 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
     for i in 0..n_lookups {
         let lo = ll_off + u16be(ll_off + 2 + i * 2)? as usize;
         let ltype = u16be(lo)?;
-        if ltype != 4 {
-            continue;
-        }
+        if ltype != 4 { continue; }
         let n_st = u16be(lo + 4)? as usize;
         for j in 0..n_st {
             let so = lo + u16be(lo + 6 + j * 2)? as usize;
@@ -6328,17 +5877,13 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
             let mut cov = Vec::new();
             if cov_fmt == 1 {
                 let n = u16be(cov_off + 2)? as usize;
-                for k in 0..n {
-                    cov.push(u16be(cov_off + 4 + k * 2)?);
-                }
+                for k in 0..n { cov.push(u16be(cov_off + 4 + k * 2)?); }
             } else if cov_fmt == 2 {
                 let n = u16be(cov_off + 2)? as usize;
                 for k in 0..n {
                     let a = u16be(cov_off + 4 + k * 6)?;
                     let b = u16be(cov_off + 6 + k * 6)?;
-                    for g in a..=b {
-                        cov.push(g);
-                    }
+                    for g in a..=b { cov.push(g); }
                 }
             }
             let n_ls = u16be(so + 4)? as usize;
@@ -6349,9 +5894,7 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
                     let ligo = lso + u16be(lso + 2 + li * 2)? as usize;
                     let lig_gid = u16be(ligo)?;
                     let cc = u16be(ligo + 2)? as usize;
-                    let Some(&lig_ch) = g2c.get(&lig_gid) else {
-                        continue;
-                    };
+                    let Some(&lig_ch) = g2c.get(&lig_gid) else { continue };
                     let mut seq = String::with_capacity(cc);
                     let mut ok = true;
                     if let Some(&ch0) = g2c.get(&first_gid) {
@@ -6361,12 +5904,7 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
                     }
                     for ci2 in 0..cc.saturating_sub(1) {
                         let g = u16be(ligo + 4 + ci2 * 2)?;
-                        if let Some(&ch) = g2c.get(&g) {
-                            seq.push(ch);
-                        } else {
-                            ok = false;
-                            break;
-                        }
+                        if let Some(&ch) = g2c.get(&g) { seq.push(ch); } else { ok = false; break; }
                     }
                     if ok && !seq.is_empty() {
                         ligs.insert(seq, lig_ch);
@@ -6379,28 +5917,20 @@ fn parse_ttf_ligatures(data: &[u8]) -> Option<HashMap<String, char>> {
 }
 
 fn register_font_ligatures(family_name: &str, bytes: &[u8]) {
-    let Some(ligs) = parse_ttf_ligatures(bytes) else {
-        return;
-    };
+    let Some(ligs) = parse_ttf_ligatures(bytes) else { return };
     let mut guard = FONT_LIGATURES.lock().unwrap_or_else(|e| e.into_inner());
-    guard
-        .get_or_insert_with(HashMap::new)
-        .insert(family_name.to_string(), ligs);
+    guard.get_or_insert_with(HashMap::new).insert(family_name.to_string(), ligs);
 }
 
 /// Font bytes of the faces `Gui::family` added, by family name, for their
 /// ellipsis' hinted advance (`hinted_ellipsis_px`).
-static FACE_BYTES: std::sync::Mutex<Option<HashMap<String, Arc<Vec<u8>>>>> =
-    std::sync::Mutex::new(None);
+static FACE_BYTES: std::sync::Mutex<Option<HashMap<String, Arc<Vec<u8>>>>> = std::sync::Mutex::new(None);
 /// `hinted_ellipsis_px` by family name and whole device px text size.
-static HINTED_ELLIPSIS: std::sync::Mutex<Option<HashMap<(String, i64), Option<f32>>>> =
-    std::sync::Mutex::new(None);
+static HINTED_ELLIPSIS: std::sync::Mutex<Option<HashMap<(String, i64), Option<f32>>>> = std::sync::Mutex::new(None);
 
 fn register_face_bytes(family_name: &str, bytes: &Arc<Vec<u8>>) {
     let mut guard = FACE_BYTES.lock().unwrap_or_else(|e| e.into_inner());
-    guard
-        .get_or_insert_with(HashMap::new)
-        .insert(family_name.to_string(), bytes.clone());
+    guard.get_or_insert_with(HashMap::new).insert(family_name.to_string(), bytes.clone());
 }
 
 /// How many whole device px TextTruncate's ellipsis advances by in `family`
@@ -6412,32 +5942,16 @@ fn register_face_bytes(family_name: &str, bytes: &Arc<Vec<u8>>) {
 /// samples of data/studio/whole/ellipsis-1x.json). None for a face this has
 /// no bytes of or without U+2026: the caller's rounded advance then.
 pub(crate) fn hinted_ellipsis_px(family: &FontFamily, ts: f32, ppp: f32) -> Option<f32> {
-    let FontFamily::Name(name) = family else {
-        return None;
-    };
+    let FontFamily::Name(name) = family else { return None };
     // (the whole px size epaint lays Studio text out at, `studio_pixel_size`)
     let px = ((ts * ppp + 1e-3).floor() as i64).max(1);
     let key = (name.to_string(), px);
-    if let Some(found) = HINTED_ELLIPSIS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .and_then(|m| m.get(&key))
-    {
+    if let Some(found) = HINTED_ELLIPSIS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&key)) {
         return *found;
     }
-    let bytes = FACE_BYTES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()?
-        .get(name.as_ref())?
-        .clone();
+    let bytes = FACE_BYTES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(name.as_ref())?.clone();
     let advance = hinted_ellipsis(&bytes, px);
-    HINTED_ELLIPSIS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(HashMap::new)
-        .insert(key, advance);
+    HINTED_ELLIPSIS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key, advance);
     advance
 }
 
@@ -6449,54 +5963,32 @@ pub(crate) fn hinted_ellipsis_px(family: &FontFamily, ts: f32, ppp: f32) -> Opti
 /// maxSizeOfInstructions 0).
 fn hinted_ellipsis(bytes: &[u8], px: i64) -> Option<f32> {
     use skrifa::outline::pen::NullPen;
-    use skrifa::outline::{
-        DrawSettings, Engine, HintingInstance, HintingOptions, SmoothMode, Target,
-    };
+    use skrifa::outline::{DrawSettings, Engine, HintingInstance, HintingOptions, SmoothMode, Target};
     use skrifa::raw::{types::Tag, TableProvider};
     use skrifa::{instance::LocationRef, instance::Size, FontRef, MetadataProvider};
     let font = FontRef::new(bytes).ok()?;
     let glyph = font.charmap().map(0x2026u32)?;
     let hhea = font.hhea().ok()?;
-    let height = f64::from(hhea.ascender().to_i16()) - f64::from(hhea.descender().to_i16())
-        + f64::from(hhea.line_gap().to_i16());
+    let height = f64::from(hhea.ascender().to_i16()) - f64::from(hhea.descender().to_i16()) + f64::from(hhea.line_gap().to_i16());
     if height <= 0.0 {
         return None;
     }
     let ppem = ((px + 1) as f64 * f64::from(font.head().ok()?.units_per_em()) / height) as f32;
     let bytecode = font.table_data(Tag::new(b"fpgm")).is_some()
-        && font
-            .maxp()
-            .ok()
-            .and_then(|m| m.max_size_of_instructions())
-            .unwrap_or(0)
-            > 0;
-    let engine = if font.table_data(Tag::new(b"glyf")).is_some() && !bytecode {
-        Engine::Auto(None)
-    } else {
-        Engine::Interpreter
-    };
+        && font.maxp().ok().and_then(|m| m.max_size_of_instructions()).unwrap_or(0) > 0;
+    let engine = if font.table_data(Tag::new(b"glyf")).is_some() && !bytecode { Engine::Auto(None) } else { Engine::Interpreter };
     let options = HintingOptions {
         engine,
-        target: Target::Smooth {
-            mode: SmoothMode::Normal,
-            symmetric_rendering: true,
-            preserve_linear_metrics: false,
-        },
+        target: Target::Smooth { mode: SmoothMode::Normal, symmetric_rendering: true, preserve_linear_metrics: false },
     };
     let outlines = font.outline_glyphs();
-    let instance =
-        HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), options).ok()?;
-    let metrics = outlines
-        .get(glyph)?
-        .draw(DrawSettings::hinted(&instance, false), &mut NullPen)
-        .ok()?;
+    let instance = HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), options).ok()?;
+    let metrics = outlines.get(glyph)?.draw(DrawSettings::hinted(&instance, false), &mut NullPen).ok()?;
     metrics.advance_width.map(f32::round)
 }
 
 pub(super) fn apply_font_ligatures<'a>(family: &FontFamily, text: &'a str) -> Cow<'a, str> {
-    let FontFamily::Name(name) = family else {
-        return Cow::Borrowed(text);
-    };
+    let FontFamily::Name(name) = family else { return Cow::Borrowed(text) };
     let guard = FONT_LIGATURES.lock().unwrap_or_else(|e| e.into_inner());
     let Some(ligs) = guard.as_ref().and_then(|m| m.get(name.as_ref())) else {
         return Cow::Borrowed(text);
@@ -6556,27 +6048,17 @@ impl StandaloneFonts {
         let mut fallback_keys = Vec::new();
         for (i, bytes) in fallback_fonts().iter().enumerate() {
             let key = format!("rbx:fallback{i}");
-            defs.font_data
-                .insert(key.clone(), std::sync::Arc::new(fallback_font_data(bytes)));
+            defs.font_data.insert(key.clone(), std::sync::Arc::new(fallback_font_data(bytes)));
             fallback_keys.push(key);
         }
-        let mut fonts = egui::epaint::text::Fonts::new(
-            egui::epaint::text::TextOptions::default(),
-            defs.clone(),
-        );
+        let mut fonts = egui::epaint::text::Fonts::new(egui::epaint::text::TextOptions::default(), defs.clone());
         fonts.set_measure_only(true);
-        Self {
-            defs,
-            fonts,
-            fallback_keys,
-            faces: HashMap::new(),
-        }
+        Self { defs, fonts, fallback_keys, faces: HashMap::new() }
     }
 
     fn ensure_face(&mut self, font: &FaceKey) -> Option<FontFamily> {
-        let (id, bytes) = local_face_bytes(&font.0, font.1, font.2).or_else(|| {
-            local_face_bytes("rbxasset://fonts/families/SourceSansPro.json", 400, false)
-        })?;
+        let (id, bytes) = local_face_bytes(&font.0, font.1, font.2)
+            .or_else(|| local_face_bytes("rbxasset://fonts/families/SourceSansPro.json", 400, false))?;
         let key = std::path::PathBuf::from(&id);
         if let Some(fam) = self.faces.get(&key) {
             return Some(fam.clone());
@@ -6585,18 +6067,12 @@ impl StandaloneFonts {
         register_font_ligatures(&name, &bytes);
         register_face_bytes(&name, &std::sync::Arc::new(bytes.clone()));
         let fam = FontFamily::Name(name.clone().into());
-        self.defs.font_data.insert(
-            name.clone(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-        );
+        self.defs.font_data.insert(name.clone(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
         let mut chain = Vec::with_capacity(1 + self.fallback_keys.len());
         chain.push(name);
         chain.extend(self.fallback_keys.iter().cloned());
         self.defs.families.insert(fam.clone(), chain);
-        self.fonts = egui::epaint::text::Fonts::new(
-            egui::epaint::text::TextOptions::default(),
-            self.defs.clone(),
-        );
+        self.fonts = egui::epaint::text::Fonts::new(egui::epaint::text::TextOptions::default(), self.defs.clone());
         self.fonts.set_measure_only(true);
         self.faces.insert(key, fam.clone());
         Some(fam)
@@ -6631,21 +6107,16 @@ fn build_measure_job(
         } else {
             None
         };
-        let bold_italic_fam =
-            if !(bold_face && italic_face) && runs.iter().any(|r| r.bold && r.italic) {
-                Some(resolve_fam(&(font.0.clone(), 700, true)))
-            } else {
-                None
-            };
+        let bold_italic_fam = if !(bold_face && italic_face) && runs.iter().any(|r| r.bold && r.italic) {
+            Some(resolve_fam(&(font.0.clone(), 700, true)))
+        } else {
+            None
+        };
         for run in &runs {
             if run.size.is_some() {
                 has_custom_size = true;
             }
-            let rs = run
-                .size
-                .map(|s| s * scale * legacy_scale)
-                .unwrap_or(ts)
-                .max(1.0);
+            let rs = run.size.map(|s| s * scale * legacy_scale).unwrap_or(ts).max(1.0);
             let (fam, em) = match (run.bold, run.italic) {
                 (true, true) => bold_italic_fam
                     .as_ref()
@@ -6657,8 +6128,7 @@ fn build_measure_job(
                 (false, false) => &base,
             };
             let shaped = apply_font_ligatures(fam, &run.text);
-            let mut f =
-                egui::TextFormat::simple(egui::FontId::new(rs * *em, fam.clone()), Color32::WHITE);
+            let mut f = egui::TextFormat::simple(egui::FontId::new(rs * *em, fam.clone()), Color32::WHITE);
             f.studio_text_size = Some(rs);
             f.studio_advance = Some(walk::text_advance());
             f.line_height = Some(rs * line_height);
@@ -6700,19 +6170,8 @@ fn read_layout(
 ) -> Option<(Arc<egui::Galley>, bool)> {
     if let Some((ctx, base_fam, base_em)) = exact_text_face(font) {
         let (job, custom) = build_measure_job(
-            text,
-            ts,
-            line_height,
-            scale,
-            legacy_scale,
-            wrap,
-            rich,
-            font,
-            |fk| {
-                exact_text_face(fk)
-                    .map(|(_, f, e)| (f, e))
-                    .unwrap_or_else(|| (base_fam.clone(), base_em))
-            },
+            text, ts, line_height, scale, legacy_scale, wrap, rich, font,
+            |fk| exact_text_face(fk).map(|(_, f, e)| (f, e)).unwrap_or_else(|| (base_fam.clone(), base_em)),
         );
         return Some((measured_layout(ctx, job), custom));
     }
@@ -6722,14 +6181,7 @@ fn read_layout(
         let sf = guard.get_or_insert_with(StandaloneFonts::new);
         if let Some(base_fam) = sf.ensure_face(font) {
             let (job, custom) = build_measure_job(
-                text,
-                ts,
-                line_height,
-                scale,
-                legacy_scale,
-                wrap,
-                rich,
-                font,
+                text, ts, line_height, scale, legacy_scale, wrap, rich, font,
                 |fk| (sf.ensure_face(fk).unwrap_or_else(|| base_fam.clone()), 1.0),
             );
             return Some((sf.fonts.with_pixels_per_point(ppp).layout_job(job), custom));
@@ -6737,59 +6189,28 @@ fn read_layout(
     }
     let (ctx, family, em) = text_face(font)?;
     let (job, custom) = build_measure_job(
-        text,
-        ts,
-        line_height,
-        scale,
-        legacy_scale,
-        wrap,
-        rich,
-        font,
-        |fk| {
-            exact_text_face(fk)
-                .map(|(_, f, e)| (f, e))
-                .unwrap_or_else(|| (family.clone(), em))
-        },
+        text, ts, line_height, scale, legacy_scale, wrap, rich, font,
+        |fk| exact_text_face(fk).map(|(_, f, e)| (f, e)).unwrap_or_else(|| (family.clone(), em)),
     );
     Some((measured_layout(ctx, job), custom))
 }
 
 /// Measures `text` for TextService:GetTextSize / GetTextBoundsAsync using the
 /// same egui font faces and LayoutJob as the GUI walk.
-pub fn measure_text_string(
-    text: &str,
-    text_size: f32,
-    font: &FaceKey,
-    frame_w: f32,
-    rich: bool,
-) -> [f32; 2] {
+pub fn measure_text_string(text: &str, text_size: f32, font: &FaceKey, frame_w: f32, rich: bool) -> [f32; 2] {
     let legacy_scale = legacy_text_scale(font);
     let ts = text_size.max(1.0) * legacy_scale;
     if text.is_empty() || (rich && content_text(text).is_empty()) {
         return [0.0, ts.ceil()];
     }
     let ppp = TEXT_CTX.get().map_or(1.0, |c| c.pixels_per_point());
-    let wrap = if frame_w > 0.0 && frame_w.is_finite() {
-        walk::wrap_width(frame_w, rich, ppp)
-    } else {
-        f32::INFINITY
-    };
-    if let Some((g, has_custom_size)) =
-        read_layout(text, ts, 1.0, 1.0, legacy_scale, wrap, rich, font)
-    {
-        let h = if has_custom_size {
-            g.rect.height().ceil()
-        } else {
-            walk::text_rows_height(g.rows.len(), ts, 1.0).ceil()
-        };
+    let wrap = if frame_w > 0.0 && frame_w.is_finite() { walk::wrap_width(frame_w, rich, ppp) } else { f32::INFINITY };
+    if let Some((g, has_custom_size)) = read_layout(text, ts, 1.0, 1.0, legacy_scale, wrap, rich, font) {
+        let h = if has_custom_size { g.rect.height().ceil() } else { walk::text_rows_height(g.rows.len(), ts, 1.0).ceil() };
         return [g.rect.width().ceil(), h];
     }
     // Pre-first-frame fallback (when no Studio content folder is present).
-    let plain = if rich {
-        Cow::Owned(content_text(text))
-    } else {
-        Cow::Borrowed(text)
-    };
+    let plain = if rich { Cow::Owned(content_text(text)) } else { Cow::Borrowed(text) };
     let char_w = ts * 0.52;
     let max_w = wrap;
     let mut best_w = 0.0f32;
@@ -6811,9 +6232,7 @@ pub(super) fn note_text_face(ctx: &egui::Context, font: &FaceKey, family: &FontF
     let _ = TEXT_CTX.set(ctx.clone());
     let mut m = TEXT_FACES.lock().unwrap_or_else(|e| e.into_inner());
     let m = m.get_or_insert_with(HashMap::new);
-    if (*family != FontFamily::Proportional || !m.contains_key(font))
-        && m.get(font).is_none_or(|(f, e)| f != family || *e != em)
-    {
+    if (*family != FontFamily::Proportional || !m.contains_key(font)) && m.get(font).is_none_or(|(f, e)| f != family || *e != em) {
         m.insert(font.clone(), (family.clone(), em));
         FACES_GEN.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
@@ -6828,9 +6247,7 @@ static FACES_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 /// so their sum moves when either does.)
 pub(crate) fn text_measure_gen() -> u64 {
     use std::sync::atomic::Ordering;
-    MEASURE_GEN
-        .load(Ordering::Acquire)
-        .wrapping_add(FACES_GEN.load(Ordering::Acquire))
+    MEASURE_GEN.load(Ordering::Acquire).wrapping_add(FACES_GEN.load(Ordering::Acquire))
 }
 
 /// Galleys laid out for reads outside the GUI walk (TextBounds, TextFits,
@@ -6840,8 +6257,7 @@ pub(crate) fn text_measure_gen() -> u64 {
 /// read, under the drawing thread's context lock. An entry counts while
 /// the fonts and pixels per point are those it was laid out with
 /// (`MEASURE_GEN`).
-static MEASURED: std::sync::Mutex<Option<HashMap<u64, (u64, Arc<egui::Galley>)>>> =
-    std::sync::Mutex::new(None);
+static MEASURED: std::sync::Mutex<Option<HashMap<u64, (u64, Arc<egui::Galley>)>>> = std::sync::Mutex::new(None);
 static MEASURE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// A font was added: it takes effect at the context's next pass.
 static FONTS_ADDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -6856,10 +6272,7 @@ fn measured_layout(ctx: &egui::Context, mut job: egui::text::LayoutJob) -> Arc<e
     // Defense-in-depth: if `ctx.set_fonts(...)` replaced egui's font definitions
     // before dynamically registered `rbx:*` families were re-added, never pass an
     // unbound `FontFamily::Name` into epaint (which panics in `FontsImpl::font`).
-    let has_named = job
-        .sections
-        .iter()
-        .any(|s| matches!(s.format.font_id.family, FontFamily::Name(_)));
+    let has_named = job.sections.iter().any(|s| matches!(s.format.font_id.family, FontFamily::Name(_)));
     if has_named {
         ctx.fonts(|f| {
             let defs = f.definitions();
@@ -6978,44 +6391,24 @@ pub fn text_bounds_now(d: &Document, r: Ref, size: [f32; 2], ui_scale: f32) -> O
         return Some([0.0, ts]);
     }
     let layout = |ts: f32, wrap: bool| {
-        let max_w = if wrap {
-            walk::wrap_width(size[0].max(1.0), rich && !scaled, ppp)
-        } else {
-            f32::INFINITY
-        };
-        read_layout(
-            &text,
-            ts,
-            line_height,
-            ui_scale,
-            legacy_scale,
-            max_w,
-            rich,
-            &font,
-        )
+        let max_w = if wrap { walk::wrap_width(size[0].max(1.0), rich && !scaled, ppp) } else { f32::INFINITY };
+        read_layout(&text, ts, line_height, ui_scale, legacy_scale, max_w, rich, &font)
     };
     if scaled {
-        let max = tsc.map_or(100.0 * ui_scale.max(1.0), |c| {
-            walk::text_size_bounds(d, c).1.min(100.0)
-        });
+        let max = tsc.map_or(100.0 * ui_scale.max(1.0), |c| walk::text_size_bounds(d, c).1.min(100.0));
         let mut lo = 1i32;
         let mut hi = (max.floor().max(1.0) as i32) + 1;
         while lo + 1 < hi {
             let mid = (lo + hi) / 2;
             let (g, _) = layout(mid as f32, true)?;
             let h = walk::text_rows_height(g.rows.len(), mid as f32, line_height);
-            if !walk::has_mid_word_break(&g)
-                && g.size().x <= walk::wrap_width(size[0], false, ppp)
-                && h <= size[1] + 0.5
-            {
+            if !walk::has_mid_word_break(&g) && g.size().x <= walk::wrap_width(size[0], false, ppp) && h <= size[1] + 0.5 {
                 lo = mid;
             } else {
                 hi = mid;
             }
         }
-        let least = tsc.map_or(lo as f32, |c| {
-            (lo as f32).max(walk::text_size_bounds(d, c).0)
-        });
+        let least = tsc.map_or(lo as f32, |c| (lo as f32).max(walk::text_size_bounds(d, c).0));
         ts = walk::device_text_size(least, 1.0, ppp);
     }
     let (g, has_custom_size) = layout(ts, wrapped || scaled)?;
@@ -7026,29 +6419,9 @@ pub fn text_bounds_now(d: &Document, r: Ref, size: [f32; 2], ui_scale: f32) -> O
     };
     let mut w = g.rect.width();
     // TextTruncate AtEnd on an unwrapped plain line: the cut the walk draws.
-    if !wrapped
-        && !scaled
-        && !rich
-        && !text.contains('\n')
-        && enum_u32(eff_prop(d, r, "TextTruncate")) == Some(1)
-    {
-        if let Some((dots, _)) = read_layout(
-            "\u{2026}",
-            ts,
-            line_height,
-            ui_scale,
-            legacy_scale,
-            f32::INFINITY,
-            false,
-            &font,
-        ) {
-            let ellipsis = dots
-                .job
-                .sections
-                .first()
-                .map_or((dots.rect.width() * ppp).round(), |s| {
-                    walk::ellipsis_px(&s.format, dots.rect.width(), ppp)
-                });
+    if !wrapped && !scaled && !rich && !text.contains('\n') && enum_u32(eff_prop(d, r, "TextTruncate")) == Some(1) {
+        if let Some((dots, _)) = read_layout("\u{2026}", ts, line_height, ui_scale, legacy_scale, f32::INFINITY, false, &font) {
+            let ellipsis = dots.job.sections.first().map_or((dots.rect.width() * ppp).round(), |s| walk::ellipsis_px(&s.format, dots.rect.width(), ppp));
             match walk::at_end_cut(&g, ellipsis, size[0], ppp) {
                 Some(c) => w = c.width,
                 // (a box narrower than the ellipsis shows nothing)
@@ -7109,14 +6482,7 @@ impl Drop for TextUnmeasured {
 struct FaceText;
 
 impl walk::AutoText for FaceText {
-    fn measure_text(
-        &mut self,
-        d: &Document,
-        r: Ref,
-        wrap: f32,
-        scale: f32,
-        clip: f32,
-    ) -> egui::Vec2 {
+    fn measure_text(&mut self, d: &Document, r: Ref, wrap: f32, scale: f32, clip: f32) -> egui::Vec2 {
         if TEXT_UNMEASURED.with(|c| c.get()) {
             return egui::Vec2::ZERO;
         }
@@ -7138,21 +6504,8 @@ impl walk::AutoText for FaceText {
             return egui::vec2(0.0, size);
         }
         let lh = num(d, r, "LineHeight", 1.0);
-        let clip = if rich || !boolp(d, r, "TextWrapped", false) {
-            f32::INFINITY
-        } else {
-            clip
-        };
-        let Some((g, has_custom_size)) = read_layout(
-            &text,
-            size,
-            lh,
-            scale,
-            legacy_scale,
-            walk::wrap_width(wrap.max(1.0), rich, ppp),
-            rich,
-            &font,
-        ) else {
+        let clip = if rich || !boolp(d, r, "TextWrapped", false) { f32::INFINITY } else { clip };
+        let Some((g, has_custom_size)) = read_layout(&text, size, lh, scale, legacy_scale, walk::wrap_width(wrap.max(1.0), rich, ppp), rich, &font) else {
             return egui::vec2(0.0, size);
         };
         let h = if has_custom_size && (lh - 1.0).abs() < 1e-4 {
@@ -7178,72 +6531,31 @@ pub(crate) fn layout_slots(
     let mut store = AssetStore::default();
     let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(size[0], size[1]));
     let mut input = DrawIn {
-        render_state: None,
-        doc: d,
-        cam: &cam,
-        rect,
-        store: &mut store,
-        doc_dir: None,
-        playing: false,
-        fixed_step: true,
-        roots: Roots::View,
+        render_state: None, doc: d, cam: &cam, rect, store: &mut store,
+        doc_dir: None, playing: false, fixed_step: true, roots: Roots::View,
     };
     let mut walk = walk::Walk {
-        gui: &mut gui,
-        ctx: &ctx,
-        input: &mut input,
-        items: Vec::new(),
-        hits: Vec::new(),
-        seq: 0,
-        boxes: Vec::new(),
-        global_z: false,
-        abs_offset: [0.0; 2],
-        screen: None,
-        fullscreen_ext: None,
-        cur: parent,
-        rec: Vec::new(),
-        replaying: 0,
-        table_cells: HashMap::new(),
+        gui: &mut gui, ctx: &ctx, input: &mut input, items: Vec::new(),
+        hits: Vec::new(), seq: 0, boxes: Vec::new(), global_z: false,
+        abs_offset: [0.0; 2], screen: None, fullscreen_ext: None, cur: parent, rec: Vec::new(),
+        replaying: 0, table_cells: HashMap::new(),
     };
     // (the content's local size, as the walk carries it, where the document
     // gives it; else at scale 1 the content's size: lists and grids are laid
     // out in float32 in it as the walk lays them out, `place_children`)
-    let basis =
-        walk::read_content_basis(d, parent).or_else(|| (scale == 1.0).then_some(rect.size()));
+    let basis = walk::read_content_basis(d, parent).or_else(|| (scale == 1.0).then_some(rect.size()));
     let slots = walk.place_children(parent, rect, scale, true, basis);
     (slots, walk.boxes)
 }
 
 /// Grows the requested axes from a resolved box, including a grid cell.
-pub(crate) fn grow_axes(
-    d: &Document,
-    r: Ref,
-    size: [f32; 2],
-    scale: f32,
-    auto: u32,
-    room: f32,
-) -> [f32; 2] {
+pub(crate) fn grow_axes(d: &Document, r: Ref, size: [f32; 2], scale: f32, auto: u32, room: f32) -> [f32; 2] {
     let _styled = enter_styled(d.id);
     let mut sizer = walk::Sizer::new(d, FaceText);
-    let c = sizer.content_size_in(
-        r,
-        egui::vec2(size[0], size[1]),
-        scale,
-        auto,
-        0,
-        egui::vec2(room, f32::INFINITY),
-    );
+    let c = sizer.content_size_in(r, egui::vec2(size[0], size[1]), scale, auto, 0, egui::vec2(room, f32::INFINITY));
     [
-        if auto & 1 != 0 {
-            size[0].max(c.x)
-        } else {
-            size[0]
-        },
-        if auto & 2 != 0 {
-            size[1].max(c.y)
-        } else {
-            size[1]
-        },
+        if auto & 1 != 0 { size[0].max(c.x) } else { size[0] },
+        if auto & 2 != 0 { size[1].max(c.y) } else { size[1] },
     ]
 }
 
@@ -7253,14 +6565,7 @@ pub(crate) fn grow_axes(
 /// AutomaticSize X frame two RenderSteppeds after building it: with the Play
 /// worker the walk's boxes reach scripts a step later, and it read 0).
 /// The walk's rules (`walk::Sizer`) with the text faces available to scripts.
-pub fn auto_grow_now(
-    d: &Document,
-    r: Ref,
-    size: [f32; 2],
-    parent: [f32; 2],
-    position: [f32; 2],
-    scale: f32,
-) -> Option<[f32; 2]> {
+pub fn auto_grow_now(d: &Document, r: Ref, size: [f32; 2], parent: [f32; 2], position: [f32; 2], scale: f32) -> Option<[f32; 2]> {
     let _styled = enter_styled(d.id);
     let auto = enum_u32(eff_prop(d, r, "AutomaticSize")).unwrap_or(0);
     Some(grow_axes(d, r, size, scale, auto, parent[0] - position[0]))
@@ -7271,11 +6576,8 @@ pub fn auto_grow_now(
 #[cfg(test)]
 pub(crate) fn prime_text_measure() {
     let ctx = TEXT_CTX.get_or_init(egui::Context::default).clone();
-    ctx.run_ui(Default::default(), |_| {})
-        .textures_delta
-        .clear();
-    let line = ctx.fonts_mut(|f| f.row_height(&egui::FontId::new(100.0, FontFamily::Proportional)))
-        / 100.0;
+    ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+    let line = ctx.fonts_mut(|f| f.row_height(&egui::FontId::new(100.0, FontFamily::Proportional))) / 100.0;
     let em = rustudio_core::mech::GUI_FONT_EM_PER_TEXT_SIZE / line.max(0.5);
     let mut m = TEXT_FACES.lock().unwrap_or_else(|e| e.into_inner());
     let faces = m.get_or_insert_with(HashMap::new);
@@ -7297,18 +6599,13 @@ mod unbound_font_tests {
     #[test]
     fn measured_layout_falls_back_when_rbx_font_family_is_unbound() {
         let ctx = egui::Context::default();
-        ctx.run_ui(Default::default(), |_| {})
-            .textures_delta
-            .clear();
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
         let mut job = egui::text::LayoutJob::default();
         job.append(
             "Hello",
             0.0,
             egui::TextFormat::simple(
-                egui::FontId::new(
-                    14.0,
-                    FontFamily::Name("rbx:rbxasset://fonts/BuilderSans-Bold.otf".into()),
-                ),
+                egui::FontId::new(14.0, FontFamily::Name("rbx:rbxasset://fonts/BuilderSans-Bold.otf".into())),
                 egui::Color32::WHITE,
             ),
         );
@@ -7320,37 +6617,17 @@ mod unbound_font_tests {
 #[cfg(test)]
 mod ui_fix_tests {
     use super::*;
-    use rbx_dom_weak::types::{
-        Color3, ColorSequence, ColorSequenceKeypoint, NumberSequence, NumberSequenceKeypoint,
-    };
     use rbx_dom_weak::InstanceBuilder;
+    use rbx_dom_weak::types::{Color3, ColorSequence, ColorSequenceKeypoint, NumberSequence, NumberSequenceKeypoint};
 
     #[test]
     fn scrolling_frame_resolves_padding_origin_and_length_from_separate_edges() {
         // Measured child origin under UIScale and fractional scroll at 1x, 1.5x and 2x.
         for (density, y) in [(1.0, 286.154663), (1.5, 286.154663), (2.0, 286.654663)] {
-            let (shift, _) = canvas_axis(
-                42.9,
-                223.79849,
-                None,
-                21.71,
-                0.885,
-                density,
-                [0.029, 0.0],
-                [0.0; 2],
-            );
+            let (shift, _) = canvas_axis(42.9, 223.79849, None, 21.71, 0.885, density, [0.029, 0.0], [0.0; 2]);
             assert_eq!(301.66449 + shift, y);
         }
-        let (_, width) = canvas_axis(
-            102.2,
-            506.36002,
-            None,
-            31.1,
-            1.3,
-            1.5,
-            [0.031, 7.0],
-            [0.0; 2],
-        );
+        let (_, width) = canvas_axis(102.2, 506.36002, None, 31.1, 1.3, 1.5, [0.031, 7.0], [0.0; 2]);
         assert_eq!(width * 1.3, 481.5628357);
     }
 
@@ -7358,12 +6635,8 @@ mod ui_fix_tests {
     fn styled_by_doc_isolates_concurrent_documents() {
         let mut doc_a = Document::new_place();
         let mut doc_b = Document::new_place();
-        let frame_a = doc_a
-            .dom
-            .insert(doc_a.dom.root_ref(), InstanceBuilder::new("Frame"));
-        let frame_b = doc_b
-            .dom
-            .insert(doc_b.dom.root_ref(), InstanceBuilder::new("Frame"));
+        let frame_a = doc_a.dom.insert(doc_a.dom.root_ref(), InstanceBuilder::new("Frame"));
+        let frame_b = doc_b.dom.insert(doc_b.dom.root_ref(), InstanceBuilder::new("Frame"));
         let key = rbx_dom_weak::Ustr::from("BackgroundColor3");
         let col_a = Variant::Color3(Color3::new(0.1, 0.2, 0.3));
         let col_b = Variant::Color3(Color3::new(0.8, 0.7, 0.6));
@@ -7373,17 +6646,11 @@ mod ui_fix_tests {
 
         {
             let _ga = enter_styled(doc_a.id);
-            assert_eq!(
-                eff_prop(&doc_a, frame_a, "BackgroundColor3").as_ref(),
-                Some(&col_a)
-            );
+            assert_eq!(eff_prop(&doc_a, frame_a, "BackgroundColor3").as_ref(), Some(&col_a));
         }
         {
             let _gb = enter_styled(doc_b.id);
-            assert_eq!(
-                eff_prop(&doc_b, frame_b, "BackgroundColor3").as_ref(),
-                Some(&col_b)
-            );
+            assert_eq!(eff_prop(&doc_b, frame_b, "BackgroundColor3").as_ref(), Some(&col_b));
         }
         clear_styled_doc(doc_a.id);
         clear_styled_doc(doc_b.id);
@@ -7417,20 +6684,13 @@ mod ui_fix_tests {
             job.append(
                 "FIGHTERS",
                 0.0,
-                egui::TextFormat::simple(
-                    egui::FontId::new(48.0, FontFamily::Proportional),
-                    Color32::WHITE,
-                ),
+                egui::TextFormat::simple(egui::FontId::new(48.0, FontFamily::Proportional), Color32::WHITE),
             );
             galley_opt = Some(ui.ctx().fonts_mut(|f| f.layout_job(job)));
         });
         out.textures_delta.clear();
         let galley = galley_opt.unwrap();
-        let orig_verts: usize = galley
-            .rows
-            .iter()
-            .map(|r| r.row.visuals.mesh.vertices.len())
-            .sum();
+        let orig_verts: usize = galley.rows.iter().map(|r| r.row.visuals.mesh.vertices.len()).sum();
 
         let mut doc = Document::new_place();
         let g = doc.dom.insert(
@@ -7463,11 +6723,7 @@ mod ui_fix_tests {
         let rect = Rect::from_min_size(Pos2::ZERO, galley.size());
         let grad = Grad::new(&doc, g, rect);
         let colored = recolor_galley_grad(&galley, Pos2::ZERO, &grad);
-        let new_verts: usize = colored
-            .rows
-            .iter()
-            .map(|r| r.row.visuals.mesh.vertices.len())
-            .sum();
+        let new_verts: usize = colored.rows.iter().map(|r| r.row.visuals.mesh.vertices.len()).sum();
         assert!(
             new_verts > orig_verts,
             "sharp UIGradient cuts must subdivide glyph triangles ({new_verts} <= {orig_verts})"

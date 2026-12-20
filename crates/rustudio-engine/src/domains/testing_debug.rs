@@ -75,12 +75,7 @@ fn fire(lua: &Lua, r: Ref, event: &str, arg: Ref) -> mlua::Result<()> {
 fn debugger_for(lua: &Lua, dm: Ref, script: Ref) -> mlua::Result<Ref> {
     let have = st(lua)?.by_script.get(&script).copied();
     if let Some(d) = have {
-        if world(lua)?
-            .d()
-            .dom
-            .get_by_ref(d)
-            .is_some_and(|i| i.parent() == dm)
-        {
+        if world(lua)?.d().dom.get_by_ref(d).is_some_and(|i| i.parent() == dm) {
             return Ok(d);
         }
     }
@@ -200,8 +195,7 @@ pub fn call(
                     .to_str()?
                     .trim()
                     .parse::<f64>()
-                    .map_err(|_| rt_err("Unable to cast string to int"))?
-                    as i32,
+                    .map_err(|_| rt_err("Unable to cast string to int"))? as i32,
                 _ => return Err(rt_err("Argument 1 missing or nil")),
             };
             let ctx = matches!(arg(args, 2), Value::Boolean(true));
@@ -210,12 +204,7 @@ pub fn call(
                     return ret1(inst_value(lua, b)?);
                 }
             }
-            let b = new_object(
-                lua,
-                "DebuggerBreakpoint",
-                &format!("Breakpoint{line}"),
-                this,
-            )?;
+            let b = new_object(lua, "DebuggerBreakpoint", &format!("Breakpoint{line}"), this)?;
             set_props(
                 lua,
                 b,
@@ -232,9 +221,8 @@ pub fn call(
             fire(lua, this, "BreakpointAdded", b)?;
             ret1(inst_value(lua, b)?)
         })(),
-        ("ScriptDebugger", "GetBreakpoints") => {
-            children_of_class(lua, this, "DebuggerBreakpoint").and_then(|v| inst_list(lua, v))
-        }
+        ("ScriptDebugger", "GetBreakpoints") => children_of_class(lua, this, "DebuggerBreakpoint")
+            .and_then(|v| inst_list(lua, v)),
         ("ScriptDebugger", "AddWatch") => (|| {
             let expr = match arg(args, 1) {
                 Value::String(s) => s.to_string_lossy(),
@@ -248,9 +236,8 @@ pub fn call(
             fire(lua, this, "WatchAdded", wch)?;
             ret1(inst_value(lua, wch)?)
         })(),
-        ("ScriptDebugger", "GetWatches") => {
-            children_of_class(lua, this, "DebuggerWatch").and_then(|v| inst_list(lua, v))
-        }
+        ("ScriptDebugger", "GetWatches") => children_of_class(lua, this, "DebuggerWatch")
+            .and_then(|v| inst_list(lua, v)),
         ("ScriptDebugger", "GetWatchValue") => (|| {
             let ok = opt_inst(&arg(args, 1)).is_some_and(|w| {
                 world(lua).is_ok_and(|wd| {
@@ -265,11 +252,8 @@ pub fn call(
             }
             Err(rt_err(PAUSED_ONLY))
         })(),
-        (
-            "ScriptDebugger",
-            "GetStack" | "GetLocals" | "GetGlobals" | "GetUpvalues" | "SetLocal" | "SetGlobal"
-            | "SetUpvalue",
-        ) => Err(rt_err(PAUSED_ONLY)),
+        ("ScriptDebugger", "GetStack" | "GetLocals" | "GetGlobals" | "GetUpvalues" | "SetLocal"
+            | "SetGlobal" | "SetUpvalue") => Err(rt_err(PAUSED_ONLY)),
         _ => return None,
     };
     Some(r)
@@ -297,9 +281,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
 }
 
 pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlua::Result<bool> {
-    if matches!(class, "ScriptDebugger" | "DebuggerBreakpoint")
-        && matches!(key, "Parent" | "parent")
-    {
+    if matches!(class, "ScriptDebugger" | "DebuggerBreakpoint") && matches!(key, "Parent" | "parent") {
         return Err(rt_err(format!("Cannot change Parent of type {class}")));
     }
     Ok(false)
@@ -325,9 +307,7 @@ pub fn step(lua: &Lua, dt: f64) -> mlua::Result<()> {
             .collect()
     };
     for (d, bps, ws) in tracked {
-        let gone = |x: &Ref| {
-            world(lua).is_ok_and(|w| w.d().dom.get_by_ref(*x).is_none_or(|i| i.parent() != d))
-        };
+        let gone = |x: &Ref| world(lua).is_ok_and(|w| w.d().dom.get_by_ref(*x).is_none_or(|i| i.parent() != d));
         let (bgone, bkeep): (Vec<Ref>, Vec<Ref>) = bps.into_iter().partition(|x| gone(x));
         let (wgone, wkeep): (Vec<Ref>, Vec<Ref>) = ws.into_iter().partition(|x| gone(x));
         if bgone.is_empty() && wgone.is_empty() {

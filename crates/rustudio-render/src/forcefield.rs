@@ -133,13 +133,8 @@ pub fn forcefield_bounds(d: &Document, parent: Ref) -> Option<(Vec3, f32)> {
         if !doc::is_a(&desc.class, "BasePart") {
             continue;
         }
-        let Some(xf) = xform_of(d, desc.referent()) else {
-            continue;
-        };
-        let half = vec3_of(d.prop(desc.referent(), "Size"))
-            .unwrap_or(Vec3::ONE)
-            .abs()
-            * 0.5;
+        let Some(xf) = xform_of(d, desc.referent()) else { continue };
+        let half = vec3_of(d.prop(desc.referent(), "Size")).unwrap_or(Vec3::ONE).abs() * 0.5;
         let rx = xf.rot.x_axis.abs();
         let ry = xf.rot.y_axis.abs();
         let rz = xf.rot.z_axis.abs();
@@ -192,9 +187,7 @@ fn phase_for(r: Ref) -> f32 {
 /// - `ForceField.Visible` defaults to `true`; `Visible = false` suppresses drawing.
 /// - Instances outside `Workspace` or parented to non-drawable parents are skipped.
 pub fn collect_forcefields(d: &Document, refs: &[Ref]) -> Vec<ForceFieldDraw> {
-    let Some(ws) = d.workspace() else {
-        return Vec::new();
-    };
+    let Some(ws) = d.workspace() else { return Vec::new() };
     let mut out = Vec::new();
     for &ff in refs {
         if !d.exists(ff) {
@@ -221,11 +214,7 @@ pub fn collect_forcefields(d: &Document, refs: &[Ref]) -> Vec<ForceFieldDraw> {
         if !center.is_finite() || !radius.is_finite() || radius <= 0.0 {
             continue;
         }
-        out.push(ForceFieldDraw {
-            center,
-            radius,
-            phase: phase_for(ff),
-        });
+        out.push(ForceFieldDraw { center, radius, phase: phase_for(ff) });
         if out.len() >= MAX_FORCEFIELDS {
             break;
         }
@@ -322,14 +311,8 @@ fn build_vortex_mesh() -> (Vec<VortexVertex>, Vec<u32>) {
             let (s, c) = phi.sin_cos();
             let p_in = rot * Vec3::new(c * r_in, 0.0, s * r_in) + Vec3::Y * y_off;
             let p_out = rot * Vec3::new(c * r_out, 0.0, s * r_out) + Vec3::Y * y_off;
-            verts.push(VortexVertex {
-                pos: p_in.to_array(),
-                ring: [0.0, ring_i as f32, phi],
-            });
-            verts.push(VortexVertex {
-                pos: p_out.to_array(),
-                ring: [1.0, ring_i as f32, phi],
-            });
+            verts.push(VortexVertex { pos: p_in.to_array(), ring: [0.0, ring_i as f32, phi] });
+            verts.push(VortexVertex { pos: p_out.to_array(), ring: [1.0, ring_i as f32, phi] });
         }
         for seg in 0..VORTEX_RADIAL_SEGS {
             let i = base + seg * 2;
@@ -360,11 +343,7 @@ fn upload_mesh<V: Pod>(
         mapped_at_creation: false,
     });
     queue.write_buffer(&ib, 0, bytemuck::cast_slice(idxs));
-    GpuMesh {
-        vb,
-        ib,
-        indices: idxs.len() as u32,
-    }
+    GpuMesh { vb, ib, indices: idxs.len() as u32 }
 }
 
 const DEPTH_MSAA: &str = r#"
@@ -641,15 +620,7 @@ fn fs_sparkle(in: SparkleVOut) -> @location(0) vec4<f32> {
 
 /// Full WGSL shader source for `samples` (`> 1` uses multisampled depth).
 pub fn shader_source(samples: u32) -> String {
-    format!(
-        "{}{}",
-        if samples > 1 {
-            DEPTH_MSAA
-        } else {
-            DEPTH_SINGLE
-        },
-        SHADER_BODY
-    )
+    format!("{}{}", if samples > 1 { DEPTH_MSAA } else { DEPTH_SINGLE }, SHADER_BODY)
 }
 
 /// GPU render pass drawing `ForceField` instances into the scene HDR target.
@@ -686,9 +657,7 @@ impl ForceFieldPass {
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(
-                            std::mem::size_of::<Params>() as u64
-                        ),
+                        min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<Params>() as u64),
                     },
                     count: None,
                 },
@@ -901,14 +870,8 @@ impl ForceFieldPass {
             label: Some("forcefield"),
             layout: &self.layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(depth),
-                },
+                wgpu::BindGroupEntry { binding: 0, resource: self.params.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(depth) },
             ],
         });
 
@@ -970,9 +933,7 @@ mod tests {
     fn collect_forcefields_visibility_and_workspace_filtering() {
         let mut doc = Document::new_place();
         let ws = doc.workspace().unwrap();
-        let rs = doc
-            .find_child(doc.dom.root_ref(), "ReplicatedStorage")
-            .unwrap();
+        let rs = doc.find_child(doc.dom.root_ref(), "ReplicatedStorage").unwrap();
 
         // Visible by default (property omitted)
         let part_default = doc.dom.insert(
@@ -982,9 +943,7 @@ mod tests {
                 .with_property("CFrame", cf(10.0, 4.0, 0.0))
                 .with_property("Size", v3(2.0, 2.0, 2.0)),
         );
-        let ff_default = doc
-            .dom
-            .insert(part_default, InstanceBuilder::new("ForceField"));
+        let ff_default = doc.dom.insert(part_default, InstanceBuilder::new("ForceField"));
 
         // Explicitly Visible = false -> suppressed
         let part_hidden = doc.dom.insert(
@@ -1049,16 +1008,11 @@ mod tests {
         assert_eq!(sc, Vec3::new(0.0, 2.0, 0.0));
         assert_eq!(tc, Vec3::new(0.0, 6.0, 0.0));
         assert!(sr >= MIN_PART_RADIUS);
-        assert!(
-            tr > sr,
-            "taller BasePart must produce a larger bounding sphere ({tr} vs {sr})"
-        );
+        assert!(tr > sr, "taller BasePart must produce a larger bounding sphere ({tr} vs {sr})");
 
         // 2. R6 character Model: Torso takes anchor priority over HumanoidRootPart,
         //    and standard 5-stud character uses DEFAULT_CHARACTER_RADIUS.
-        let r6 = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("R6"));
+        let r6 = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("R6"));
         doc.dom.insert(
             r6,
             InstanceBuilder::new("Part")
@@ -1074,17 +1028,11 @@ mod tests {
                 .with_property("Size", v3(2.0, 2.0, 1.0)),
         );
         let (rc, rr) = forcefield_bounds(&doc, r6).unwrap();
-        assert_eq!(
-            rc,
-            Vec3::new(5.0, 3.0, 0.0),
-            "Torso takes priority over HumanoidRootPart"
-        );
+        assert_eq!(rc, Vec3::new(5.0, 3.0, 0.0), "Torso takes priority over HumanoidRootPart");
         assert!(rr >= DEFAULT_CHARACTER_RADIUS);
 
         // 3. R15 character Model (UpperTorso, no Torso)
-        let r15 = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("R15"));
+        let r15 = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("R15"));
         doc.dom.insert(
             r15,
             InstanceBuilder::new("Part")
@@ -1104,9 +1052,7 @@ mod tests {
         assert!((r15_rad - DEFAULT_CHARACTER_RADIUS).abs() < 1e-4);
 
         // 4. Generic Model (no Torso/UpperTorso/HRP) wraps its descendant AABB.
-        let generic = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Crate"));
+        let generic = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Crate"));
         doc.dom.insert(
             generic,
             InstanceBuilder::new("Part")
@@ -1121,15 +1067,10 @@ mod tests {
         );
         let (gc, gr) = forcefield_bounds(&doc, generic).unwrap();
         assert_eq!(gc, Vec3::new(-6.0, 2.0, 0.0));
-        assert!(
-            gr > 6.0,
-            "multi-part Model sphere must enclose both parts (got {gr})"
-        );
+        assert!(gr > 6.0, "multi-part Model sphere must enclose both parts (got {gr})");
 
         // 5. Empty Model returns None.
-        let empty = doc
-            .dom
-            .insert(ws, InstanceBuilder::new("Model").with_name("Empty"));
+        let empty = doc.dom.insert(ws, InstanceBuilder::new("Model").with_name("Empty"));
         assert!(forcefield_bounds(&doc, empty).is_none());
     }
 
@@ -1145,14 +1086,10 @@ mod tests {
         ];
         for (label, src, is_gl) in variants {
             if is_gl {
-                assert!(
-                    !src.contains("texture_depth_"),
-                    "gl_shader left depth texture in {label}"
-                );
+                assert!(!src.contains("texture_depth_"), "gl_shader left depth texture in {label}");
             }
-            let module = wgpu::naga::front::wgsl::parse_str(&src).unwrap_or_else(|e| {
-                panic!("WGSL parse failed for {label}: {}", e.emit_to_string(&src))
-            });
+            let module = wgpu::naga::front::wgsl::parse_str(&src)
+                .unwrap_or_else(|e| panic!("WGSL parse failed for {label}: {}", e.emit_to_string(&src)));
             let info = wgpu::naga::valid::Validator::new(
                 wgpu::naga::valid::ValidationFlags::all(),
                 wgpu::naga::valid::Capabilities::all(),

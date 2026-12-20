@@ -110,9 +110,7 @@ fn mobile_grid_metrics(avail_w: f32, compact: bool) -> (usize, MobileCardSize) {
     } else {
         5
     };
-    let w = ((avail - gap * (cols as f32 - 1.0)) / cols as f32)
-        .floor()
-        .max(130.0);
+    let w = ((avail - gap * (cols as f32 - 1.0)) / cols as f32).floor().max(130.0);
     // 1:1 square artwork (full card width × full card width) so Roblox square
     // icons/thumbnails display completely edge-to-edge with zero crop or pillars.
     let thumb_h = w;
@@ -165,17 +163,11 @@ fn cover_uv(tex_size: Vec2, rect: Rect) -> Rect {
         let v_span = (tex_aspect / rect_aspect).clamp(0.05, 1.0);
         // Slightly bias upward (0.44) so character/scene focal points stay centered.
         let v_top = (1.0 - v_span) * 0.44;
-        Rect::from_min_max(
-            Pos2::new(0.0, v_top),
-            Pos2::new(1.0, (v_top + v_span).min(1.0)),
-        )
+        Rect::from_min_max(Pos2::new(0.0, v_top), Pos2::new(1.0, (v_top + v_span).min(1.0)))
     } else {
         let u_span = (rect_aspect / tex_aspect).clamp(0.05, 1.0);
         let u_left = (1.0 - u_span) * 0.5;
-        Rect::from_min_max(
-            Pos2::new(u_left, 0.0),
-            Pos2::new((u_left + u_span).min(1.0), 1.0),
-        )
+        Rect::from_min_max(Pos2::new(u_left, 0.0), Pos2::new((u_left + u_span).min(1.0), 1.0))
     }
 }
 
@@ -188,19 +180,12 @@ fn paint_full_bleed_thumb(
     tex: Option<(egui::TextureId, Vec2)>,
     name: &str,
 ) {
-    let top_cr = CornerRadius {
-        nw: radius,
-        ne: radius,
-        sw: 0,
-        se: 0,
-    };
+    let top_cr = CornerRadius { nw: radius, ne: radius, sw: 0, se: 0 };
     if let Some((tex_id, tex_size)) = tex {
         let uv = cover_uv(tex_size, r);
         p.add(egui::epaint::RectShape::filled(r, top_cr, Color32::WHITE).with_texture(tex_id, uv));
     } else {
-        let h = name
-            .bytes()
-            .fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+        let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
         let hue = (h % 360) as f32 / 360.0;
         let base: Color32 = egui::ecolor::Hsva::new(
             hue,
@@ -218,11 +203,7 @@ fn paint_full_bleed_thumb(
             .take(2)
             .flat_map(|c| c.to_uppercase())
             .collect();
-        let label = if initials.is_empty() {
-            "?".to_string()
-        } else {
-            initials
-        };
+        let label = if initials.is_empty() { "?".to_string() } else { initials };
         p.text(
             r.center(),
             Align2::CENTER_CENTER,
@@ -234,29 +215,18 @@ fn paint_full_bleed_thumb(
     // Crisp hairline separating bright artwork from card footer (important in Light theme).
     p.line_segment(
         [Pos2::new(r.min.x, r.max.y), Pos2::new(r.max.x, r.max.y)],
-        Stroke::new(
-            1.0,
-            theme::divider().gamma_multiply(if theme::is_dark() { 0.45 } else { 0.65 }),
-        ),
+        Stroke::new(1.0, theme::divider().gamma_multiply(if theme::is_dark() { 0.45 } else { 0.65 })),
     );
 }
 
 /// Paints a sleek pill badge overlaid in the top-left of card artwork.
 fn paint_artwork_badge(p: &egui::Painter, thumb: Rect, label: &str, dot_color: Color32) {
     let font = FontId::proportional(10.5);
-    let text_w = p
-        .layout_no_wrap(label.to_string(), font.clone(), Color32::WHITE)
-        .size()
-        .x;
+    let text_w = p.layout_no_wrap(label.to_string(), font.clone(), Color32::WHITE).size().x;
     let w = (text_w + 22.0).min(thumb.width() - 16.0);
     let b = Rect::from_min_size(thumb.min + Vec2::new(8.0, 8.0), Vec2::new(w, 20.0));
     p.rect_filled(b, CornerRadius::same(10), Color32::from_black_alpha(185));
-    p.rect_stroke(
-        b,
-        CornerRadius::same(10),
-        Stroke::new(0.75, Color32::from_white_alpha(45)),
-        StrokeKind::Inside,
-    );
+    p.rect_stroke(b, CornerRadius::same(10), Stroke::new(0.75, Color32::from_white_alpha(45)), StrokeKind::Inside);
     p.circle_filled(Pos2::new(b.min.x + 8.5, b.center().y), 3.0, dot_color);
     let shown = elide(p, label, &font, (w - 18.0).max(16.0));
     p.text(
@@ -332,43 +302,14 @@ fn mobile_add_card(ui: &mut egui::Ui, cs: MobileCardSize) -> egui::Response {
     let p = ui.painter().with_clip_rect(r.expand(2.0));
     let active = resp.hovered() || resp.is_pointer_button_down_on();
     let cr = CornerRadius::same(cs.radius);
-    p.rect_filled(
-        r,
-        cr,
-        if active {
-            card_hover_bg()
-        } else {
-            card_bg().gamma_multiply(0.75)
-        },
-    );
-    dashed_rect(
-        &p,
-        r.shrink(1.5),
-        if active {
-            theme::select()
-        } else {
-            theme::divider()
-        },
-    );
+    p.rect_filled(r, cr, if active { card_hover_bg() } else { card_bg().gamma_multiply(0.75) });
+    dashed_rect(&p, r.shrink(1.5), if active { theme::select() } else { theme::divider() });
 
     let tr = Rect::from_min_size(r.min, Vec2::new(r.width(), cs.thumb_h));
     let center = tr.center();
-    p.circle_filled(
-        center,
-        22.0,
-        if active {
-            theme::accent()
-        } else {
-            accent_tint_bg()
-        },
-    );
+    p.circle_filled(center, 22.0, if active { theme::accent() } else { accent_tint_bg() });
     let icon_col = if active { accent_fg() } else { theme::accent() };
-    ti::paint(
-        &p,
-        Rect::from_center_size(center, Vec2::splat(20.0)),
-        "plus",
-        icon_col,
-    );
+    ti::paint(&p, Rect::from_center_size(center, Vec2::splat(20.0)), "plus", icon_col);
 
     let pad_x = 10.0;
     let max_text_w = (r.width() - pad_x * 2.0).max(40.0);
@@ -418,22 +359,9 @@ fn action_button(
         };
         (fill, accent_fg(), accent_fg(), Stroke::NONE)
     } else {
-        let fill = if active {
-            card_hover_bg()
-        } else {
-            secondary_btn_bg()
-        };
-        let border = if active {
-            theme::select()
-        } else {
-            theme::divider()
-        };
-        (
-            fill,
-            theme::text(),
-            theme::text_dim(),
-            Stroke::new(1.0, border),
-        )
+        let fill = if active { card_hover_bg() } else { secondary_btn_bg() };
+        let border = if active { theme::select() } else { theme::divider() };
+        (fill, theme::text(), theme::text_dim(), Stroke::new(1.0, border))
     };
     p.rect_filled(r, cr, bg);
     if stroke != Stroke::NONE {
@@ -447,10 +375,7 @@ fn action_button(
     let text_w = p.layout_no_wrap(shown.clone(), font.clone(), fg).size().x;
     let total_w = icon_sz + gap + text_w;
     let start_x = r.center().x - total_w * 0.5;
-    let icon_rect = Rect::from_center_size(
-        Pos2::new(start_x + icon_sz * 0.5, r.center().y),
-        Vec2::splat(icon_sz),
-    );
+    let icon_rect = Rect::from_center_size(Pos2::new(start_x + icon_sz * 0.5, r.center().y), Vec2::splat(icon_sz));
     ti::paint(p, icon_rect, icon, icon_col);
     p.text(
         Pos2::new(start_x + icon_sz + gap, r.center().y),
@@ -468,11 +393,7 @@ fn action_button(
 /// Draws a capsule filter pill (`34dp` tall).
 fn filter_pill(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     let font = FontId::proportional(13.0);
-    let text_w = ui
-        .painter()
-        .layout_no_wrap(label.to_string(), font.clone(), theme::text())
-        .size()
-        .x;
+    let text_w = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::text()).size().x;
     let w = (text_w + 26.0).max(52.0);
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 34.0), Sense::click());
     let p = ui.painter();
@@ -486,23 +407,10 @@ fn filter_pill(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response
         p.rect_stroke(
             r,
             cr,
-            Stroke::new(
-                1.0,
-                if active {
-                    theme::select()
-                } else {
-                    card_border()
-                },
-            ),
+            Stroke::new(1.0, if active { theme::select() } else { card_border() }),
             StrokeKind::Inside,
         );
-        p.text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            label,
-            font,
-            theme::text(),
-        );
+        p.text(r.center(), Align2::CENTER_CENTER, label, font, theme::text());
     }
     if active {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -515,11 +423,7 @@ fn mobile_loading_footer(ui: &mut egui::Ui, label: &str) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         let font = FontId::proportional(13.0);
-        let tw = ui
-            .painter()
-            .layout_no_wrap(label.to_string(), font, theme::text_dim())
-            .size()
-            .x;
+        let tw = ui.painter().layout_no_wrap(label.to_string(), font, theme::text_dim()).size().x;
         let total = 16.0 + 8.0 + tw;
         let pad = ((ui.available_width() - total) * 0.5).max(0.0);
         ui.add_space(pad);
@@ -543,38 +447,14 @@ fn section_heading(ui: &mut egui::Ui, title: &str, count: Option<String>, group_
             let (ir, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
             crate::group_icons::paint(ui, ir, gid);
         }
-        ui.label(
-            RichText::new(title)
-                .size(16.0)
-                .strong()
-                .color(theme::text()),
-        );
+        ui.label(RichText::new(title).size(16.0).strong().color(theme::text()));
         if let Some(n) = count {
             let font = FontId::proportional(11.5);
-            let tw = ui
-                .painter()
-                .layout_no_wrap(n.clone(), font.clone(), theme::text_dim())
-                .size()
-                .x;
-            let (br, _) =
-                ui.allocate_exact_size(Vec2::new((tw + 14.0).max(24.0), 20.0), Sense::hover());
+            let tw = ui.painter().layout_no_wrap(n.clone(), font.clone(), theme::text_dim()).size().x;
+            let (br, _) = ui.allocate_exact_size(Vec2::new((tw + 14.0).max(24.0), 20.0), Sense::hover());
             let p = ui.painter();
-            p.rect_filled(
-                br,
-                CornerRadius::same(10),
-                if theme::is_dark() {
-                    theme::panel_alt()
-                } else {
-                    theme::panel_dark()
-                },
-            );
-            p.text(
-                br.center(),
-                Align2::CENTER_CENTER,
-                n,
-                font,
-                theme::text_dim(),
-            );
+            p.rect_filled(br, CornerRadius::same(10), if theme::is_dark() { theme::panel_alt() } else { theme::panel_dark() });
+            p.text(br.center(), Align2::CENTER_CENTER, n, font, theme::text_dim());
         }
     });
     ui.add_space(10.0);
@@ -604,21 +484,10 @@ fn empty_state_card(
                 ui.set_width((max_w - 40.0).max(180.0));
                 ui.vertical_centered(|ui| {
                     let (ir, _) = ui.allocate_exact_size(Vec2::splat(52.0), Sense::hover());
-                    ui.painter()
-                        .circle_filled(ir.center(), 26.0, accent_tint_bg());
-                    ti::paint(
-                        ui.painter(),
-                        Rect::from_center_size(ir.center(), Vec2::splat(24.0)),
-                        icon,
-                        theme::accent(),
-                    );
+                    ui.painter().circle_filled(ir.center(), 26.0, accent_tint_bg());
+                    ti::paint(ui.painter(), Rect::from_center_size(ir.center(), Vec2::splat(24.0)), icon, theme::accent());
                     ui.add_space(12.0);
-                    ui.label(
-                        RichText::new(title)
-                            .size(16.0)
-                            .strong()
-                            .color(theme::text()),
-                    );
+                    ui.label(RichText::new(title).size(16.0).strong().color(theme::text()));
                     ui.add_space(6.0);
                     ui.add(
                         egui::Label::new(RichText::new(body).size(13.5).color(theme::text_dim()))
@@ -642,15 +511,8 @@ fn paint_right_fade(p: &egui::Painter, rect: Rect, bg: Color32) {
         let t = (i + 1) as f32 / steps as f32;
         let a = (t * t * 245.0).round() as u8;
         let x0 = rect.max.x - fade_w + i as f32 * step_w;
-        let band = Rect::from_min_max(
-            Pos2::new(x0, rect.min.y),
-            Pos2::new(x0 + step_w + 0.5, rect.max.y),
-        );
-        p.rect_filled(
-            band,
-            CornerRadius::ZERO,
-            Color32::from_rgba_unmultiplied(r, g, b, a),
-        );
+        let band = Rect::from_min_max(Pos2::new(x0, rect.min.y), Pos2::new(x0 + step_w + 0.5, rect.max.y));
+        p.rect_filled(band, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(r, g, b, a));
     }
 }
 
@@ -681,12 +543,16 @@ impl Editor {
         if portrait {
             // ── Portrait Top Chrome: Brand + Refresh + Account, Search Pill, Section Tabs ──
             egui::Panel::top("start_mobile_top")
-                .frame(Frame::new().fill(bar_bg()).inner_margin(Margin {
-                    left: clamp_i8(left_inset.max(side_pad)),
-                    right: clamp_i8(right_inset.max(side_pad)),
-                    top: clamp_i8(top_inset + 10.0),
-                    bottom: 0,
-                }))
+                .frame(
+                    Frame::new()
+                        .fill(bar_bg())
+                        .inner_margin(Margin {
+                            left: clamp_i8(left_inset.max(side_pad)),
+                            right: clamp_i8(right_inset.max(side_pad)),
+                            top: clamp_i8(top_inset + 10.0),
+                            bottom: 0,
+                        }),
+                )
                 .show_separator_line(true)
                 .show(ui, |ui| {
                     self.mobile_header_row(ui, compact, None, todo);
@@ -703,12 +569,16 @@ impl Editor {
                 bottom_inset.max(10.0)
             };
             egui::Panel::bottom("start_mobile_url")
-                .frame(Frame::new().fill(bar_bg()).inner_margin(Margin {
-                    left: clamp_i8(left_inset.max(side_pad)),
-                    right: clamp_i8(right_inset.max(side_pad)),
-                    top: 10,
-                    bottom: clamp_i8(bottom_pad),
-                }))
+                .frame(
+                    Frame::new()
+                        .fill(bar_bg())
+                        .inner_margin(Margin {
+                            left: clamp_i8(left_inset.max(side_pad)),
+                            right: clamp_i8(right_inset.max(side_pad)),
+                            top: 10,
+                            bottom: clamp_i8(bottom_pad),
+                        }),
+                )
                 .show_separator_line(true)
                 .show(ui, |ui| {
                     self.mobile_url_bar(ui, todo);
@@ -720,12 +590,16 @@ impl Editor {
             let top_left_pad = left_inset.max(16.0);
             let brand_slot_w = (rail_w + 16.0 - top_left_pad).max(140.0);
             egui::Panel::top("start_mobile_top")
-                .frame(Frame::new().fill(bar_bg()).inner_margin(Margin {
-                    left: clamp_i8(top_left_pad),
-                    right: clamp_i8(right_inset.max(16.0)),
-                    top: clamp_i8(top_inset + 8.0),
-                    bottom: 8,
-                }))
+                .frame(
+                    Frame::new()
+                        .fill(bar_bg())
+                        .inner_margin(Margin {
+                            left: clamp_i8(top_left_pad),
+                            right: clamp_i8(right_inset.max(16.0)),
+                            top: clamp_i8(top_inset + 8.0),
+                            bottom: 8,
+                        }),
+                )
                 .show_separator_line(true)
                 .show(ui, |ui| {
                     self.mobile_header_row(ui, false, Some(brand_slot_w), todo);
@@ -735,12 +609,16 @@ impl Editor {
             egui::Panel::left("start_mobile_rail")
                 .exact_size(rail_w)
                 .resizable(false)
-                .frame(Frame::new().fill(bar_bg()).inner_margin(Margin {
-                    left: clamp_i8(left_inset.max(12.0)),
-                    right: 12,
-                    top: if compact_h { 10 } else { 12 },
-                    bottom: clamp_i8(bottom_inset.max(if compact_h { 10.0 } else { 12.0 })),
-                }))
+                .frame(
+                    Frame::new()
+                        .fill(bar_bg())
+                        .inner_margin(Margin {
+                            left: clamp_i8(left_inset.max(12.0)),
+                            right: 12,
+                            top: if compact_h { 10 } else { 12 },
+                            bottom: clamp_i8(bottom_inset.max(if compact_h { 10.0 } else { 12.0 })),
+                        }),
+                )
                 .show_separator_line(true)
                 .show(ui, |ui| {
                     self.mobile_landscape_rail(ui, compact_h, &visible_groups, todo);
@@ -748,11 +626,7 @@ impl Editor {
         }
 
         // ── Main Scrollable Content Area ──
-        let body_left = if portrait {
-            left_inset.max(side_pad)
-        } else {
-            16.0
-        };
+        let body_left = if portrait { left_inset.max(side_pad) } else { 16.0 };
         let body_right = right_inset.max(if portrait { side_pad } else { 16.0 });
         let body_bottom = if portrait { 0.0 } else { bottom_inset.max(8.0) };
         egui::CentralPanel::default()
@@ -954,26 +828,11 @@ impl Editor {
                     );
                     let active = !busy && (rresp.hovered() || rresp.is_pointer_button_down_on());
                     let p = ui.painter();
-                    p.circle_filled(
-                        rr.center(),
-                        18.0,
-                        if active {
-                            card_hover_bg()
-                        } else {
-                            secondary_btn_bg()
-                        },
-                    );
+                    p.circle_filled(rr.center(), 18.0, if active { card_hover_bg() } else { secondary_btn_bg() });
                     p.circle_stroke(
                         rr.center(),
                         18.0,
-                        Stroke::new(
-                            1.0,
-                            if active {
-                                theme::select()
-                            } else {
-                                card_border()
-                            },
-                        ),
+                        Stroke::new(1.0, if active { theme::select() } else { card_border() }),
                     );
                     if busy {
                         let spin_rect = Rect::from_center_size(rr.center(), Vec2::splat(16.0));
@@ -1026,11 +885,7 @@ impl Editor {
         let font = FontId::proportional(13.0);
         let max_label_w = if compact { 72.0 } else { 118.0 };
         let shown = elide(ui.painter(), &short_name, &font, max_label_w);
-        let text_w = ui
-            .painter()
-            .layout_no_wrap(shown.clone(), font.clone(), theme::text())
-            .size()
-            .x;
+        let text_w = ui.painter().layout_no_wrap(shown.clone(), font.clone(), theme::text()).size().x;
         let has_avatar = signed && self.game.account.active_id().is_some();
         let lead_w = if has_avatar { 26.0 } else { 16.0 };
         let pill_w = (lead_w + 8.0 + text_w + 18.0).max(if signed { 84.0 } else { 88.0 });
@@ -1040,42 +895,14 @@ impl Editor {
         let p = ui.painter();
 
         if !signed && !checking {
-            p.rect_filled(
-                r,
-                cr,
-                if active {
-                    theme::accent().gamma_multiply(0.9)
-                } else {
-                    accent_tint_bg()
-                },
-            );
-            p.rect_stroke(
-                r,
-                cr,
-                Stroke::new(1.0, theme::accent().gamma_multiply(0.55)),
-                StrokeKind::Inside,
-            );
+            p.rect_filled(r, cr, if active { theme::accent().gamma_multiply(0.9) } else { accent_tint_bg() });
+            p.rect_stroke(r, cr, Stroke::new(1.0, theme::accent().gamma_multiply(0.55)), StrokeKind::Inside);
         } else {
-            p.rect_filled(
-                r,
-                cr,
-                if active {
-                    card_hover_bg()
-                } else {
-                    secondary_btn_bg()
-                },
-            );
+            p.rect_filled(r, cr, if active { card_hover_bg() } else { secondary_btn_bg() });
             p.rect_stroke(
                 r,
                 cr,
-                Stroke::new(
-                    1.0,
-                    if active {
-                        theme::select()
-                    } else {
-                        card_border()
-                    },
-                ),
+                Stroke::new(1.0, if active { theme::select() } else { card_border() }),
                 StrokeKind::Inside,
             );
         }
@@ -1083,23 +910,13 @@ impl Editor {
         let mut x = r.min.x + if has_avatar { 5.0 } else { 11.0 };
         if let (true, Some(uid)) = (signed, self.game.account.active_id()) {
             let av_rect = Rect::from_min_size(Pos2::new(x, r.center().y - 13.0), Vec2::splat(26.0));
-            let uname = self
-                .game
-                .account
-                .profile()
-                .map(|pr| pr.name.as_str())
-                .unwrap_or("");
+            let uname = self.game.account.profile().map(|pr| pr.name.as_str()).unwrap_or("");
             self.game.account.paint_head(ui, av_rect, uid, uname);
             x = av_rect.max.x + 8.0;
         } else {
-            let icon_rect =
-                Rect::from_center_size(Pos2::new(x + 7.0, r.center().y), Vec2::splat(15.0));
+            let icon_rect = Rect::from_center_size(Pos2::new(x + 7.0, r.center().y), Vec2::splat(15.0));
             let col = if !signed && !checking {
-                if active {
-                    accent_fg()
-                } else {
-                    theme::accent()
-                }
+                if active { accent_fg() } else { theme::accent() }
             } else {
                 theme::text_dim()
             };
@@ -1107,11 +924,7 @@ impl Editor {
             x += 20.0;
         }
         let text_col = if !signed && !checking {
-            if active {
-                accent_fg()
-            } else {
-                theme::accent()
-            }
+            if active { accent_fg() } else { theme::accent() }
         } else {
             theme::text()
         };
@@ -1167,17 +980,12 @@ impl Editor {
                                 .desired_width(edit_w),
                         );
                         if has_text {
-                            let (xr, xresp) =
-                                ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+                            let (xr, xresp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
                             let p = ui.painter();
                             p.circle_filled(
                                 xr.center(),
                                 10.0,
-                                if xresp.hovered() {
-                                    card_hover_bg()
-                                } else {
-                                    theme::panel_alt()
-                                },
+                                if xresp.hovered() { card_hover_bg() } else { theme::panel_alt() },
                             );
                             ti::paint(
                                 p,
@@ -1247,17 +1055,9 @@ impl Editor {
                         let p = ui.painter();
                         if active && !selected {
                             let hl = r.shrink2(Vec2::new(2.0, 5.0));
-                            p.rect_filled(
-                                hl,
-                                CornerRadius::same(8),
-                                card_hover_bg().gamma_multiply(0.6),
-                            );
+                            p.rect_filled(hl, CornerRadius::same(8), card_hover_bg().gamma_multiply(0.6));
                         }
-                        let fg = if selected {
-                            theme::text()
-                        } else {
-                            theme::text_dim()
-                        };
+                        let fg = if selected { theme::text() } else { theme::text_dim() };
                         let text_pos = Pos2::new(r.center().x, r.center().y - 1.0);
                         p.text(text_pos, Align2::CENTER_CENTER, *label, font.clone(), fg);
                         if selected {
@@ -1322,8 +1122,7 @@ impl Editor {
                 if action_button(ui, Vec2::new(sec_w, h), "file", "File", false).clicked() {
                     todo.push(Do::OpenFile(None));
                 }
-                if action_button(ui, Vec2::new(sec_w, h), "folder-open", "Folder", false).clicked()
-                {
+                if action_button(ui, Vec2::new(sec_w, h), "folder-open", "Folder", false).clicked() {
                     todo.push(Do::OpenFolder);
                 }
             } else {
@@ -1364,9 +1163,7 @@ impl Editor {
                 if action_button(ui, Vec2::new(half, sec_h), "file", "File", false).clicked() {
                     todo.push(Do::OpenFile(None));
                 }
-                if action_button(ui, Vec2::new(half, sec_h), "folder-open", "Folder", false)
-                    .clicked()
-                {
+                if action_button(ui, Vec2::new(half, sec_h), "folder-open", "Folder", false).clicked() {
                     todo.push(Do::OpenFolder);
                 }
             });
@@ -1405,10 +1202,8 @@ impl Editor {
                 }
                 if !visible_groups.is_empty() {
                     ui.add_space(4.0);
-                    let all_sel = self.start.mobile_tab == MobileTab::Groups
-                        && self.start.mobile_group.is_none();
-                    if rail_nav_row(ui, w, row_h, Some("users"), None, "Groups", all_sel).clicked()
-                    {
+                    let all_sel = self.start.mobile_tab == MobileTab::Groups && self.start.mobile_group.is_none();
+                    if rail_nav_row(ui, w, row_h, Some("users"), None, "Groups", all_sel).clicked() {
                         self.start.mobile_tab = MobileTab::Groups;
                         self.start.mobile_group = None;
                     }
@@ -1430,10 +1225,7 @@ impl Editor {
             ui.add_space(6.0);
             let (sep_r, _) = ui.allocate_exact_size(Vec2::new(w, 1.0), Sense::hover());
             ui.painter().line_segment(
-                [
-                    Pos2::new(sep_r.min.x, sep_r.center().y),
-                    Pos2::new(sep_r.max.x, sep_r.center().y),
-                ],
+                [Pos2::new(sep_r.min.x, sep_r.center().y), Pos2::new(sep_r.max.x, sep_r.center().y)],
                 Stroke::new(1.0, card_border()),
             );
         });
@@ -1455,12 +1247,7 @@ impl Editor {
             .fill(input_bg())
             .stroke(stroke)
             .corner_radius(cr)
-            .inner_margin(Margin {
-                left: 12,
-                right: 5,
-                top: 0,
-                bottom: 0,
-            })
+            .inner_margin(Margin { left: 12, right: 5, top: 0, bottom: 0 })
             .show(ui, |ui| {
                 let inner_w = (avail_w - 17.0).max(120.0);
                 ui.allocate_ui_with_layout(
@@ -1472,11 +1259,7 @@ impl Editor {
                             ui.painter(),
                             ir,
                             "link",
-                            if focused {
-                                theme::accent()
-                            } else {
-                                theme::text_dim()
-                            },
+                            if focused { theme::accent() } else { theme::text_dim() },
                         );
                         ui.add_space(4.0);
                         let btn_w = 68.0;
@@ -1495,11 +1278,7 @@ impl Editor {
                         ui.add_space(4.0);
                         let (br, bresp) = ui.allocate_exact_size(
                             Vec2::new(btn_w, 34.0),
-                            if ready {
-                                Sense::click()
-                            } else {
-                                Sense::hover()
-                            },
+                            if ready { Sense::click() } else { Sense::hover() },
                         );
                         let p = ui.painter();
                         let bcr = CornerRadius::same(9);
@@ -1524,20 +1303,9 @@ impl Editor {
                         };
                         p.rect_filled(br, bcr, bg);
                         if !ready {
-                            p.rect_stroke(
-                                br,
-                                bcr,
-                                Stroke::new(1.0, card_border()),
-                                StrokeKind::Inside,
-                            );
+                            p.rect_stroke(br, bcr, Stroke::new(1.0, card_border()), StrokeKind::Inside);
                         }
-                        p.text(
-                            br.center(),
-                            Align2::CENTER_CENTER,
-                            "Open",
-                            FontId::proportional(13.5),
-                            fg,
-                        );
+                        p.text(br.center(), Align2::CENTER_CENTER, "Open", FontId::proportional(13.5), fg);
                         if ready && bresp.hovered() {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
@@ -1568,22 +1336,13 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width(modal_w);
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Open by Place ID or URL")
-                            .size(16.0)
-                            .strong()
-                            .color(theme::text()),
-                    );
+                    ui.label(RichText::new("Open by Place ID or URL").size(16.0).strong().color(theme::text()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (xr, xresp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
                         ui.painter().circle_filled(
                             xr.center(),
                             14.0,
-                            if xresp.hovered() {
-                                card_hover_bg()
-                            } else {
-                                secondary_btn_bg()
-                            },
+                            if xresp.hovered() { card_hover_bg() } else { secondary_btn_bg() },
                         );
                         ti::paint(
                             ui.painter(),
@@ -1635,9 +1394,7 @@ impl Editor {
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(
-                        egui::Label::new(RichText::new(e).size(13.0).color(theme::error())).wrap(),
-                    );
+                    ui.add(egui::Label::new(RichText::new(e).size(13.0).color(theme::error())).wrap());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (xr, xresp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
                         ti::paint(
@@ -1665,19 +1422,14 @@ impl Editor {
         let tab = self.start.template_tab;
         let mine = self.start.tpl_mine;
         let entries = self.start.tpl.entries(&self.start.templates);
-        let hidden_n = entries
-            .iter()
-            .filter(|e| self.start.tpl.is_hidden(e))
-            .count();
+        let hidden_n = entries.iter().filter(|e| self.start.tpl.is_hidden(e)).count();
         let has_custom = !self.start.tpl.custom.is_empty();
 
         let mut available: Vec<Entry> = Vec::with_capacity(entries.len());
         let mut signed_out_hidden = 0usize;
         for e in entries {
             let ok = match &e {
-                Entry::Roblox(t) => {
-                    signed_in || self.start.template_available_signed_out(t.place_id)
-                }
+                Entry::Roblox(t) => signed_in || self.start.template_available_signed_out(t.place_id),
                 Entry::Custom(_) => true,
             };
             if ok {
@@ -1783,11 +1535,7 @@ impl Editor {
         }
 
         if let Some((note, err)) = &self.start.tpl_note {
-            ui.label(RichText::new(note).size(13.0).color(if *err {
-                theme::warn()
-            } else {
-                theme::text_dim()
-            }));
+            ui.label(RichText::new(note).size(13.0).color(if *err { theme::warn() } else { theme::text_dim() }));
             ui.add_space(8.0);
         }
 
@@ -1802,9 +1550,7 @@ impl Editor {
                 "No templates here",
                 "Try switching categories or resetting hidden templates.",
                 |ui| {
-                    if action_button(ui, Vec2::new(148.0, 40.0), "layout-grid", "Show All", true)
-                        .clicked()
-                    {
+                    if action_button(ui, Vec2::new(148.0, 40.0), "layout-grid", "Show All", true).clicked() {
                         todo.push(Do::TemplateTab(None));
                     }
                 },
@@ -1821,18 +1567,7 @@ impl Editor {
             }
             self.mobile_template_card(ui, &list[i], cs, todo);
         });
-        self.mobile_lazy_advance(
-            ui,
-            &tpl_key,
-            cols,
-            cs,
-            shown,
-            list.len(),
-            None,
-            false,
-            false,
-            todo,
-        );
+        self.mobile_lazy_advance(ui, &tpl_key, cols, cs, shown, list.len(), None, false, false, todo);
 
         if !signed_in && !checking && signed_out_hidden > 0 {
             ui.add_space(4.0);
@@ -1844,8 +1579,7 @@ impl Editor {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let (ir, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
-                        ui.painter()
-                            .circle_filled(ir.center(), 15.0, accent_tint_bg());
+                        ui.painter().circle_filled(ir.center(), 15.0, accent_tint_bg());
                         ti::paint(
                             ui.painter(),
                             Rect::from_center_size(ir.center(), Vec2::splat(15.0)),
@@ -1867,9 +1601,7 @@ impl Editor {
                             );
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if action_button(ui, Vec2::new(84.0, 34.0), "user", "Sign in", true)
-                                .clicked()
-                            {
+                            if action_button(ui, Vec2::new(84.0, 34.0), "user", "Sign in", true).clicked() {
                                 todo.push(Do::Account);
                             }
                         });
@@ -1888,11 +1620,7 @@ impl Editor {
         let key = e.key();
         let (r, resp) = ui.allocate_exact_size(Vec2::new(cs.w, cs.h), Sense::click());
         let thumb: Option<(egui::TextureId, Vec2)> = match e {
-            Entry::Roblox(t) => self
-                .start
-                .icons
-                .get(&t.universe_id)
-                .map(|x| (x.id(), x.size_vec2())),
+            Entry::Roblox(t) => self.start.icons.get(&t.universe_id).map(|x| (x.id(), x.size_vec2())),
             Entry::Custom(c) => c
                 .thumb
                 .clone()
@@ -1907,11 +1635,7 @@ impl Editor {
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "My Template".into()),
         };
-        let renaming = self
-            .start
-            .tpl_rename
-            .as_ref()
-            .is_some_and(|(k, _)| *k == key);
+        let renaming = self.start.tpl_rename.as_ref().is_some_and(|(k, _)| *k == key);
         let active = resp.hovered() || resp.is_pointer_button_down_on();
         let title = if renaming { "" } else { e.name() };
         paint_mobile_card(ui, r, cs, active, title, &sub, |p, tr| {
@@ -1940,11 +1664,7 @@ impl Editor {
                 te.request_focus();
             }
             if te.lost_focus() {
-                let name = if escape {
-                    e.name().to_string()
-                } else {
-                    text.clone()
-                };
+                let name = if escape { e.name().to_string() } else { text.clone() };
                 todo.push(Do::TemplateRename(k, name));
             }
         }
@@ -1994,12 +1714,8 @@ impl Editor {
             }
             if matches!(e, Entry::Custom(_)) {
                 let armed = self.start.tpl_remove.as_deref() == Some(key.as_str());
-                let label = RichText::new(if armed {
-                    "Tap again to remove"
-                } else {
-                    "Remove…"
-                })
-                .color(theme::error());
+                let label = RichText::new(if armed { "Tap again to remove" } else { "Remove…" })
+                    .color(theme::error());
                 if ui.button(label).clicked() {
                     todo.push(Do::TemplateRemove(key.clone()));
                     if armed {
@@ -2027,15 +1743,7 @@ impl Editor {
                 "No recent places yet",
                 "Places you open from Roblox will appear here for one-tap access.",
                 |ui| {
-                    if action_button(
-                        ui,
-                        Vec2::new(172.0, 42.0),
-                        "layout-grid",
-                        "Browse Templates",
-                        true,
-                    )
-                    .clicked()
-                    {
+                    if action_button(ui, Vec2::new(172.0, 42.0), "layout-grid", "Browse Templates", true).clicked() {
                         self.start.mobile_tab = MobileTab::Templates;
                     }
                 },
@@ -2050,12 +1758,7 @@ impl Editor {
     /// lean initial batch + small offscreen buffer renders up front).
     fn mobile_lazy_count(&self, key: &str, cols: usize, total: usize) -> usize {
         let initial = (cols * 3).max(6);
-        let cur = self
-            .start
-            .mobile_revealed
-            .get(key)
-            .copied()
-            .unwrap_or(initial);
+        let cur = self.start.mobile_revealed.get(key).copied().unwrap_or(initial);
         cur.max(initial).min(total)
     }
 
@@ -2122,11 +1825,7 @@ impl Editor {
             } else {
                 format!("Opened {}", ago(now, recent[i].opened_at))
             };
-            let icon = self
-                .start
-                .icons
-                .get(&o.universe_id)
-                .map(|t| (t.id(), t.size_vec2()));
+            let icon = self.start.icons.get(&o.universe_id).map(|t| (t.id(), t.size_vec2()));
             let r = mobile_card(ui, cs, &o.name, &sub, |p, rect| {
                 paint_full_bleed_thumb(p, rect, cs.radius, icon, &o.name);
                 if is_sub_place {
@@ -2170,18 +1869,7 @@ impl Editor {
             self.start_icons(missing);
         }
         if !unbounded {
-            self.mobile_lazy_advance(
-                ui,
-                "recent",
-                cols,
-                cs,
-                shown,
-                recent.len(),
-                None,
-                false,
-                false,
-                todo,
-            );
+            self.mobile_lazy_advance(ui, "recent", cols, cs, shown, recent.len(), None, false, false, todo);
         }
     }
 
@@ -2212,26 +1900,10 @@ impl Editor {
             Some(Err(e)) => {
                 empty_state_card(ui, empty_icon, title, e, |ui| {
                     if !self.game.account.signed_in() && !self.game.account.checking() {
-                        if action_button(
-                            ui,
-                            Vec2::new(172.0, 42.0),
-                            "user",
-                            "Sign in to Roblox",
-                            true,
-                        )
-                        .clicked()
-                        {
+                        if action_button(ui, Vec2::new(172.0, 42.0), "user", "Sign in to Roblox", true).clicked() {
                             todo.push(Do::Account);
                         }
-                    } else if action_button(
-                        ui,
-                        Vec2::new(132.0, 40.0),
-                        "refresh",
-                        "Try Again",
-                        false,
-                    )
-                    .clicked()
-                    {
+                    } else if action_button(ui, Vec2::new(132.0, 40.0), "refresh", "Try Again", false).clicked() {
                         todo.push(Do::Refresh);
                     }
                 });
@@ -2241,9 +1913,7 @@ impl Editor {
                     self.mobile_loading_card(ui, title);
                 } else {
                     empty_state_card(ui, empty_icon, empty_title, empty_body, |ui| {
-                        if action_button(ui, Vec2::new(152.0, 42.0), "plus", "New Place", true)
-                            .clicked()
-                        {
+                        if action_button(ui, Vec2::new(152.0, 42.0), "plus", "New Place", true).clicked() {
                             todo.push(Do::Template(self.start.default_template()));
                         }
                     });
@@ -2266,23 +1936,27 @@ impl Editor {
         if self.game.account.signed_in() {
             self.mobile_loading_card(ui, title);
         } else if self.game.account.checking() {
-            empty_state_card(ui, icon, title, "Checking your Roblox session…", |ui| {
-                ui.spinner();
-            });
+            empty_state_card(
+                ui,
+                icon,
+                title,
+                "Checking your Roblox session…",
+                |ui| {
+                    ui.spinner();
+                },
+            );
         } else {
-            empty_state_card(ui, icon, title, &signed_out(), |ui| {
-                if action_button(
-                    ui,
-                    Vec2::new(176.0, 44.0),
-                    "user",
-                    "Sign in to Roblox",
-                    true,
-                )
-                .clicked()
-                {
-                    todo.push(Do::Account);
-                }
-            });
+            empty_state_card(
+                ui,
+                icon,
+                title,
+                &signed_out(),
+                |ui| {
+                    if action_button(ui, Vec2::new(176.0, 44.0), "user", "Sign in to Roblox", true).clicked() {
+                        todo.push(Do::Account);
+                    }
+                },
+            );
         }
     }
 
@@ -2384,30 +2058,13 @@ impl Editor {
                 .lists
                 .get(&src)
                 .map_or((false, false), |p| (p.more, p.loading));
-            self.mobile_lazy_advance(
-                ui,
-                key,
-                cols,
-                cs,
-                shown,
-                exps.len(),
-                Some(src),
-                more,
-                loading,
-                todo,
-            );
+            self.mobile_lazy_advance(ui, key, cols, cs, shown, exps.len(), Some(src), more, loading, todo);
         }
     }
 
     // ── Local Files tab ──────────────────────────────────────────────────────
 
-    fn mobile_files_view(
-        &mut self,
-        ui: &mut egui::Ui,
-        portrait: bool,
-        compact: bool,
-        todo: &mut Vec<Do>,
-    ) {
+    fn mobile_files_view(&mut self, ui: &mut egui::Ui, portrait: bool, compact: bool, todo: &mut Vec<Do>) {
         let files = self.matching_files();
 
         if files.is_empty() {
@@ -2427,29 +2084,17 @@ impl Editor {
                             }
                             ui.spacing_mut().item_spacing.x = 8.0;
                             let bw = ((total - 8.0) * 0.5).floor().max(110.0);
-                            if action_button(ui, Vec2::new(bw, 42.0), "file", "Open File…", true)
-                                .clicked()
-                            {
+                            if action_button(ui, Vec2::new(bw, 42.0), "file", "Open File…", true).clicked() {
                                 todo.push(Do::OpenFile(None));
                             }
-                            if action_button(
-                                ui,
-                                Vec2::new(bw, 42.0),
-                                "folder-open",
-                                "Folder…",
-                                false,
-                            )
-                            .clicked()
-                            {
+                            if action_button(ui, Vec2::new(bw, 42.0), "folder-open", "Folder…", false).clicked() {
                                 todo.push(Do::OpenFolder);
                             }
                         });
                     }
                     #[cfg(target_arch = "wasm32")]
                     {
-                        if action_button(ui, Vec2::new(168.0, 42.0), "file", "Open File…", true)
-                            .clicked()
-                        {
+                        if action_button(ui, Vec2::new(168.0, 42.0), "file", "Open File…", true).clicked() {
                             todo.push(Do::OpenFile(None));
                         }
                     }
@@ -2465,20 +2110,10 @@ impl Editor {
                 let half = ((w - 8.0) * 0.5).floor();
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    if action_button(ui, Vec2::new(half, 42.0), "file", "Open File…", true)
-                        .clicked()
-                    {
+                    if action_button(ui, Vec2::new(half, 42.0), "file", "Open File…", true).clicked() {
                         todo.push(Do::OpenFile(None));
                     }
-                    if action_button(
-                        ui,
-                        Vec2::new(half, 42.0),
-                        "folder-open",
-                        "Open Folder…",
-                        false,
-                    )
-                    .clicked()
-                    {
+                    if action_button(ui, Vec2::new(half, 42.0), "folder-open", "Open Folder…", false).clicked() {
                         todo.push(Do::OpenFolder);
                     }
                 });
@@ -2496,13 +2131,7 @@ impl Editor {
         self.mobile_files_grid(ui, compact, &files, todo);
     }
 
-    fn mobile_files_grid(
-        &mut self,
-        ui: &mut egui::Ui,
-        compact: bool,
-        files: &[PathBuf],
-        todo: &mut Vec<Do>,
-    ) {
+    fn mobile_files_grid(&mut self, ui: &mut egui::Ui, compact: bool, files: &[PathBuf], todo: &mut Vec<Do>) {
         let (cols, cs) = mobile_grid_metrics(ui.available_width(), compact);
         let shown = if self.start.search.trim().is_empty() {
             self.mobile_lazy_count("files", cols, files.len())
@@ -2517,18 +2146,7 @@ impl Editor {
                 })
             });
         });
-        self.mobile_lazy_advance(
-            ui,
-            "files",
-            cols,
-            cs,
-            shown,
-            files.len(),
-            None,
-            false,
-            false,
-            todo,
-        );
+        self.mobile_lazy_advance(ui, "files", cols, cs, shown, files.len(), None, false, false, todo);
     }
 
     // ── Groups tab ───────────────────────────────────────────────────────────
@@ -2546,9 +2164,7 @@ impl Editor {
         }
         if let Some(Err(e)) = &self.start.groups {
             empty_state_card(ui, "users", "Groups unavailable", e, |ui| {
-                if action_button(ui, Vec2::new(132.0, 40.0), "refresh", "Try Again", false)
-                    .clicked()
-                {
+                if action_button(ui, Vec2::new(132.0, 40.0), "refresh", "Try Again", false).clicked() {
                     todo.push(Do::Refresh);
                 }
             });
@@ -2564,15 +2180,7 @@ impl Editor {
                     "No group experiences",
                     "Groups with experiences you can edit will appear here.",
                     |ui| {
-                        if action_button(
-                            ui,
-                            Vec2::new(168.0, 42.0),
-                            "layout-grid",
-                            "Browse Templates",
-                            true,
-                        )
-                        .clicked()
-                        {
+                        if action_button(ui, Vec2::new(168.0, 42.0), "layout-grid", "Browse Templates", true).clicked() {
                             self.start.mobile_tab = MobileTab::Templates;
                         }
                     },
@@ -2608,24 +2216,15 @@ impl Editor {
             }
             let src = ExperienceSource::Group(g.id);
             let more = self.start.lists.get(&src).is_some_and(|p| p.more);
-            let count =
-                self.listing_count(src)
-                    .map(|n| if more { format!("{n}+") } else { n.to_string() });
+            let count = self
+                .listing_count(src)
+                .map(|n| if more { format!("{n}+") } else { n.to_string() });
             section_heading(ui, &g.name, count, Some(g.id));
             let list: Listing = self.start.lists.get(&src).and_then(|p| p.list.clone());
             match &list {
                 Some(Ok(v)) if !v.is_empty() => {
                     let key = format!("group:{}", g.id);
-                    self.mobile_experience_grid(
-                        ui,
-                        compact,
-                        &key,
-                        src,
-                        v,
-                        false,
-                        single_group,
-                        todo,
-                    );
+                    self.mobile_experience_grid(ui, compact, &key, src, v, false, single_group, todo);
                     ui.add_space(10.0);
                 }
                 _ => {
@@ -2656,9 +2255,7 @@ impl Editor {
             .into_iter()
             .filter(|e| {
                 let ok = match e {
-                    Entry::Roblox(t) => {
-                        signed_in || self.start.template_available_signed_out(t.place_id)
-                    }
+                    Entry::Roblox(t) => signed_in || self.start.template_available_signed_out(t.place_id),
                     Entry::Custom(_) => true,
                 };
                 ok && !self.start.tpl.is_hidden(e) && self.matches(e.name())
@@ -2699,18 +2296,8 @@ impl Editor {
 
         // 4. Matching Experiences (Mine, Shared, Groups)
         let mut sources: Vec<(String, String, ExperienceSource, Option<u64>)> = vec![
-            (
-                "mine".into(),
-                "My Experiences".into(),
-                ExperienceSource::Mine,
-                None,
-            ),
-            (
-                "shared".into(),
-                "Shared with Me".into(),
-                ExperienceSource::Shared,
-                None,
-            ),
+            ("mine".into(), "My Experiences".into(), ExperienceSource::Mine, None),
+            ("shared".into(), "Shared with Me".into(), ExperienceSource::Shared, None),
         ];
         for g in visible_groups {
             sources.push((
@@ -2741,9 +2328,7 @@ impl Editor {
                 "No matches found",
                 &format!("Nothing matched \"{q}\" across templates, places, or files."),
                 |ui| {
-                    if action_button(ui, Vec2::new(148.0, 40.0), "x", "Clear Search", false)
-                        .clicked()
-                    {
+                    if action_button(ui, Vec2::new(148.0, 40.0), "x", "Clear Search", false).clicked() {
                         self.start.search.clear();
                     }
                 },
@@ -2753,20 +2338,11 @@ impl Editor {
 }
 
 /// Group filter chip with rounded group icon + full elided name (never clipped mid-word).
-fn group_filter_pill(
-    ui: &mut egui::Ui,
-    group_id: u64,
-    name: &str,
-    selected: bool,
-) -> egui::Response {
+fn group_filter_pill(ui: &mut egui::Ui, group_id: u64, name: &str, selected: bool) -> egui::Response {
     let font = FontId::proportional(13.0);
     let max_text_w = (ui.available_width() - 56.0).clamp(90.0, 220.0);
     let shown = elide(ui.painter(), name, &font, max_text_w);
-    let tw = ui
-        .painter()
-        .layout_no_wrap(shown.clone(), font.clone(), theme::text())
-        .size()
-        .x;
+    let tw = ui.painter().layout_no_wrap(shown.clone(), font.clone(), theme::text()).size().x;
     let w = (20.0 + 8.0 + tw + 20.0).min(ui.available_width());
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 34.0), Sense::click());
     let cr = CornerRadius::same(17);
@@ -2774,26 +2350,15 @@ fn group_filter_pill(
     if selected {
         ui.painter().rect_filled(r, cr, theme::accent());
     } else {
-        ui.painter()
-            .rect_filled(r, cr, if active { card_hover_bg() } else { chip_bg() });
+        ui.painter().rect_filled(r, cr, if active { card_hover_bg() } else { chip_bg() });
         ui.painter().rect_stroke(
             r,
             cr,
-            Stroke::new(
-                1.0,
-                if active {
-                    theme::select()
-                } else {
-                    card_border()
-                },
-            ),
+            Stroke::new(1.0, if active { theme::select() } else { card_border() }),
             StrokeKind::Inside,
         );
     }
-    let icon_rect = Rect::from_min_size(
-        Pos2::new(r.min.x + 8.0, r.center().y - 10.0),
-        Vec2::splat(20.0),
-    );
+    let icon_rect = Rect::from_min_size(Pos2::new(r.min.x + 8.0, r.center().y - 10.0), Vec2::splat(20.0));
     crate::group_icons::paint(ui, icon_rect, group_id);
     ui.painter().text(
         Pos2::new(icon_rect.max.x + 7.0, r.center().y),
@@ -2827,11 +2392,9 @@ fn rail_nav_row(
             Pos2::new(r.min.x + 2.0, r.min.y + 8.0),
             Pos2::new(r.min.x + 5.0, r.max.y - 8.0),
         );
-        ui.painter()
-            .rect_filled(bar, CornerRadius::same(2), theme::accent());
+        ui.painter().rect_filled(bar, CornerRadius::same(2), theme::accent());
     } else if active {
-        ui.painter()
-            .rect_filled(r, cr, card_hover_bg().gamma_multiply(0.75));
+        ui.painter().rect_filled(r, cr, card_hover_bg().gamma_multiply(0.75));
     }
 
     let indent = group_id.is_some();
@@ -2842,11 +2405,7 @@ fn rail_nav_row(
             ui.painter(),
             ir,
             icon_name,
-            if selected {
-                theme::accent()
-            } else {
-                theme::text_dim()
-            },
+            if selected { theme::accent() } else { theme::text_dim() },
         );
         x += 24.0;
     } else if let Some(gid) = group_id {
@@ -2864,13 +2423,7 @@ fn rail_nav_row(
     } else {
         theme::text()
     };
-    ui.painter().text(
-        Pos2::new(x, r.center().y),
-        Align2::LEFT_CENTER,
-        shown,
-        font,
-        fg,
-    );
+    ui.painter().text(Pos2::new(x, r.center().y), Align2::LEFT_CENTER, shown, font, fg);
     if active {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

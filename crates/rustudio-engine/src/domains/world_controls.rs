@@ -45,10 +45,10 @@ use mlua::{Lua, MultiValue, Table, Value};
 use rbx_dom_weak::types::{Ref, Variant};
 
 use super::util::*;
-use crate::ltypes::*;
-use crate::runtime::*;
 use rustudio_core::doc;
+use crate::ltypes::*;
 use rustudio_core::math::Xform;
+use crate::runtime::*;
 
 #[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
@@ -115,45 +115,23 @@ fn kind_name(k: Kind) -> &'static str {
 }
 
 fn convert(name: &str, k: Kind, v: &Value) -> mlua::Result<Val> {
-    let bad = || {
-        rt_err(format!(
-            "ControlState: field '{name}' expects {}",
-            kind_name(k)
-        ))
-    };
+    let bad = || rt_err(format!("ControlState: field '{name}' expects {}", kind_name(k)));
     Ok(match k {
         Kind::Bool => match v {
             Value::Boolean(b) => Val::Bool(*b),
             _ => return Err(bad()),
         },
-        Kind::Number(lo, hi) => {
-            Val::Num(crate::ltypes::num(v).ok_or_else(bad)?.clamp(lo, hi.max(lo)))
-        }
-        Kind::Int(lo, hi) => Val::Num(
-            crate::ltypes::num(v)
-                .ok_or_else(bad)?
-                .round()
-                .clamp(lo, hi.max(lo)),
-        ),
-        Kind::Vector3(max) => Val::V3(
-            ud::<LVector3>(v)
-                .ok_or_else(bad)?
-                .0
-                .clamp_length_max(max as f32),
-        ),
+        Kind::Number(lo, hi) => Val::Num(crate::ltypes::num(v).ok_or_else(bad)?.clamp(lo, hi.max(lo))),
+        Kind::Int(lo, hi) => Val::Num(crate::ltypes::num(v).ok_or_else(bad)?.round().clamp(lo, hi.max(lo))),
+        Kind::Vector3(max) => Val::V3(ud::<LVector3>(v).ok_or_else(bad)?.0.clamp_length_max(max as f32)),
         Kind::Unit3 => Val::V3(ud::<LVector3>(v).ok_or_else(bad)?.0.normalize_or_zero()),
-        Kind::Vector2(max) => Val::V2(
-            ud::<LVector2>(v)
-                .ok_or_else(bad)?
-                .0
-                .clamp_length_max(max as f32),
-        ),
+        Kind::Vector2(max) => Val::V2(ud::<LVector2>(v).ok_or_else(bad)?.0.clamp_length_max(max as f32)),
         Kind::CFrame => {
             let x = ud::<LCFrame>(v).ok_or_else(bad)?.0;
             let r = x.rot;
             Val::CF([
-                x.pos.x, x.pos.y, x.pos.z, r.x_axis.x, r.y_axis.x, r.z_axis.x, r.x_axis.y,
-                r.y_axis.y, r.z_axis.y, r.x_axis.z, r.y_axis.z, r.z_axis.z,
+                x.pos.x, x.pos.y, x.pos.z, r.x_axis.x, r.y_axis.x, r.z_axis.x, r.x_axis.y, r.y_axis.y, r.z_axis.y,
+                r.x_axis.z, r.y_axis.z, r.z_axis.z,
             ])
         }
         Kind::Instance => match v {
@@ -175,11 +153,7 @@ fn to_lua(lua: &Lua, v: &Val) -> mlua::Result<Value> {
                 Vec3::new(c[4], c[7], c[10]),
                 Vec3::new(c[5], c[8], c[11]),
             );
-            LCFrame(Xform {
-                pos: Vec3::new(c[0], c[1], c[2]),
-                rot,
-            })
-            .into_lua(lua)?
+            LCFrame(Xform { pos: Vec3::new(c[0], c[1], c[2]), rot }).into_lua(lua)?
         }
         Val::Inst(r) => inst_value(lua, *r)?,
     })
@@ -199,10 +173,7 @@ fn name_arg(args: &MultiValue, i: usize) -> mlua::Result<String> {
     match arg(args, i) {
         Value::String(s) => Ok(s.to_str()?.to_string()),
         Value::Nil => Err(missing(i)),
-        v => Err(rt_err(format!(
-            "Unable to cast {} to string",
-            v.type_name()
-        ))),
+        v => Err(rt_err(format!("Unable to cast {} to string", v.type_name()))),
     }
 }
 
@@ -210,28 +181,14 @@ fn name_arg(args: &MultiValue, i: usize) -> mlua::Result<String> {
 /// 1, LastObservedState 2 = current).
 fn pick(st: &State, v: &Value, default_prev: bool) -> BTreeMap<String, Val> {
     let r = enum_of(v, "StateReferenceFrame").unwrap_or(if default_prev { 1 } else { 0 });
-    if r == 1 {
-        st.previous.clone()
-    } else {
-        st.current.clone()
-    }
+    if r == 1 { st.previous.clone() } else { st.current.clone() }
 }
 
 fn button_key(b: u32) -> &'static str {
-    if b == 32 {
-        "Space"
-    } else {
-        "Backspace"
-    }
+    if b == 32 { "Space" } else { "Backspace" }
 }
 
-pub fn call(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    class: &str,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, name: &str, this: Ref, class: &str, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     if class == "ControlState" {
         return control_state(lua, name, this, args);
     }
@@ -243,12 +200,7 @@ pub fn call(
                 }
                 let b = enum_of(&arg(args, 1), "Button").ok_or_else(|| missing(1))?;
                 let id = world(lua)?.d().id;
-                BUTTONS.with(|m| {
-                    m.borrow_mut()
-                        .entry((id, this))
-                        .or_default()
-                        .insert(b, false)
-                });
+                BUTTONS.with(|m| m.borrow_mut().entry((id, this)).or_default().insert(b, false));
                 none()
             })(),
             "UnbindButton" => (|| {
@@ -265,16 +217,9 @@ pub fn call(
                 let b = enum_of(&arg(args, 1), "Button").ok_or_else(|| missing(1))?;
                 let (id, held) = {
                     let w = world(lua)?;
-                    (
-                        w.d().id,
-                        w.side == Side::Client && w.keys_down.contains(button_key(b)),
-                    )
+                    (w.d().id, w.side == Side::Client && w.keys_down.contains(button_key(b)))
                 };
-                let bound = BUTTONS.with(|m| {
-                    m.borrow()
-                        .get(&(id, this))
-                        .is_some_and(|x| x.contains_key(&b))
-                });
+                let bound = BUTTONS.with(|m| m.borrow().get(&(id, this)).is_some_and(|x| x.contains_key(&b)));
                 if !bound {
                     return Err(rt_err("Button has not been bound. Call BindButton first."));
                 }
@@ -289,10 +234,7 @@ pub fn call(
                 let w = world(lua)?;
                 sensor_extents(w.d(), this)
             };
-            Ok(MultiValue::from_iter([
-                vec3(lua, size)?,
-                vec3(lua, center)?,
-            ]))
+            Ok(MultiValue::from_iter([vec3(lua, size)?, vec3(lua, center)?]))
         })());
     }
     if class == "SkateboardPlatform" && name == "ApplySpecificImpulse" {
@@ -314,40 +256,20 @@ pub fn call(
     None
 }
 
-fn control_state(
-    lua: &Lua,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+fn control_state(lua: &Lua, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     let id = world(lua).ok()?.d().id;
     let with = |f: &mut dyn FnMut(&mut State) -> mlua::Result<MultiValue>| {
         STATES.with(|s| f(s.borrow_mut().entry((id, this)).or_default()))
     };
     let nums = |i: usize, d: f64| num_arg(args, i).unwrap_or(d);
     Some(match name {
-        "AddBoolField"
-        | "AddCFrameField"
-        | "AddInstanceField"
-        | "AddIntField"
-        | "AddNumberField"
-        | "AddUnitVector3Field"
-        | "AddVector2Field"
-        | "AddVector3Field" => (|| {
+        "AddBoolField" | "AddCFrameField" | "AddInstanceField" | "AddIntField" | "AddNumberField"
+        | "AddUnitVector3Field" | "AddVector2Field" | "AddVector3Field" => (|| {
             let field = name_arg(args, 1)?;
             let (k, default) = match name {
-                "AddBoolField" => (
-                    Kind::Bool,
-                    Value::Boolean(matches!(arg(args, 2), Value::Boolean(true))),
-                ),
-                "AddNumberField" => (
-                    Kind::Number(nums(3, 0.0), nums(4, 1.0)),
-                    Value::Number(nums(2, 0.0)),
-                ),
-                "AddIntField" => (
-                    Kind::Int(nums(3, 0.0), nums(4, 255.0)),
-                    Value::Number(nums(2, 0.0)),
-                ),
+                "AddBoolField" => (Kind::Bool, Value::Boolean(matches!(arg(args, 2), Value::Boolean(true)))),
+                "AddNumberField" => (Kind::Number(nums(3, 0.0), nums(4, 1.0)), Value::Number(nums(2, 0.0))),
+                "AddIntField" => (Kind::Int(nums(3, 0.0), nums(4, 255.0)), Value::Number(nums(2, 0.0))),
                 "AddVector3Field" => (Kind::Vector3(nums(3, 100.0)), arg(args, 2)),
                 "AddUnitVector3Field" => (Kind::Unit3, arg(args, 2)),
                 "AddVector2Field" => (Kind::Vector2(nums(3, 1.0)), arg(args, 2)),
@@ -356,15 +278,9 @@ fn control_state(
             };
             let default = match (&default, k) {
                 (Value::Nil, Kind::Vector3(_) | Kind::Unit3) => vec3(lua, Vec3::ZERO)?,
-                (Value::Nil, Kind::Vector2(_)) => {
-                    Value::UserData(lua.create_userdata(LVector2(Vec2::ZERO))?)
-                }
+                (Value::Nil, Kind::Vector2(_)) => Value::UserData(lua.create_userdata(LVector2(Vec2::ZERO))?),
                 (Value::Nil, Kind::CFrame) => vec3(lua, Vec3::ZERO).and_then(|_| {
-                    Ok(LCFrame(Xform {
-                        pos: Vec3::ZERO,
-                        rot: glam::Mat3::IDENTITY,
-                    })
-                    .into_lua(lua)?)
+                    Ok(LCFrame(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY }).into_lua(lua)?)
                 })?,
                 _ => default,
             };
@@ -382,10 +298,7 @@ fn control_state(
             let field = name_arg(args, 1)?;
             let value = arg(args, 2);
             with(&mut |st| {
-                let k = *st
-                    .kinds
-                    .get(&field)
-                    .ok_or_else(|| rt_err(format!("ControlState: unknown field '{field}'")))?;
+                let k = *st.kinds.get(&field).ok_or_else(|| rt_err(format!("ControlState: unknown field '{field}'")))?;
                 let v = convert(&field, k, &value)?;
                 st.staged.insert(field.clone(), v);
                 none()
@@ -395,21 +308,12 @@ fn control_state(
             let t = match arg(args, 1) {
                 Value::Table(t) => t,
                 Value::Nil => return Err(missing(1)),
-                v => {
-                    return Err(rt_err(format!(
-                        "Unable to cast {} to Dictionary",
-                        v.type_name()
-                    )))
-                }
+                v => return Err(rt_err(format!("Unable to cast {} to Dictionary", v.type_name()))),
             };
-            let pairs: Vec<(String, Value)> =
-                t.pairs::<String, Value>().collect::<mlua::Result<_>>()?;
+            let pairs: Vec<(String, Value)> = t.pairs::<String, Value>().collect::<mlua::Result<_>>()?;
             with(&mut |st| {
                 for (field, value) in &pairs {
-                    let k = *st
-                        .kinds
-                        .get(field)
-                        .ok_or_else(|| rt_err(format!("ControlState: unknown field '{field}'")))?;
+                    let k = *st.kinds.get(field).ok_or_else(|| rt_err(format!("ControlState: unknown field '{field}'")))?;
                     let v = convert(field, k, value)?;
                     st.staged.insert(field.clone(), v);
                 }
@@ -417,25 +321,12 @@ fn control_state(
             })
         })(),
         "GetState" => {
-            let m = STATES
-                .with(|s| {
-                    s.borrow()
-                        .get(&(id, this))
-                        .map(|st| pick(st, &arg(args, 1), false))
-                })
-                .unwrap_or_default();
+            let m = STATES.with(|s| s.borrow().get(&(id, this)).map(|st| pick(st, &arg(args, 1), false))).unwrap_or_default();
             dict(lua, &m).map(Value::Table).and_then(one)
         }
         "GetChangedState" => {
             let (a, b) = STATES
-                .with(|s| {
-                    s.borrow().get(&(id, this)).map(|st| {
-                        (
-                            pick(st, &arg(args, 1), true),
-                            pick(st, &arg(args, 2), false),
-                        )
-                    })
-                })
+                .with(|s| s.borrow().get(&(id, this)).map(|st| (pick(st, &arg(args, 1), true), pick(st, &arg(args, 2), false))))
                 .unwrap_or_default();
             let diff: BTreeMap<String, Val> =
                 b.into_iter().filter(|(k, v)| a.get(k) != Some(v)).collect();
@@ -468,34 +359,29 @@ fn sensor_extents(d: &doc::Document, sensor: Ref) -> (Vec3, Vec3) {
     else {
         return zero;
     };
-    let size = v3p(d, part, "Size")
-        .unwrap_or(Vec3::ONE)
-        .max(Vec3::splat(0.05));
+    let size = v3p(d, part, "Size").unwrap_or(Vec3::ONE).max(Vec3::splat(0.05));
     let search = f32p(d, sensor, "SearchDistance", 0.0);
     let pad = 0.01;
-    let (offset, lo, hi) =
-        match rustudio_render::scene::enum_u32(d.prop(sensor, "SensorMode")).unwrap_or(0) {
-            0 => {
-                let h = size * 0.5 * 0.95;
-                (
-                    Vec3::new(0.0, 0.21 - h.y, 0.0),
-                    Vec3::new(-h.x - pad, -0.2 - pad, -1.5 * h.z - pad),
-                    Vec3::new(h.x + pad, pad, h.z + pad),
-                )
-            }
-            2 => {
-                let y = -0.4 * size.y;
-                (
-                    Vec3::ZERO,
-                    Vec3::new(-0.4 * size.x - pad, y - pad, -0.8 * size.z - pad),
-                    Vec3::new(0.4 * size.x + pad, y + pad, 0.8 * size.z + pad),
-                )
-            }
-            _ => return zero,
-        };
-    let rot = xf(d, part, "CFrame")
-        .map(|x| x.rot)
-        .unwrap_or(glam::Mat3::IDENTITY);
+    let (offset, lo, hi) = match rustudio_render::scene::enum_u32(d.prop(sensor, "SensorMode")).unwrap_or(0) {
+        0 => {
+            let h = size * 0.5 * 0.95;
+            (
+                Vec3::new(0.0, 0.21 - h.y, 0.0),
+                Vec3::new(-h.x - pad, -0.2 - pad, -1.5 * h.z - pad),
+                Vec3::new(h.x + pad, pad, h.z + pad),
+            )
+        }
+        2 => {
+            let y = -0.4 * size.y;
+            (
+                Vec3::ZERO,
+                Vec3::new(-0.4 * size.x - pad, y - pad, -0.8 * size.z - pad),
+                Vec3::new(0.4 * size.x + pad, y + pad, 0.8 * size.z + pad),
+            )
+        }
+        _ => return zero,
+    };
+    let rot = xf(d, part, "CFrame").map(|x| x.rot).unwrap_or(glam::Mat3::IDENTITY);
     // World -Y in the part's space.
     let sweep = rot.transpose() * Vec3::new(0.0, -search, 0.0);
     let (lo, hi) = (lo + offset, hi + offset);
@@ -521,13 +407,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
                 m.borrow()
                     .iter()
                     .find(|((i, _), bm)| *i == id && bm.controller == Some(r))
-                    .map(|(_, bm)| {
-                        if key == "Steer" {
-                            bm.steer as f64
-                        } else {
-                            bm.throttle as f64
-                        }
-                    })
+                    .map(|(_, bm)| if key == "Steer" { bm.steer as f64 } else { bm.throttle as f64 })
                     .unwrap_or(0.0)
             });
             Value::Number(v)
@@ -535,19 +415,13 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         (_, "Active") if doc::is_a(class, "ControllerBase") => {
             let w = world(lua)?;
             let d = w.d();
-            let parent = d
-                .dom
-                .get_by_ref(r)
-                .map(|i| i.parent())
-                .unwrap_or_else(Ref::none);
+            let parent = d.dom.get_by_ref(r).map(|i| i.parent()).unwrap_or_else(Ref::none);
             let on = d.class_of(parent).is_some_and(|c| c == "ControllerManager")
                 && refp(d, parent, "ActiveController") == Some(r)
                 && refp(d, parent, "RootPart").is_some_and(|p| in_workspace(d, p));
             Value::Boolean(on)
         }
-        ("AirController", "LinearImpulse") => {
-            vec3(lua, v3p(world(lua)?.d(), r, key).unwrap_or(Vec3::ZERO))?
-        }
+        ("AirController", "LinearImpulse") => vec3(lua, v3p(world(lua)?.d(), r, key).unwrap_or(Vec3::ZERO))?,
         ("SkateboardPlatform", "Controller" | "ControllingHumanoid") => {
             let id = world(lua)?.d().id;
             let b = BOARDS.with(|m| m.borrow().get(&(id, r)).copied());
@@ -560,12 +434,7 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
         }
         ("SkateboardPlatform", "MoveState") => {
             let id = world(lua)?.d().id;
-            let ms = BOARDS.with(|m| {
-                m.borrow()
-                    .get(&(id, r))
-                    .map(|bm| bm.move_state)
-                    .unwrap_or(0)
-            });
+            let ms = BOARDS.with(|m| m.borrow().get(&(id, r)).map(|bm| bm.move_state).unwrap_or(0));
             enum_item(lua, "MoveState", move_state_name(ms))?
         }
         _ => return Ok(None),
@@ -575,17 +444,9 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
 pub fn newindex(lua: &Lua, r: Ref, class: &str, key: &str, value: &Value) -> mlua::Result<bool> {
     if (class, key) == ("AirController", "LinearImpulse") {
         let v = ud::<LVector3>(value).map(|v| v.0).ok_or_else(|| {
-            rt_err(format!(
-                "Unable to assign property {key}. Vector3 expected, got {}",
-                value.type_name()
-            ))
+            rt_err(format!("Unable to assign property {key}. Vector3 expected, got {}", value.type_name()))
         })?;
-        store_prop(
-            lua,
-            r,
-            key,
-            Variant::Vector3(rbx_dom_weak::types::Vector3::new(v.x, v.y, v.z)),
-        )?;
+        store_prop(lua, r, key, Variant::Vector3(rbx_dom_weak::types::Vector3::new(v.x, v.y, v.z)))?;
         if let Ok(doc_id) = world(lua).map(|w| w.d().id) {
             rustudio_physics::physics::live::queue_air_impulse(doc_id, r, v);
         }
@@ -620,19 +481,12 @@ impl BoardList {
             return;
         };
         if let Some(marks) = marks.filter(|_| same_workspace) {
-            self.boards
-                .retain(|r| d.exists(*r) && (*r == ws || d.is_ancestor(ws, *r)));
+            self.boards.retain(|r| d.exists(*r) && (*r == ws || d.is_ancestor(ws, *r)));
             for r in marks.iter().filter_map(|mark| match mark {
-                doc::Mark::Tree(r) if d.exists(*r) && (*r == ws || d.is_ancestor(ws, *r)) => {
-                    Some(*r)
-                }
+                doc::Mark::Tree(r) if d.exists(*r) && (*r == ws || d.is_ancestor(ws, *r)) => Some(*r),
                 _ => None,
             }) {
-                for i in d
-                    .dom
-                    .descendants_of(r)
-                    .filter(|i| i.class == "SkateboardPlatform")
-                {
+                for i in d.dom.descendants_of(r).filter(|i| i.class == "SkateboardPlatform") {
                     if !self.boards.contains(&i.referent()) {
                         self.boards.push(i.referent());
                     }
@@ -644,22 +498,14 @@ impl BoardList {
                 let mut path = Vec::new();
                 for i in d.dom.ancestors_of(*r).take_while(|i| i.referent() != ws) {
                     let parent = d.dom.get_by_ref(i.parent()).expect("platform parent");
-                    path.push(
-                        parent
-                            .children()
-                            .iter()
-                            .position(|child| *child == i.referent())
-                            .unwrap(),
-                    );
+                    path.push(parent.children().iter().position(|child| *child == i.referent()).unwrap());
                 }
                 path.reverse();
                 (path.len(), path)
             });
             return;
         }
-        self.boards = d
-            .dom
-            .descendants_of(ws)
+        self.boards = d.dom.descendants_of(ws)
             .filter(|i| i.class == "SkateboardPlatform")
             .map(|i| i.referent())
             .collect();
@@ -678,9 +524,7 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
             return Ok(());
         }
         let d = w.d();
-        let mut board_list = lua
-            .app_data_mut::<BoardList>()
-            .expect("skateboard platforms");
+        let mut board_list = lua.app_data_mut::<BoardList>().expect("skateboard platforms");
         board_list.update(d);
         (d.id, true, board_list.boards.clone())
     };
@@ -718,22 +562,14 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
             let board_ok = w.d().exists(b);
             let hum_ok = w.d().exists(h);
             let weld_ok = bm.weld.is_none_or(|wr| w.d().exists(wr));
-            let health = if hum_ok {
-                f32p(w.d(), h, "Health", 100.0)
-            } else {
-                0.0
-            };
+            let health = if hum_ok { f32p(w.d(), h, "Health", 100.0) } else { 0.0 };
             let jump = hum_ok && matches!(w.d().prop(h, "Jump"), Some(Variant::Bool(true)));
-            let pstand =
-                hum_ok && matches!(w.d().prop(h, "PlatformStand"), Some(Variant::Bool(true)));
+            let pstand = hum_ok && matches!(w.d().prop(h, "PlatformStand"), Some(Variant::Bool(true)));
             if !board_ok || !hum_ok || !weld_ok || health <= 0.0 || jump || !pstand {
                 (true, Vec::new(), None)
             } else if bm.controller.is_some() {
                 let d = w.d();
-                let bx = xf(d, b, "CFrame").unwrap_or(Xform {
-                    pos: Vec3::ZERO,
-                    rot: glam::Mat3::IDENTITY,
-                });
+                let bx = xf(d, b, "CFrame").unwrap_or(Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY });
                 let prop_throttle = f32p(d, b, "Throttle", 0.0).round().clamp(-1.0, 1.0) as i32;
                 let prop_steer = f32p(d, b, "Steer", 0.0).round().clamp(-1.0, 1.0) as i32;
                 let move_dir = v3p(d, h, "MoveDirection").unwrap_or(Vec3::ZERO);
@@ -743,25 +579,13 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
                     prop_throttle
                 } else {
                     let df = move_dir.dot(fwd);
-                    if df > 0.25 {
-                        1
-                    } else if df < -0.25 {
-                        -1
-                    } else {
-                        0
-                    }
+                    if df > 0.25 { 1 } else if df < -0.25 { -1 } else { 0 }
                 };
                 let steer = if prop_steer != 0 {
                     prop_steer
                 } else {
                     let dr = move_dir.dot(right);
-                    if dr > 0.25 {
-                        1
-                    } else if dr < -0.25 {
-                        -1
-                    } else {
-                        0
-                    }
+                    if dr > 0.25 { 1 } else if dr < -0.25 { -1 } else { 0 }
                 };
                 let mut ax = Vec::new();
                 if throttle != bm.throttle {
@@ -818,9 +642,7 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
                         w.dm().set_prop_live(
                             b,
                             "AssemblyAngularVelocity".into(),
-                            Variant::Vector3(rbx_dom_weak::types::Vector3::new(
-                                yaw_vel.x, yaw_vel.y, yaw_vel.z,
-                            )),
+                            Variant::Vector3(rbx_dom_weak::types::Vector3::new(yaw_vel.x, yaw_vel.y, yaw_vel.z)),
                         );
                     }
                 }
@@ -868,69 +690,27 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
     let mounts: Vec<(Ref, Ref, Ref, f32, bool)> = {
         let w = world(lua)?;
         let d = w.d();
-        let taken: HashSet<Ref> = BOARDS.with(|m| {
-            m.borrow()
-                .keys()
-                .filter(|(i, _)| *i == d.id)
-                .map(|(_, r)| *r)
-                .collect()
-        });
-        let cooling: HashSet<Ref> = BOARD_COOLDOWN.with(|c| {
-            c.borrow()
-                .keys()
-                .filter(|(i, _)| *i == d.id)
-                .map(|(_, r)| *r)
-                .collect()
-        });
+        let taken: HashSet<Ref> = BOARDS.with(|m| m.borrow().keys().filter(|(i, _)| *i == d.id).map(|(_, r)| *r).collect());
+        let cooling: HashSet<Ref> = BOARD_COOLDOWN.with(|c| c.borrow().keys().filter(|(i, _)| *i == d.id).map(|(_, r)| *r).collect());
         let mut v = Vec::new();
-        for b in boards_snapshot
-            .iter()
-            .copied()
-            .filter(|b| !taken.contains(b) && !cooling.contains(b) && d.exists(*b))
-        {
-            let (Some(bx), Some(bs)) = (xf(d, b, "CFrame"), v3p(d, b, "Size")) else {
-                continue;
-            };
+        for b in boards_snapshot.iter().copied().filter(|b| !taken.contains(b) && !cooling.contains(b) && d.exists(*b)) {
+            let (Some(bx), Some(bs)) = (xf(d, b, "CFrame"), v3p(d, b, "Size")) else { continue };
             let top = bx.pos.y + bs.y * 0.5;
             // A humanoid's root over the board, its feet on it.
-            for h in d
-                .dom
-                .descendants()
-                .filter(|i| i.class == "Humanoid")
-                .map(|i| i.referent())
-            {
+            for h in d.dom.descendants().filter(|i| i.class == "Humanoid").map(|i| i.referent()) {
                 if f32p(d, h, "Health", 100.0) <= 0.0 {
                     continue;
                 }
-                let model = d
-                    .dom
-                    .get_by_ref(h)
-                    .map(|i| i.parent())
-                    .unwrap_or_else(Ref::none);
-                let Some(root) = d.dom.get_by_ref(model).and_then(|m| {
-                    m.children().iter().copied().find(|c| {
-                        d.dom
-                            .get_by_ref(*c)
-                            .is_some_and(|i| i.name == "HumanoidRootPart")
-                    })
-                }) else {
-                    continue;
-                };
-                let Some(rx) = xf(d, root, "CFrame") else {
-                    continue;
-                };
+                let model = d.dom.get_by_ref(h).map(|i| i.parent()).unwrap_or_else(Ref::none);
+                let Some(root) = d.dom.get_by_ref(model).and_then(|m| m.children().iter().copied().find(|c| d.dom.get_by_ref(*c).is_some_and(|i| i.name == "HumanoidRootPart"))) else { continue };
+                let Some(rx) = xf(d, root, "CFrame") else { continue };
                 let local = bx.rot.transpose() * (rx.pos - bx.pos);
                 let hip = f32p(d, h, "HipHeight", 2.0);
                 let rh = v3p(d, root, "Size").map(|s| s.y * 0.5).unwrap_or(1.0);
                 let gap = rx.pos.y - rh - hip - top;
                 if local.x.abs() <= bs.x * 0.5 && local.z.abs() <= bs.z * 0.5 && gap.abs() < 1.0 {
-                    let parent = d
-                        .dom
-                        .get_by_ref(b)
-                        .map(|i| i.parent())
-                        .unwrap_or_else(Ref::none);
-                    let same_model = parent == model
-                        && d.class_of(model).is_some_and(|c| doc::is_a(&c, "Model"));
+                    let parent = d.dom.get_by_ref(b).map(|i| i.parent()).unwrap_or_else(Ref::none);
+                    let same_model = parent == model && d.class_of(model).is_some_and(|c| doc::is_a(&c, "Model"));
                     v.push((b, h, root, bs.y * 0.5 + hip + rh, same_model));
                     break;
                 }
@@ -939,14 +719,7 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
         v
     };
     for (b, h, root, ride_y, same_model) in mounts {
-        let controller = if same_model {
-            Some(crate::runtime::ext::create_any(
-                lua,
-                "SkateboardController",
-            )?)
-        } else {
-            None
-        };
+        let controller = if same_model { Some(crate::runtime::ext::create_any(lua, "SkateboardController")?) } else { None };
         let weld = if same_model {
             let mut w = world(lua)?;
             let c0 = rbx_dom_weak::types::CFrame::new(
@@ -975,10 +748,7 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
                 },
             );
         });
-        let was = matches!(
-            world(lua)?.d().prop(h, "PlatformStand"),
-            Some(Variant::Bool(true))
-        );
+        let was = matches!(world(lua)?.d().prop(h, "PlatformStand"), Some(Variant::Bool(true)));
         store_prop(lua, h, "PlatformStand", Variant::Bool(true))?;
         if !was {
             world(lua)?.fire(h, "PlatformStanding", vec![Value::Boolean(true)]);
@@ -1003,9 +773,7 @@ fn skateboards(lua: &Lua) -> mlua::Result<()> {
 /// from this side's document so the owning client can replicate server-declared
 /// fields (e.g. `AvatarAbilities` custom ability fields like `Interact` / `Carry`).
 pub fn export_schemas(lua: &Lua) -> Vec<(Ref, Vec<(String, Kind, Val)>)> {
-    let Ok(id) = world(lua).map(|w| w.d().id) else {
-        return Vec::new();
-    };
+    let Ok(id) = world(lua).map(|w| w.d().id) else { return Vec::new() };
     STATES.with(|s| {
         s.borrow()
             .iter()
@@ -1014,9 +782,7 @@ pub fn export_schemas(lua: &Lua) -> Vec<(Ref, Vec<(String, Kind, Val)>)> {
                 let fields = st
                     .kinds
                     .iter()
-                    .filter_map(|(k, kind)| {
-                        st.current.get(k).map(|v| (k.clone(), *kind, v.clone()))
-                    })
+                    .filter_map(|(k, kind)| st.current.get(k).map(|v| (k.clone(), *kind, v.clone())))
                     .collect();
                 (*r, fields)
             })
@@ -1031,15 +797,11 @@ pub fn import_schemas<S: std::hash::BuildHasher>(
     schemas: &[(Ref, Vec<(String, Kind, Val)>)],
     s2c: &HashMap<Ref, Ref, S>,
 ) {
-    let Ok(id) = world(lua).map(|w| w.d().id) else {
-        return;
-    };
+    let Ok(id) = world(lua).map(|w| w.d().id) else { return };
     STATES.with(|s| {
         let mut s = s.borrow_mut();
         for (srv_cs, fields) in schemas {
-            let Some(&cli_cs) = s2c.get(srv_cs) else {
-                continue;
-            };
+            let Some(&cli_cs) = s2c.get(srv_cs) else { continue };
             let st = s.entry((id, cli_cs)).or_default();
             for (name, kind, val) in fields {
                 if !st.kinds.contains_key(name) {
@@ -1064,9 +826,7 @@ pub fn owned_fields(lua: &Lua, owner: Ref) -> Vec<(Ref, Vec<(String, Val)>)> {
     STATES.with(|s| {
         s.borrow()
             .iter()
-            .filter(|((i, r), _)| {
-                *i == id && refp(d, *r, "Owner") == Some(owner) && owner.is_some()
-            })
+            .filter(|((i, r), _)| *i == id && refp(d, *r, "Owner") == Some(owner) && owner.is_some())
             .map(|((_, r), st)| {
                 let mut m = st.current.clone();
                 m.extend(st.staged.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -1100,19 +860,14 @@ impl Drop for ReplayControls {
 }
 
 pub(crate) fn replay_fields(
-    id: u64,
-    frame: &crate::input_stream::InputFrame,
-    previous: Option<&crate::input_stream::InputFrame>,
+    id: u64, frame: &crate::input_stream::InputFrame, previous: Option<&crate::input_stream::InputFrame>,
 ) -> ReplayControls {
     let mut saved = Vec::with_capacity(frame.control.len());
     STATES.with(|states| {
         let mut states = states.borrow_mut();
         for (r, fields) in &frame.control {
-            let Some(st) = states.get_mut(&(id, *r)) else {
-                continue;
-            };
-            let before = previous
-                .and_then(|p| p.control.iter().find(|(c, _)| c == r))
+            let Some(st) = states.get_mut(&(id, *r)) else { continue };
+            let before = previous.and_then(|p| p.control.iter().find(|(c, _)| c == r))
                 .map_or(fields, |(_, f)| f);
             let current = std::mem::replace(&mut st.current, fields.iter().cloned().collect());
             let previous = std::mem::replace(&mut st.previous, before.iter().cloned().collect());
@@ -1127,31 +882,18 @@ pub(crate) fn replay_fields(
 pub fn filter_peer_fields(id: u64, cs: Ref, fields: &mut Vec<(String, Val)>) {
     STATES.with(|states| {
         let states = states.borrow();
-        let Some(st) = states.get(&(id, cs)) else {
-            fields.clear();
-            return;
-        };
+        let Some(st) = states.get(&(id, cs)) else { fields.clear(); return };
         fields.retain_mut(|(key, v)| {
             match (st.kinds.get(key).copied(), v) {
                 (Some(Kind::Bool), Val::Bool(_)) | (Some(Kind::Instance), Val::Inst(_)) => {}
-                (Some(Kind::Number(lo, hi)), Val::Num(x)) if x.is_finite() => {
-                    *x = x.clamp(lo, hi.max(lo))
-                }
-                (Some(Kind::Int(lo, hi)), Val::Num(x)) if x.is_finite() => {
-                    *x = x.round().clamp(lo, hi.max(lo))
-                }
-                (Some(Kind::Vector3(max)), Val::V3(x)) if x.is_finite() => {
-                    *x = x.clamp_length_max(max as f32)
-                }
+                (Some(Kind::Number(lo, hi)), Val::Num(x)) if x.is_finite() => *x = x.clamp(lo, hi.max(lo)),
+                (Some(Kind::Int(lo, hi)), Val::Num(x)) if x.is_finite() => *x = x.round().clamp(lo, hi.max(lo)),
+                (Some(Kind::Vector3(max)), Val::V3(x)) if x.is_finite() => *x = x.clamp_length_max(max as f32),
                 (Some(Kind::Unit3), Val::V3(x)) if x.is_finite() => *x = x.normalize_or_zero(),
-                (Some(Kind::Vector2(max)), Val::V2(x)) if x.is_finite() => {
-                    *x = x.clamp_length_max(max as f32)
-                }
+                (Some(Kind::Vector2(max)), Val::V2(x)) if x.is_finite() => *x = x.clamp_length_max(max as f32),
                 (Some(Kind::CFrame), Val::CF(c)) if c.iter().all(|x| x.is_finite()) => {
                     let rot = glam::Mat3::from_cols_slice(&c[3..]);
-                    if (rot.determinant() - 1.).abs() >= 0.01
-                        || !(rot.transpose() * rot).abs_diff_eq(glam::Mat3::IDENTITY, 0.01)
-                    {
+                    if (rot.determinant() - 1.).abs() >= 0.01 || !(rot.transpose() * rot).abs_diff_eq(glam::Mat3::IDENTITY, 0.01) {
                         return false;
                     }
                 }
@@ -1167,14 +909,10 @@ pub fn filter_peer_fields(id: u64, cs: Ref, fields: &mut Vec<(String, Val)>) {
 /// of delay), OnStateChanged firing when that changed something. Fields
 /// the server hasn't declared are left out.
 pub fn set_remote_fields(lua: &Lua, cs: Ref, fields: &[(String, Val)]) {
-    let Ok(id) = world(lua).map(|w| w.d().id) else {
-        return;
-    };
+    let Ok(id) = world(lua).map(|w| w.d().id) else { return };
     let changed = STATES.with(|s| {
         let mut s = s.borrow_mut();
-        let Some(st) = s.get_mut(&(id, cs)) else {
-            return false;
-        };
+        let Some(st) = s.get_mut(&(id, cs)) else { return false };
         let before = st.current.clone();
         for (k, v) in fields {
             if st.kinds.contains_key(k) {
@@ -1203,11 +941,7 @@ pub fn step(lua: &Lua) -> mlua::Result<()> {
         let w = world(lua)?;
         let d = w.d();
         let live: HashSet<Ref> = STATES.with(|s| {
-            s.borrow()
-                .keys()
-                .filter(|(i, r)| *i == d.id && in_workspace(d, *r))
-                .map(|(_, r)| *r)
-                .collect()
+            s.borrow().keys().filter(|(i, r)| *i == d.id && in_workspace(d, *r)).map(|(_, r)| *r).collect()
         });
         (d.id, live, w.keys_down.clone(), w.side == Side::Client)
     };
@@ -1272,9 +1006,7 @@ mod tests {
     fn controller_part_sensor_extents_cover_its_search() {
         use crate::runtime::{RunMode, Runtime, World};
         let mut d = doc::Document::new_place();
-        let sss = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let s = d.dom.insert(
             sss,
             InstanceBuilder::new("Script").with_property(
@@ -1315,10 +1047,7 @@ print("extents-pass")
         rt.run_script(s);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(
-            out.iter().any(|(_, t)| t.contains("extents-pass")),
-            "{out:?}"
-        );
+        assert!(out.iter().any(|(_, t)| t.contains("extents-pass")), "{out:?}");
     }
 
     #[test]
@@ -1330,10 +1059,8 @@ print("extents-pass")
         list.update(&d);
         assert!(list.boards.is_empty());
 
-        let folder = d.dom.insert(
-            root,
-            InstanceBuilder::new("Folder").with_child(InstanceBuilder::new("SkateboardPlatform")),
-        );
+        let folder = d.dom.insert(root, InstanceBuilder::new("Folder")
+            .with_child(InstanceBuilder::new("SkateboardPlatform")));
         let nested = d.dom.get_by_ref(folder).unwrap().children()[0];
         d.mark_tree(folder);
         list.update(&d);
@@ -1344,9 +1071,7 @@ print("extents-pass")
         list.update(&d);
         assert_eq!(list.boards, [nested]);
 
-        let top = d
-            .dom
-            .insert(workspace, InstanceBuilder::new("SkateboardPlatform"));
+        let top = d.dom.insert(workspace, InstanceBuilder::new("SkateboardPlatform"));
         d.mark_tree(top);
         list.update(&d);
         assert_eq!(list.boards, [top, nested]);

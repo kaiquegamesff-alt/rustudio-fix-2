@@ -145,10 +145,7 @@ pub(crate) fn multipart_upload_chunks<E>(
     check_reply: impl Fn(u16, String) -> Result<String, E>,
 ) -> Result<String, E> {
     use md5::{Digest, Md5};
-    let md5: String = Md5::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let md5: String = Md5::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
     let plan: Vec<usize> = bytes.chunks(chunk_size.max(1)).map(<[u8]>::len).collect();
     let start = serde_json::json!({
         "asset": asset,
@@ -161,13 +158,7 @@ pub(crate) fn multipart_upload_chunks<E>(
     });
     let call = |method: &str, url: &str, body: &[u8]| -> Result<String, E> {
         let (status, text) = session
-            .send_csrf_with_timeout(
-                method,
-                url,
-                "application/json",
-                body,
-                Some(Duration::from_secs(60)),
-            )
+            .send_csrf_with_timeout(method, url, "application/json", body, Some(Duration::from_secs(60)))
             .map_err(|e| error(e.0))?;
         check_reply(status, text)
     };
@@ -179,10 +170,7 @@ pub(crate) fn multipart_upload_chunks<E>(
         .and_then(Value::as_str)
         .and_then(|p| p.strip_prefix("operations/"))
         .filter(|id| {
-            !id.is_empty()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         })
         .ok_or_else(|| error("Multipart upload reply has no valid operationPath".into()))?;
     let base = format!("{apis}{OPERATIONS_PATH}/{operation}");
@@ -192,11 +180,7 @@ pub(crate) fn multipart_upload_chunks<E>(
         .filter(|urls| !urls.is_empty())
         .ok_or_else(|| error("Multipart upload reply has no uploadUrls".into()))?;
     let number = |v: Option<&Value>| -> Option<usize> {
-        v.and_then(|v| {
-            v.as_u64()
-                .map(|n| n as usize)
-                .or_else(|| v.as_str()?.parse().ok())
-        })
+        v.and_then(|v| v.as_u64().map(|n| n as usize).or_else(|| v.as_str()?.parse().ok()))
     };
     let s3 = crate::http::agent_with_config(
         ureq::Agent::config_builder()
@@ -220,10 +204,7 @@ pub(crate) fn multipart_upload_chunks<E>(
             .and_then(Value::as_str)
             .filter(|u| allowed_storage_url(u))
             .ok_or_else(|| error(format!("Multipart chunk {chunk} has no https upload URL")))?;
-        let verb = part
-            .get("httpVerb")
-            .and_then(Value::as_str)
-            .unwrap_or("PUT");
+        let verb = part.get("httpVerb").and_then(Value::as_str).unwrap_or("PUT");
         if verb != "PUT" {
             return Err(error(format!("Multipart chunk {chunk} wants HTTP {verb}")));
         }
@@ -231,11 +212,7 @@ pub(crate) fn multipart_upload_chunks<E>(
         for _ in 0..3 {
             match s3.put(url).send(piece) {
                 Ok(r) if r.status().is_success() => {
-                    sent = r
-                        .headers()
-                        .get("etag")
-                        .and_then(|h| h.to_str().ok())
-                        .map(str::to_owned);
+                    sent = r.headers().get("etag").and_then(|h| h.to_str().ok()).map(str::to_owned);
                     if sent.is_some() {
                         break;
                     }
@@ -243,14 +220,9 @@ pub(crate) fn multipart_upload_chunks<E>(
                 _ => std::thread::sleep(Duration::from_secs(1)),
             }
         }
-        let etag =
-            sent.ok_or_else(|| error(format!("Uploading chunk {chunk} to storage failed")))?;
+        let etag = sent.ok_or_else(|| error(format!("Uploading chunk {chunk} to storage failed")))?;
         let done = serde_json::json!({ "chunkNum": chunk, "etag": etag });
-        call(
-            "POST",
-            &format!("{base}:multipartUploadChunkComplete"),
-            done.to_string().as_bytes(),
-        )?;
+        call("POST", &format!("{base}:multipartUploadChunkComplete"), done.to_string().as_bytes())?;
     }
     call("POST", &format!("{base}:multipartUploadComplete"), b"{}")
 }

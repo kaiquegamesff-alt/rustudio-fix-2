@@ -169,7 +169,8 @@ pub fn studio_sun_rays_params(
 ) -> (f32, f32, [f32; 3]) {
     let sun_factor = (sun_dir.y * 10.0).clamp(0.0, 1.0) * cam_forward.dot(sun_dir).clamp(0.0, 1.0);
     let cb_intensity = sun_factor * intensity.max(0.0) * 0.05;
-    let g = 0.99 - spread.clamp(0.0, 1.0) * 0.39;
+    // Spread is floored at 0.0 with no upper clamp at 1.0.
+    let g = 0.99 - spread.max(0.0) * 0.39;
     let t = ((sun_dir.y - 0.25) * 6.6666665).clamp(0.0, 1.0);
     let r = 1.0 - 0.25 * t;
     let gr = 0.6196079 + 0.1803921 * t;
@@ -194,20 +195,14 @@ pub fn studio_sun_rays_noise() -> [u8; 64] {
 
 /// Studio's `post_fx_scale = sqrt((w * h) / (1920 * 1080))`.
 pub fn post_fx_scale(size: [u32; 2]) -> f32 {
-    ((size[0] as f32 * size[1] as f32) / 2_073_600.0)
-        .sqrt()
-        .max(1e-4)
+    ((size[0] as f32 * size[1] as f32) / 2_073_600.0).sqrt().max(1e-4)
 }
 
 /// Studio's Bloom pyramid schedule: `(start_level, levels, lod)`.
-pub fn studio_bloom_schedule(
-    size: [u32; 2],
-    bloom_size: f32,
-    post_fx_tier: u8,
-) -> (usize, usize, f32) {
+pub fn studio_bloom_schedule(size: [u32; 2], bloom_size: f32, post_fx_tier: u8) -> (usize, usize, f32) {
     let scale = post_fx_scale(size);
-    let mut lod =
-        (3.0 + (scale.log2() + (bloom_size.max(1e-4) / 7.0).log2().max(0.0)).max(-1.0)).min(5.999);
+    let mut lod = (3.0 + (scale.log2() + (bloom_size.max(1e-4) / 7.0).log2().max(0.0)).max(-1.0))
+        .min(5.999);
     let mut levels = (lod as usize).clamp(2, 5);
     let start_level = if post_fx_tier < 2 {
         levels = levels.max(3);
@@ -281,12 +276,12 @@ struct PostFxDofTargets {
     dof_half_coc_b: wgpu::TextureView, // hw x hh (R16Float)
     // Quarter-res ((w+(w&1))/4, (h+(h&1))/4) DoF targets (used for Near div=4).
     quarter_dof_size: [u32; 2],
-    dof_q_h: wgpu::TextureView,     // qw x h
-    dof_q_col: wgpu::TextureView,   // qw x qh
-    dof_q_a: wgpu::TextureView,     // qw x qh
-    dof_q_b: wgpu::TextureView,     // qw x qh
-    dof_q_coc_a: wgpu::TextureView, // qw x qh (R16Float)
-    dof_q_coc_b: wgpu::TextureView, // qw x qh (R16Float)
+    dof_q_h: wgpu::TextureView,        // qw x h
+    dof_q_col: wgpu::TextureView,      // qw x qh
+    dof_q_a: wgpu::TextureView,        // qw x qh
+    dof_q_b: wgpu::TextureView,        // qw x qh
+    dof_q_coc_a: wgpu::TextureView,    // qw x qh (R16Float)
+    dof_q_coc_b: wgpu::TextureView,    // qw x qh (R16Float)
     // Scene sources: [0] = dof_scene_a (scene_idx 1), [1] = dof_scene_b (scene_idx 2)
     bg_scene: [wgpu::BindGroup; 2],
     bg_dof_cheap: wgpu::BindGroup,
@@ -295,25 +290,22 @@ struct PostFxDofTargets {
     bg_dof_half_coc_a: wgpu::BindGroup,
     bg_dof_half_coc_b: wgpu::BindGroup,
     bg_dof_half_edge: wgpu::BindGroup,
-    bg_dof_half_fixup_far: wgpu::BindGroup, // (dof_half_a, coc_a)
-    bg_dof_half_fixup_near: wgpu::BindGroup, // (dof_half_col, coc_a)
-    bg_dof_half_bokeh: wgpu::BindGroup,     // (dof_half_b, coc_a)
-    bg_dof_half_tent: wgpu::BindGroup,      // (dof_half_a)
+    bg_dof_half_fixup_far: wgpu::BindGroup,   // (dof_half_a, coc_a)
+    bg_dof_half_fixup_near: wgpu::BindGroup,  // (dof_half_col, coc_a)
+    bg_dof_half_bokeh: wgpu::BindGroup,       // (dof_half_b, coc_a)
+    bg_dof_half_tent: wgpu::BindGroup,        // (dof_half_a)
     bg_dof_resolve_half: [wgpu::BindGroup; 3],
     bg_dof_q_down_v: wgpu::BindGroup,
     bg_dof_q_coc_from_col: wgpu::BindGroup,
     bg_dof_q_coc_a: wgpu::BindGroup,
     bg_dof_q_coc_b: wgpu::BindGroup,
-    bg_dof_q_fixup_near: wgpu::BindGroup, // (dof_q_col, coc_a)
-    bg_dof_q_bokeh: wgpu::BindGroup,      // (dof_q_b, coc_a)
-    bg_dof_q_tent: wgpu::BindGroup,       // (dof_q_a)
+    bg_dof_q_fixup_near: wgpu::BindGroup,     // (dof_q_col, coc_a)
+    bg_dof_q_bokeh: wgpu::BindGroup,          // (dof_q_b, coc_a)
+    bg_dof_q_tent: wgpu::BindGroup,           // (dof_q_a)
     bg_dof_resolve_q: [wgpu::BindGroup; 3],
     // ImageProcess bind groups for scene_idx 1 & 2 ([idx-1][bloom_slot][sr_on])
     bg_image_process: [[[wgpu::BindGroup; 2]; 3]; 2],
-    #[cfg_attr(
-        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")), allow(dead_code))]
     owned_textures: Vec<wgpu::Texture>,
 }
 
@@ -339,28 +331,25 @@ pub(crate) struct PostFxTargets {
     bloom_bright_capture: Option<wgpu::Texture>,
     // Quarter-res (w>>2, h>>2) SunRays & Blur targets.
     quarter_size: [u32; 2],
-    sr_depth: wgpu::TextureView,  // R16Float
-    sr_march: wgpu::TextureView,  // HDR_FORMAT
-    sr_radial: wgpu::TextureView, // HDR_FORMAT
-    blur_a: wgpu::TextureView,    // HDR_FORMAT
-    blur_b: wgpu::TextureView,    // HDR_FORMAT
+    sr_depth: wgpu::TextureView,       // R16Float
+    sr_march: wgpu::TextureView,       // HDR_FORMAT
+    sr_radial: wgpu::TextureView,      // HDR_FORMAT
+    blur_a: wgpu::TextureView,         // HDR_FORMAT
+    blur_b: wgpu::TextureView,         // HDR_FORMAT
     // Pre-built texture bind groups for scene_idx == 0 (hdr_view).
     bg_scene_hdr: wgpu::BindGroup,
-    bg_bloom_down: [wgpu::BindGroup; 4], // levels 0->1, 1->2, 2->3, 3->4
-    bg_bloom_up: [wgpu::BindGroup; 4],   // levels 1->0, 2->1, 3->2, 4->3
-    bg_sr_march: wgpu::BindGroup,        // (sr_depth, noise)
-    bg_sr_radial: wgpu::BindGroup,       // (sr_march)
-    bg_blur_h: wgpu::BindGroup,          // (blur_a)
-    bg_blur_v: wgpu::BindGroup,          // (blur_b)
+    bg_bloom_down: [wgpu::BindGroup; 4],      // levels 0->1, 1->2, 2->3, 3->4
+    bg_bloom_up: [wgpu::BindGroup; 4],        // levels 1->0, 2->1, 3->2, 4->3
+    bg_sr_march: wgpu::BindGroup,             // (sr_depth, noise)
+    bg_sr_radial: wgpu::BindGroup,            // (sr_march)
+    bg_blur_h: wgpu::BindGroup,               // (blur_a)
+    bg_blur_v: wgpu::BindGroup,               // (blur_b)
     // FXComposite bind groups indexed by [bloom_slot 0..3][sr_on 0..2]
     // bloom_slot: 0 = black, 1 = bloom[0] (HQ), 2 = bloom[2] (LQ)
     bg_fx_comp: [[wgpu::BindGroup; 2]; 3],
     // ImageProcess bind groups for scene_idx == 0 ([bloom_slot 0..3][sr_on 0..2])
     bg_image_process_hdr: [[wgpu::BindGroup; 2]; 3],
-    #[cfg_attr(
-        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")), allow(dead_code))]
     owned_textures: Vec<wgpu::Texture>,
 }
 
@@ -382,24 +371,13 @@ impl Drop for PostFxTargets {
 impl PostFxTargets {
     fn bg_scene(&self, scene_idx: usize) -> &wgpu::BindGroup {
         match scene_idx {
-            1 => self
-                .dof
-                .as_ref()
-                .map_or(&self.bg_scene_hdr, |d| &d.bg_scene[0]),
-            2 => self
-                .dof
-                .as_ref()
-                .map_or(&self.bg_scene_hdr, |d| &d.bg_scene[1]),
+            1 => self.dof.as_ref().map_or(&self.bg_scene_hdr, |d| &d.bg_scene[0]),
+            2 => self.dof.as_ref().map_or(&self.bg_scene_hdr, |d| &d.bg_scene[1]),
             _ => &self.bg_scene_hdr,
         }
     }
 
-    fn bg_image_process(
-        &self,
-        scene_idx: usize,
-        bloom_slot: usize,
-        sr_slot: usize,
-    ) -> &wgpu::BindGroup {
+    fn bg_image_process(&self, scene_idx: usize, bloom_slot: usize, sr_slot: usize) -> &wgpu::BindGroup {
         match scene_idx {
             1 => self
                 .dof
@@ -571,11 +549,7 @@ impl PostFx {
 
         let depth_layout = |ms: bool| {
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(if ms {
-                    "postfx depth ms"
-                } else {
-                    "postfx depth 1x"
-                }),
+                label: Some(if ms { "postfx depth ms" } else { "postfx depth 1x" }),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -724,8 +698,7 @@ impl PostFx {
 
         let bloom_extract = make_pipe("postfx bloom extract", "fs_bloom_extract", hdr_format, None);
         let bloom_down = make_pipe("postfx bloom down", "fs_bloom_down", hdr_format, None);
-        let (bloom_blendable, bloom_filterable) = if hdr_format == wgpu::TextureFormat::Rgba16Float
-        {
+        let (bloom_blendable, bloom_filterable) = if hdr_format == wgpu::TextureFormat::Rgba16Float {
             match crate::gpu_caps::rgba16f_format_flags() {
                 Some(flags) => (
                     flags.contains(wgpu::TextureFormatFeatureFlags::BLENDABLE),
@@ -756,12 +729,7 @@ impl PostFx {
             None
         };
         let sunrays_march = make_pipe("postfx sunrays march", "fs_sunrays_march", hdr_format, None);
-        let sunrays_radial = make_pipe(
-            "postfx sunrays radial",
-            "fs_sunrays_radial",
-            hdr_format,
-            None,
-        );
+        let sunrays_radial = make_pipe("postfx sunrays radial", "fs_sunrays_radial", hdr_format, None);
         let blur_down = make_pipe("postfx blur down", "fs_blur_down", hdr_format, None);
         let fx_composite = make_pipe("postfx fx composite", "fs_fx_composite", hdr_format, None);
         let blur_1d = make_pipe("postfx blur 1d", "fs_blur_1d", hdr_format, None);
@@ -773,27 +741,12 @@ impl PostFx {
             wgpu::TextureFormat::R16Float,
             None,
         );
-        let dof_edge_fatten = make_pipe(
-            "postfx dof edge fatten",
-            "fs_dof_edge_fatten",
-            hdr_format,
-            None,
-        );
+        let dof_edge_fatten = make_pipe("postfx dof edge fatten", "fs_dof_edge_fatten", hdr_format, None);
         let dof_fixup_coc = make_pipe("postfx dof fixup coc", "fs_dof_fixup_coc", hdr_format, None);
         let dof_bokeh_far = make_pipe("postfx dof bokeh far", "fs_dof_bokeh_far", hdr_format, None);
-        let dof_bokeh_near = make_pipe(
-            "postfx dof bokeh near",
-            "fs_dof_bokeh_near",
-            hdr_format,
-            None,
-        );
+        let dof_bokeh_near = make_pipe("postfx dof bokeh near", "fs_dof_bokeh_near", hdr_format, None);
         let dof_tent = make_pipe("postfx dof tent", "fs_dof_tent", hdr_format, None);
-        let image_process = make_pipe(
-            "postfx image process",
-            "fs_image_process",
-            display_format,
-            None,
-        );
+        let image_process = make_pipe("postfx image process", "fs_image_process", display_format, None);
 
         Self {
             hdr_format,
@@ -931,11 +884,7 @@ impl PostFx {
         };
         let hdr_format = self.hdr_format;
         self.depth_pipes[slot] = Some(crate::with_shader_stack(|| {
-            let combined = format!(
-                "{}\n{}",
-                include_str!("postfx.wgsl"),
-                include_str!("postfx_depth.wgsl")
-            );
+            let combined = format!("{}\n{}", include_str!("postfx.wgsl"), include_str!("postfx_depth.wgsl"));
             let combined = if samples == 1 {
                 combined.replace("texture_depth_multisampled_2d", "texture_depth_2d")
             } else {
@@ -943,11 +892,7 @@ impl PostFx {
             };
             let src = crate::gpu_caps::shader_for(device, &combined);
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(if samples > 1 {
-                    "postfx depth ms"
-                } else {
-                    "postfx depth 1x"
-                }),
+                label: Some(if samples > 1 { "postfx depth ms" } else { "postfx depth 1x" }),
                 source: wgpu::ShaderSource::Wgsl(src.into()),
             });
             let make = |label: &str, fs: &str, format: wgpu::TextureFormat| {
@@ -978,20 +923,12 @@ impl PostFx {
                 })
             };
             DepthPipelines {
-                sunrays_depth: make(
-                    "postfx sunrays depth",
-                    "fs_sunrays_depth",
-                    wgpu::TextureFormat::R16Float,
-                ),
+                sunrays_depth: make("postfx sunrays depth", "fs_sunrays_depth", wgpu::TextureFormat::R16Float),
                 dof_cheap_prep: make("postfx dof cheap prep", "fs_dof_cheap_prep", hdr_format),
                 dof_far_down_h: make("postfx dof far down h", "fs_dof_far_down_h", hdr_format),
                 dof_near_down_h: make("postfx dof near down h", "fs_dof_near_down_h", hdr_format),
                 dof_resolve_far: make("postfx dof resolve far", "fs_dof_resolve_far", hdr_format),
-                dof_resolve_near: make(
-                    "postfx dof resolve near",
-                    "fs_dof_resolve_near",
-                    hdr_format,
-                ),
+                dof_resolve_near: make("postfx dof resolve near", "fs_dof_resolve_near", hdr_format),
             }
         }));
     }
@@ -1035,13 +972,12 @@ impl PostFx {
             })
         };
         let mut owned_textures: Vec<wgpu::Texture> = Vec::with_capacity(5);
-        let mut mk_view =
-            |label: &str, w: u32, h: u32, format: wgpu::TextureFormat, copy_src: bool| {
-                let t = mk_tex(label, w, h, format, copy_src);
-                let v = t.create_view(&Default::default());
-                owned_textures.push(t);
-                v
-            };
+        let mut mk_view = |label: &str, w: u32, h: u32, format: wgpu::TextureFormat, copy_src: bool| {
+            let t = mk_tex(label, w, h, format, copy_src);
+            let v = t.create_view(&Default::default());
+            owned_textures.push(t);
+            v
+        };
         let bg4 = |label: &str,
                    t0: &wgpu::TextureView,
                    t1: &wgpu::TextureView,
@@ -1071,13 +1007,7 @@ impl PostFx {
             })
         };
         let bg1 = |label: &str, t0: &wgpu::TextureView| {
-            bg4(
-                label,
-                t0,
-                &self.black_view,
-                &self.black_view,
-                &self.black_view,
-            )
+            bg4(label, t0, &self.black_view, &self.black_view, &self.black_view)
         };
         let bg2 = |label: &str, t0: &wgpu::TextureView, t1: &wgpu::TextureView| {
             bg4(label, t0, t1, &self.black_view, &self.black_view)
@@ -1110,13 +1040,7 @@ impl PostFx {
             let bw = (w >> (level + 1)).max(1);
             let bh = (h >> (level + 1)).max(1);
             bloom_sizes[level] = [bw, bh];
-            bloom_textures.push(mk_tex(
-                "postfx bloom",
-                bw,
-                bh,
-                self.hdr_format,
-                level == 0 || level == 2,
-            ));
+            bloom_textures.push(mk_tex("postfx bloom", bw, bh, self.hdr_format, level == 0 || level == 2));
         }
         let bloom_views: Vec<_> = bloom_textures
             .iter()
@@ -1139,13 +1063,7 @@ impl PostFx {
             })
         });
 
-        let sr_depth = mk_view(
-            "postfx sunrays depth",
-            quarter_size[0],
-            quarter_size[1],
-            r16,
-            false,
-        );
+        let sr_depth = mk_view("postfx sunrays depth", quarter_size[0], quarter_size[1], r16, false);
         let sr_march = mk_view(
             "postfx sunrays march",
             quarter_size[0],
@@ -1253,9 +1171,7 @@ impl PostFx {
     /// Lazily allocates Depth-of-Field targets only when an active
     /// `DepthOfFieldEffect` runs and GPU memory is not under pressure.
     fn ensure_dof_targets(&mut self, device: &wgpu::Device) -> bool {
-        let Some(t) = self.targets.as_mut() else {
-            return false;
-        };
+        let Some(t) = self.targets.as_mut() else { return false };
         if t.dof.is_some() {
             return true;
         }
@@ -1272,20 +1188,21 @@ impl PostFx {
             if copy_src {
                 usage |= wgpu::TextureUsages::COPY_SRC;
             }
-            let t = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: w.max(1),
-                    height: h.max(1),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage,
-                view_formats: &[],
-            });
+            let t = device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: w.max(1),
+                        height: h.max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                });
             let v = t.create_view(&Default::default());
             owned_textures.push(t);
             v
@@ -1299,33 +1216,15 @@ impl PostFx {
                 label: Some(label),
                 layout: &self.tex_layout,
                 entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(t0),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(t1),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(t2),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(t3),
-                    },
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(t0) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(t1) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t2) },
+                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t3) },
                 ],
             })
         };
         let bg1 = |label: &str, t0: &wgpu::TextureView| {
-            bg4(
-                label,
-                t0,
-                &self.black_view,
-                &self.black_view,
-                &self.black_view,
-            )
+            bg4(label, t0, &self.black_view, &self.black_view, &self.black_view)
         };
         let bg2 = |label: &str, t0: &wgpu::TextureView, t1: &wgpu::TextureView| {
             bg4(label, t0, t1, &self.black_view, &self.black_view)
@@ -1341,58 +1240,18 @@ impl PostFx {
         let dof_scene_b = mk_view("postfx dof scene b", w, h, self.hdr_format);
 
         let dof_half_h = mk_view("postfx dof half h", half_size[0], h, self.hdr_format);
-        let dof_half_col = mk_view(
-            "postfx dof half col",
-            half_size[0],
-            half_size[1],
-            self.hdr_format,
-        );
-        let dof_half_a = mk_view(
-            "postfx dof half a",
-            half_size[0],
-            half_size[1],
-            self.hdr_format,
-        );
-        let dof_half_b = mk_view(
-            "postfx dof half b",
-            half_size[0],
-            half_size[1],
-            self.hdr_format,
-        );
+        let dof_half_col = mk_view("postfx dof half col", half_size[0], half_size[1], self.hdr_format);
+        let dof_half_a = mk_view("postfx dof half a", half_size[0], half_size[1], self.hdr_format);
+        let dof_half_b = mk_view("postfx dof half b", half_size[0], half_size[1], self.hdr_format);
         let dof_half_coc_a = mk_view("postfx dof half coc a", half_size[0], half_size[1], r16);
         let dof_half_coc_b = mk_view("postfx dof half coc b", half_size[0], half_size[1], r16);
 
         let dof_q_h = mk_view("postfx dof q h", quarter_dof_size[0], h, self.hdr_format);
-        let dof_q_col = mk_view(
-            "postfx dof q col",
-            quarter_dof_size[0],
-            quarter_dof_size[1],
-            self.hdr_format,
-        );
-        let dof_q_a = mk_view(
-            "postfx dof q a",
-            quarter_dof_size[0],
-            quarter_dof_size[1],
-            self.hdr_format,
-        );
-        let dof_q_b = mk_view(
-            "postfx dof q b",
-            quarter_dof_size[0],
-            quarter_dof_size[1],
-            self.hdr_format,
-        );
-        let dof_q_coc_a = mk_view(
-            "postfx dof q coc a",
-            quarter_dof_size[0],
-            quarter_dof_size[1],
-            r16,
-        );
-        let dof_q_coc_b = mk_view(
-            "postfx dof q coc b",
-            quarter_dof_size[0],
-            quarter_dof_size[1],
-            r16,
-        );
+        let dof_q_col = mk_view("postfx dof q col", quarter_dof_size[0], quarter_dof_size[1], self.hdr_format);
+        let dof_q_a = mk_view("postfx dof q a", quarter_dof_size[0], quarter_dof_size[1], self.hdr_format);
+        let dof_q_b = mk_view("postfx dof q b", quarter_dof_size[0], quarter_dof_size[1], self.hdr_format);
+        let dof_q_coc_a = mk_view("postfx dof q coc a", quarter_dof_size[0], quarter_dof_size[1], r16);
+        let dof_q_coc_b = mk_view("postfx dof q coc b", quarter_dof_size[0], quarter_dof_size[1], r16);
 
         let scenes = [&t.hdr_view, &dof_scene_a, &dof_scene_b];
         let bg_scene = [
@@ -1406,8 +1265,7 @@ impl PostFx {
         let bg_dof_half_coc_b = bg1("postfx dof half coc b", &dof_half_coc_b);
         let bg_dof_half_edge = bg1("postfx dof half edge", &dof_half_col);
         let bg_dof_half_fixup_far = bg2("postfx dof half fixup far", &dof_half_a, &dof_half_coc_a);
-        let bg_dof_half_fixup_near =
-            bg2("postfx dof half fixup near", &dof_half_col, &dof_half_coc_a);
+        let bg_dof_half_fixup_near = bg2("postfx dof half fixup near", &dof_half_col, &dof_half_coc_a);
         let bg_dof_half_bokeh = bg2("postfx dof half bokeh", &dof_half_b, &dof_half_coc_a);
         let bg_dof_half_tent = bg1("postfx dof half tent", &dof_half_a);
         let bg_dof_resolve_half =
@@ -1495,9 +1353,7 @@ impl PostFx {
         true
     }
 
-    pub fn bloom_dump_textures(
-        &self,
-    ) -> Option<(&wgpu::Texture, Option<&wgpu::Texture>, [u32; 2])> {
+    pub fn bloom_dump_textures(&self) -> Option<(&wgpu::Texture, Option<&wgpu::Texture>, [u32; 2])> {
         let t = self.targets.as_ref()?;
         Some((
             &t.bloom_textures[0],
@@ -1539,15 +1395,9 @@ impl PostFx {
                     params.cc_saturation,
                     params.cc_tint,
                 );
-                let flags =
-                    (u32::from(params.terrain_capture_id)) | (u32::from(params.raw_debug) << 1);
+                let flags = (u32::from(params.terrain_capture_id)) | (u32::from(params.raw_debug) << 1);
                 let u = PostFxUniform {
-                    p0: [
-                        params.exposure,
-                        0.0,
-                        params.tonemap_mode as u32 as f32,
-                        flags as f32,
-                    ],
+                    p0: [params.exposure, 0.0, params.tonemap_mode as u32 as f32, flags as f32],
                     p1: [0.0, params.bloom_threshold, 1.0, params.near_plane],
                     p2: [
                         params.ssao_half_diag[0],
@@ -1615,9 +1465,7 @@ impl PostFx {
             + usize::from(need_blur) * 4;
         self.ensure_ubo_capacity(device, max_frame_slots);
         let Some(ref t) = self.targets else { return };
-        let Some(ref dp) = self.depth_pipes[dp_slot] else {
-            return;
-        };
+        let Some(ref dp) = self.depth_pipes[dp_slot] else { return };
 
         let size = t.size;
         let scale = post_fx_scale(size);
@@ -1729,257 +1577,204 @@ impl PostFx {
         let mut scene_idx: usize = 0; // 0 = hdr_view, 1 = dof_scene_a, 2 = dof_scene_b
 
         if let Some(ref dof) = t.dof {
-            if far_i > 0.0 {
-                if far_i < DOF_CHEAP_BELOW {
-                    let mut u0 = base_u;
-                    u0.extra = [0.0, 0.0, 0.0, 0.0]; // far
-                    let o0 = push_u(u0);
-                    draw_pass(
-                        encoder,
-                        "dof far cheap prep",
-                        &dp.dof_cheap_prep,
-                        &dof.dof_full_prep,
-                        clear,
-                        &self.uniform_bg,
-                        o0,
-                        t.bg_scene(scene_idx),
-                        Some(&t.depth_bg),
-                    );
-                    let mut u1 = base_u;
-                    u1.extra = [far_i, 0.0, 0.0, 0.0];
-                    let o1 = push_u(u1);
-                    draw_pass(
-                        encoder,
-                        "dof far cheap",
-                        &self.dof_cheap,
-                        &dof.dof_scene_a,
-                        clear,
-                        &self.uniform_bg,
-                        o1,
-                        &dof.bg_dof_cheap,
-                        None,
-                    );
-                } else {
-                    // Studio Far HQ 1/2-res chain.
-                    let full_w = size[0] as f32;
-                    let full_h = size[1] as f32;
-                    let hw = dof.half_size[0] as f32;
-                    let hh = dof.half_size[1] as f32;
-                    let red_x = 2.0 * (full_w - hw) / full_w;
-                    let red_y = (full_w - hh) / full_w;
+        if far_i > 0.0 {
+            if far_i < DOF_CHEAP_BELOW {
+                let mut u0 = base_u;
+                u0.extra = [0.0, 0.0, 0.0, 0.0]; // far
+                let o0 = push_u(u0);
+                draw_pass(
+                    encoder,
+                    "dof far cheap prep",
+                    &dp.dof_cheap_prep,
+                    &dof.dof_full_prep,
+                    clear,
+                    &self.uniform_bg,
+                    o0,
+                    t.bg_scene(scene_idx),
+                    Some(&t.depth_bg),
+                );
+                let mut u1 = base_u;
+                u1.extra = [far_i, 0.0, 0.0, 0.0];
+                let o1 = push_u(u1);
+                draw_pass(
+                    encoder,
+                    "dof far cheap",
+                    &self.dof_cheap,
+                    &dof.dof_scene_a,
+                    clear,
+                    &self.uniform_bg,
+                    o1,
+                    &dof.bg_dof_cheap,
+                    None,
+                );
+            } else {
+                // Studio Far HQ 1/2-res chain.
+                let full_w = size[0] as f32;
+                let full_h = size[1] as f32;
+                let hw = dof.half_size[0] as f32;
+                let hh = dof.half_size[1] as f32;
+                let red_x = 2.0 * (full_w - hw) / full_w;
+                let red_y = (full_w - hh) / full_w;
 
-                    let mut uh = base_u;
-                    uh.extra = [0.5 * red_x / hw, 0.0, 0.0, 0.0];
-                    let oh = push_u(uh);
-                    draw_pass(
-                        encoder,
-                        "dof far down h",
-                        &dp.dof_far_down_h,
-                        &dof.dof_half_h,
-                        clear,
-                        &self.uniform_bg,
-                        oh,
-                        t.bg_scene(scene_idx),
-                        Some(&t.depth_bg),
-                    );
-                    let mut uv = base_u;
-                    uv.extra = [0.0, 0.5 * red_y / hh, 0.0, 0.0];
-                    let ov = push_u(uv);
-                    draw_pass(
-                        encoder,
-                        "dof far down v",
-                        &self.dof_down_v,
-                        &dof.dof_half_col,
-                        clear,
-                        &self.uniform_bg,
-                        ov,
-                        &dof.bg_dof_half_down_v,
-                        None,
-                    );
+                let mut uh = base_u;
+                uh.extra = [0.5 * red_x / hw, 0.0, 0.0, 0.0];
+                let oh = push_u(uh);
+                draw_pass(
+                    encoder,
+                    "dof far down h",
+                    &dp.dof_far_down_h,
+                    &dof.dof_half_h,
+                    clear,
+                    &self.uniform_bg,
+                    oh,
+                    t.bg_scene(scene_idx),
+                    Some(&t.depth_bg),
+                );
+                let mut uv = base_u;
+                uv.extra = [0.0, 0.5 * red_y / hh, 0.0, 0.0];
+                let ov = push_u(uv);
+                draw_pass(
+                    encoder,
+                    "dof far down v",
+                    &self.dof_down_v,
+                    &dof.dof_half_col,
+                    clear,
+                    &self.uniform_bg,
+                    ov,
+                    &dof.bg_dof_half_down_v,
+                    None,
+                );
 
-                    // 6-pass Far CoC mask: Min H, Min V, Min H, Min V, Avg H, Avg V.
-                    let coc_steps = [
-                        (
-                            [red_x / hw, 0.0],
-                            1.0,
-                            1.0,
-                            &dof.bg_dof_half_coc_from_col,
-                            &dof.dof_half_coc_b,
-                        ),
-                        (
-                            [0.0, red_y / hh],
-                            1.0,
-                            0.0,
-                            &dof.bg_dof_half_coc_b,
-                            &dof.dof_half_coc_a,
-                        ),
-                        (
-                            [far_i / hw, 0.0],
-                            1.0,
-                            0.0,
-                            &dof.bg_dof_half_coc_a,
-                            &dof.dof_half_coc_b,
-                        ),
-                        (
-                            [0.0, far_i / hh],
-                            1.0,
-                            0.0,
-                            &dof.bg_dof_half_coc_b,
-                            &dof.dof_half_coc_a,
-                        ),
-                        (
-                            [far_i / hw, 0.0],
-                            2.0,
-                            0.0,
-                            &dof.bg_dof_half_coc_a,
-                            &dof.dof_half_coc_b,
-                        ),
-                        (
-                            [0.0, far_i / hh],
-                            2.0,
-                            0.0,
-                            &dof.bg_dof_half_coc_b,
-                            &dof.dof_half_coc_a,
-                        ),
-                    ];
-                    for (step, mode, read_alpha, bg, dst) in coc_steps {
-                        let mut uc = base_u;
-                        uc.extra = [step[0], step[1], mode, read_alpha];
-                        let oc = push_u(uc);
-                        draw_pass(
-                            encoder,
-                            "dof far coc mask",
-                            &self.dof_coc_filter,
-                            dst,
-                            clear,
-                            &self.uniform_bg,
-                            oc,
-                            bg,
-                            None,
-                        );
-                    }
-
-                    // DOFEdgeFattenFS -> FixUpCoCFS -> BokehFarCoCFS -> TentFilterFS -> DOFResolveFarFS
-                    let oe = push_u(base_u);
+                // 6-pass Far CoC mask: Min H, Min V, Min H, Min V, Avg H, Avg V.
+                let coc_steps = [
+                    ([red_x / hw, 0.0], 1.0, 1.0, &dof.bg_dof_half_coc_from_col, &dof.dof_half_coc_b),
+                    ([0.0, red_y / hh], 1.0, 0.0, &dof.bg_dof_half_coc_b, &dof.dof_half_coc_a),
+                    ([far_i / hw, 0.0], 1.0, 0.0, &dof.bg_dof_half_coc_a, &dof.dof_half_coc_b),
+                    ([0.0, far_i / hh], 1.0, 0.0, &dof.bg_dof_half_coc_b, &dof.dof_half_coc_a),
+                    ([far_i / hw, 0.0], 2.0, 0.0, &dof.bg_dof_half_coc_a, &dof.dof_half_coc_b),
+                    ([0.0, far_i / hh], 2.0, 0.0, &dof.bg_dof_half_coc_b, &dof.dof_half_coc_a),
+                ];
+                for (step, mode, read_alpha, bg, dst) in coc_steps {
+                    let mut uc = base_u;
+                    uc.extra = [step[0], step[1], mode, read_alpha];
+                    let oc = push_u(uc);
                     draw_pass(
                         encoder,
-                        "dof far edge fatten",
-                        &self.dof_edge_fatten,
-                        &dof.dof_half_a,
+                        "dof far coc mask",
+                        &self.dof_coc_filter,
+                        dst,
                         clear,
                         &self.uniform_bg,
-                        oe,
-                        &dof.bg_dof_half_edge,
+                        oc,
+                        bg,
                         None,
                     );
-                    let of = push_u(base_u);
-                    draw_pass(
-                        encoder,
-                        "dof far fixup coc",
-                        &self.dof_fixup_coc,
-                        &dof.dof_half_b,
-                        clear,
-                        &self.uniform_bg,
-                        of,
-                        &dof.bg_dof_half_fixup_far,
-                        None,
-                    );
-                    let mut ub = base_u;
-                    ub.extra = [far_i, 0.0, 0.0, 0.0];
-                    let ob = push_u(ub);
-                    draw_pass(
-                        encoder,
-                        "dof far bokeh",
-                        &self.dof_bokeh_far,
-                        &dof.dof_half_a,
-                        clear,
-                        &self.uniform_bg,
-                        ob,
-                        &dof.bg_dof_half_bokeh,
-                        None,
-                    );
-                    let ot = push_u(base_u);
-                    draw_pass(
-                        encoder,
-                        "dof far tent",
-                        &self.dof_tent,
-                        &dof.dof_half_b,
-                        clear,
-                        &self.uniform_bg,
-                        ot,
-                        &dof.bg_dof_half_tent,
-                        None,
-                    );
-                    let or = push_u(base_u);
-                    draw_pass(
-                        encoder,
-                        "dof far resolve",
-                        &dp.dof_resolve_far,
-                        &dof.dof_scene_a,
-                        clear,
-                        &self.uniform_bg,
-                        or,
-                        &dof.bg_dof_resolve_half[scene_idx],
-                        Some(&t.depth_bg),
-                    );
-                    let _ = full_h;
                 }
-                scene_idx = 1;
-            }
 
-            if near_i > 0.0 {
-                if near_i < DOF_CHEAP_BELOW {
-                    let mut u0 = base_u;
-                    u0.extra = [1.0, 0.0, 0.0, 0.0]; // near
-                    let o0 = push_u(u0);
-                    draw_pass(
-                        encoder,
-                        "dof near cheap prep",
-                        &dp.dof_cheap_prep,
-                        &dof.dof_full_prep,
-                        clear,
-                        &self.uniform_bg,
-                        o0,
-                        t.bg_scene(scene_idx),
-                        Some(&t.depth_bg),
-                    );
-                    let mut u1 = base_u;
-                    u1.extra = [near_i, 0.0, 0.0, 0.0];
-                    let o1 = push_u(u1);
-                    draw_pass(
-                        encoder,
-                        "dof near cheap",
-                        &self.dof_cheap,
-                        &dof.dof_scene_b,
-                        clear,
-                        &self.uniform_bg,
-                        o1,
-                        &dof.bg_dof_cheap,
-                        None,
-                    );
-                } else {
-                    // Studio Near HQ chain: div=2 (h<=540 || near<0.36) else div=4.
-                    let div = studio_near_dof_div(size[1], near_i);
-                    let full_w = size[0] as f32;
-                    let (
-                        rw,
-                        rh,
-                        taps,
-                        v_h,
-                        v_col,
-                        v_a,
-                        v_b,
-                        v_ca,
-                        v_cb,
-                        bg_dv,
-                        bg_ccol,
-                        bg_ca,
-                        bg_cb,
-                        bg_fx,
-                        bg_bk,
-                        bg_tn,
-                        bg_rs,
-                    ) = if div == 2 {
+                // DOFEdgeFattenFS -> FixUpCoCFS -> BokehFarCoCFS -> TentFilterFS -> DOFResolveFarFS
+                let oe = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof far edge fatten",
+                    &self.dof_edge_fatten,
+                    &dof.dof_half_a,
+                    clear,
+                    &self.uniform_bg,
+                    oe,
+                    &dof.bg_dof_half_edge,
+                    None,
+                );
+                let of = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof far fixup coc",
+                    &self.dof_fixup_coc,
+                    &dof.dof_half_b,
+                    clear,
+                    &self.uniform_bg,
+                    of,
+                    &dof.bg_dof_half_fixup_far,
+                    None,
+                );
+                let mut ub = base_u;
+                ub.extra = [far_i, 0.0, 0.0, 0.0];
+                let ob = push_u(ub);
+                draw_pass(
+                    encoder,
+                    "dof far bokeh",
+                    &self.dof_bokeh_far,
+                    &dof.dof_half_a,
+                    clear,
+                    &self.uniform_bg,
+                    ob,
+                    &dof.bg_dof_half_bokeh,
+                    None,
+                );
+                let ot = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof far tent",
+                    &self.dof_tent,
+                    &dof.dof_half_b,
+                    clear,
+                    &self.uniform_bg,
+                    ot,
+                    &dof.bg_dof_half_tent,
+                    None,
+                );
+                let or = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof far resolve",
+                    &dp.dof_resolve_far,
+                    &dof.dof_scene_a,
+                    clear,
+                    &self.uniform_bg,
+                    or,
+                    &dof.bg_dof_resolve_half[scene_idx],
+                    Some(&t.depth_bg),
+                );
+                let _ = full_h;
+            }
+            scene_idx = 1;
+        }
+
+        if near_i > 0.0 {
+            if near_i < DOF_CHEAP_BELOW {
+                let mut u0 = base_u;
+                u0.extra = [1.0, 0.0, 0.0, 0.0]; // near
+                let o0 = push_u(u0);
+                draw_pass(
+                    encoder,
+                    "dof near cheap prep",
+                    &dp.dof_cheap_prep,
+                    &dof.dof_full_prep,
+                    clear,
+                    &self.uniform_bg,
+                    o0,
+                    t.bg_scene(scene_idx),
+                    Some(&t.depth_bg),
+                );
+                let mut u1 = base_u;
+                u1.extra = [near_i, 0.0, 0.0, 0.0];
+                let o1 = push_u(u1);
+                draw_pass(
+                    encoder,
+                    "dof near cheap",
+                    &self.dof_cheap,
+                    &dof.dof_scene_b,
+                    clear,
+                    &self.uniform_bg,
+                    o1,
+                    &dof.bg_dof_cheap,
+                    None,
+                );
+            } else {
+                // Studio Near HQ chain: div=2 (h<=540 || near<0.36) else div=4.
+                let div = studio_near_dof_div(size[1], near_i);
+                let full_w = size[0] as f32;
+                let (rw, rh, taps, v_h, v_col, v_a, v_b, v_ca, v_cb, bg_dv, bg_ccol, bg_ca, bg_cb, bg_fx, bg_bk, bg_tn, bg_rs) =
+                    if div == 2 {
                         (
                             dof.half_size[0] as f32,
                             dof.half_size[1] as f32,
@@ -2020,117 +1815,117 @@ impl PostFx {
                             &dof.bg_dof_resolve_q[scene_idx],
                         )
                     };
-                    let red_x = 2.0 * (full_w - rw) / full_w;
-                    let red_y = (full_w - rh) / full_w;
+                let red_x = 2.0 * (full_w - rw) / full_w;
+                let red_y = (full_w - rh) / full_w;
 
-                    let mut uh = base_u;
-                    uh.extra = [red_x / rw, taps, 0.0, 0.0];
-                    let oh = push_u(uh);
-                    draw_pass(
-                        encoder,
-                        "dof near down h",
-                        &dp.dof_near_down_h,
-                        v_h,
-                        clear,
-                        &self.uniform_bg,
-                        oh,
-                        t.bg_scene(scene_idx),
-                        Some(&t.depth_bg),
-                    );
-                    let mut uv = base_u;
-                    uv.extra = [0.0, 0.5 * red_y / rh, 0.0, 0.0];
-                    let ov = push_u(uv);
-                    draw_pass(
-                        encoder,
-                        "dof near down v",
-                        &self.dof_down_v,
-                        v_col,
-                        clear,
-                        &self.uniform_bg,
-                        ov,
-                        bg_dv,
-                        None,
-                    );
+                let mut uh = base_u;
+                uh.extra = [red_x / rw, taps, 0.0, 0.0];
+                let oh = push_u(uh);
+                draw_pass(
+                    encoder,
+                    "dof near down h",
+                    &dp.dof_near_down_h,
+                    v_h,
+                    clear,
+                    &self.uniform_bg,
+                    oh,
+                    t.bg_scene(scene_idx),
+                    Some(&t.depth_bg),
+                );
+                let mut uv = base_u;
+                uv.extra = [0.0, 0.5 * red_y / rh, 0.0, 0.0];
+                let ov = push_u(uv);
+                draw_pass(
+                    encoder,
+                    "dof near down v",
+                    &self.dof_down_v,
+                    v_col,
+                    clear,
+                    &self.uniform_bg,
+                    ov,
+                    bg_dv,
+                    None,
+                );
 
-                    // 6-pass Near CoC mask: Max H, Max V, Max H, Max V, Min H, Min V.
-                    let coc_steps = [
-                        ([red_x / rw, 0.0], 0.0, 1.0, bg_ccol, v_cb),
-                        ([0.0, red_y / rh], 0.0, 0.0, bg_cb, v_ca),
-                        ([near_i / rw, 0.0], 0.0, 0.0, bg_ca, v_cb),
-                        ([0.0, near_i / rh], 0.0, 0.0, bg_cb, v_ca),
-                        ([near_i / rw, 0.0], 1.0, 0.0, bg_ca, v_cb),
-                        ([0.0, near_i / rh], 1.0, 0.0, bg_cb, v_ca),
-                    ];
-                    for (step, mode, read_alpha, bg, dst) in coc_steps {
-                        let mut uc = base_u;
-                        uc.extra = [step[0], step[1], mode, read_alpha];
-                        let oc = push_u(uc);
-                        draw_pass(
-                            encoder,
-                            "dof near coc mask",
-                            &self.dof_coc_filter,
-                            dst,
-                            clear,
-                            &self.uniform_bg,
-                            oc,
-                            bg,
-                            None,
-                        );
-                    }
-
-                    let of = push_u(base_u);
+                // 6-pass Near CoC mask: Max H, Max V, Max H, Max V, Min H, Min V.
+                let coc_steps = [
+                    ([red_x / rw, 0.0], 0.0, 1.0, bg_ccol, v_cb),
+                    ([0.0, red_y / rh], 0.0, 0.0, bg_cb, v_ca),
+                    ([near_i / rw, 0.0], 0.0, 0.0, bg_ca, v_cb),
+                    ([0.0, near_i / rh], 0.0, 0.0, bg_cb, v_ca),
+                    ([near_i / rw, 0.0], 1.0, 0.0, bg_ca, v_cb),
+                    ([0.0, near_i / rh], 1.0, 0.0, bg_cb, v_ca),
+                ];
+                for (step, mode, read_alpha, bg, dst) in coc_steps {
+                    let mut uc = base_u;
+                    uc.extra = [step[0], step[1], mode, read_alpha];
+                    let oc = push_u(uc);
                     draw_pass(
                         encoder,
-                        "dof near fixup coc",
-                        &self.dof_fixup_coc,
-                        v_b,
+                        "dof near coc mask",
+                        &self.dof_coc_filter,
+                        dst,
                         clear,
                         &self.uniform_bg,
-                        of,
-                        bg_fx,
+                        oc,
+                        bg,
                         None,
-                    );
-                    let mut ub = base_u;
-                    ub.extra = [near_i, 0.0, 0.0, 0.0];
-                    let ob = push_u(ub);
-                    draw_pass(
-                        encoder,
-                        "dof near bokeh",
-                        &self.dof_bokeh_near,
-                        v_a,
-                        clear,
-                        &self.uniform_bg,
-                        ob,
-                        bg_bk,
-                        None,
-                    );
-                    let ot = push_u(base_u);
-                    draw_pass(
-                        encoder,
-                        "dof near tent",
-                        &self.dof_tent,
-                        v_b,
-                        clear,
-                        &self.uniform_bg,
-                        ot,
-                        bg_tn,
-                        None,
-                    );
-                    let or = push_u(base_u);
-                    draw_pass(
-                        encoder,
-                        "dof near resolve",
-                        &dp.dof_resolve_near,
-                        &dof.dof_scene_b,
-                        clear,
-                        &self.uniform_bg,
-                        or,
-                        bg_rs,
-                        Some(&t.depth_bg),
                     );
                 }
-                scene_idx = 2;
+
+                let of = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof near fixup coc",
+                    &self.dof_fixup_coc,
+                    v_b,
+                    clear,
+                    &self.uniform_bg,
+                    of,
+                    bg_fx,
+                    None,
+                );
+                let mut ub = base_u;
+                ub.extra = [near_i, 0.0, 0.0, 0.0];
+                let ob = push_u(ub);
+                draw_pass(
+                    encoder,
+                    "dof near bokeh",
+                    &self.dof_bokeh_near,
+                    v_a,
+                    clear,
+                    &self.uniform_bg,
+                    ob,
+                    bg_bk,
+                    None,
+                );
+                let ot = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof near tent",
+                    &self.dof_tent,
+                    v_b,
+                    clear,
+                    &self.uniform_bg,
+                    ot,
+                    bg_tn,
+                    None,
+                );
+                let or = push_u(base_u);
+                draw_pass(
+                    encoder,
+                    "dof near resolve",
+                    &dp.dof_resolve_near,
+                    &dof.dof_scene_b,
+                    clear,
+                    &self.uniform_bg,
+                    or,
+                    bg_rs,
+                    Some(&t.depth_bg),
+                );
             }
+            scene_idx = 2;
+        }
         }
         if with_gpu_timing {
             crate::gpu_timing::mark(encoder, "gpu: dof");
@@ -2453,10 +2248,7 @@ mod tests {
             (luma + (c1[2] - luma) * (1.0 + s)) * tint[2],
         ];
         for i in 0..3 {
-            assert!(
-                (out[i] - expected[i]).abs() < 1e-6,
-                "ch {i}: {out:?} vs {expected:?}"
-            );
+            assert!((out[i] - expected[i]).abs() < 1e-6, "ch {i}: {out:?} vs {expected:?}");
         }
     }
 

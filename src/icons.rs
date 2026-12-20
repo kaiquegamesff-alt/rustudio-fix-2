@@ -17,9 +17,7 @@ pub fn paint_menu_logo(p: &Painter, badge: Rect) {
         rustudio_engine::theme::text()
     };
     paint_logo_texture(p, r, "rustudio-menu-logo", tint, || {
-        let mut icon = image::load_from_memory(LOGO_PNG)
-            .expect("embedded Rustudio icon")
-            .to_rgba8();
+        let mut icon = image::load_from_memory(LOGO_PNG).expect("embedded Rustudio icon").to_rgba8();
         for pixel in icon.pixels_mut() {
             let [r, g, b, a] = pixel.0;
             let value = r.max(g).max(b);
@@ -30,18 +28,10 @@ pub fn paint_menu_logo(p: &Painter, badge: Rect) {
 }
 
 pub fn paint_logo(p: &Painter, r: Rect) {
-    paint_logo_texture(p, r, "rustudio-app-icon", egui::Color32::WHITE, || {
-        logo_rgba(64)
-    });
+    paint_logo_texture(p, r, "rustudio-app-icon", egui::Color32::WHITE, || logo_rgba(64));
 }
 
-fn paint_logo_texture(
-    p: &Painter,
-    r: Rect,
-    name: &'static str,
-    tint: egui::Color32,
-    rgba: impl FnOnce() -> Vec<u8>,
-) {
+fn paint_logo_texture(p: &Painter, r: Rect, name: &'static str, tint: egui::Color32, rgba: impl FnOnce() -> Vec<u8>) {
     let id = egui::Id::new(name);
     let texture = p
         .ctx()
@@ -49,9 +39,9 @@ fn paint_logo_texture(
         .unwrap_or_else(|| {
             let rgba = rgba();
             let image = egui::ColorImage::from_rgba_unmultiplied([64, 64], &rgba);
-            let texture = p
-                .ctx()
-                .load_texture(name, image, egui::TextureOptions::LINEAR);
+            let texture =
+                p.ctx()
+                    .load_texture(name, image, egui::TextureOptions::LINEAR);
             p.ctx()
                 .data_mut(|data| data.insert_temp(id, texture.clone()));
             texture
@@ -66,11 +56,7 @@ fn paint_logo_texture(
 
 pub fn logo(ui: &mut egui::Ui, size: f32) {
     let festive = crate::christmas::is_active();
-    let sense = if festive {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+    let sense = if festive { Sense::click() } else { Sense::hover() };
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), sense);
     paint_logo(ui.painter(), r);
     if festive {
@@ -85,11 +71,7 @@ pub fn logo(ui: &mut egui::Ui, size: f32) {
 
 /// RGBA pixels of the logo for the window icon.
 pub fn logo_rgba(size: u32) -> Vec<u8> {
-    let bytes = if crate::christmas::is_active() {
-        CHRISTMAS_LOGO_PNG
-    } else {
-        LOGO_PNG
-    };
+    let bytes = if crate::christmas::is_active() { CHRISTMAS_LOGO_PNG } else { LOGO_PNG };
     let image = image::load_from_memory(bytes)
         .expect("embedded Rustudio icon must be a valid PNG")
         .to_rgba8();
@@ -144,33 +126,17 @@ fn paint_resolved_instance_icon(
             crate::addons::ClassIconOverride::Bitmap { rev, key, bytes } => {
                 let painted = match tint {
                     Some(tint) => rustudio_engine::ti::paint_cached_bitmap_recolored(
-                        p,
-                        r,
-                        "addon-class-icon",
-                        rev,
-                        &key,
-                        &bytes,
-                        tint,
+                        p, r, "addon-class-icon", rev, &key, &bytes, tint,
                     ),
                     None => rustudio_engine::ti::paint_cached_bitmap(
-                        p,
-                        r,
-                        "addon-class-icon",
-                        rev,
-                        &key,
-                        &bytes,
+                        p, r, "addon-class-icon", rev, &key, &bytes,
                     ),
                 };
                 if painted {
                     return;
                 }
             }
-            crate::addons::ClassIconOverride::AtlasCell {
-                rev,
-                key,
-                bytes,
-                index,
-            } => {
+            crate::addons::ClassIconOverride::AtlasCell { rev, key, bytes, index } => {
                 if rustudio_engine::ti::paint_cached_atlas_cell_recolored(
                     p,
                     r,
@@ -193,9 +159,7 @@ fn paint_resolved_instance_icon(
             }
         }
     }
-    if paint_part_icon(p, r, class, shape) {
-        return;
-    }
+    if paint_part_icon(p, r, class, shape) { return; }
     let (name, color) = crate::class_icons::icon_for(class);
     rustudio_engine::ti::paint_with_instance_tint(p, r.expand(1.0), name, color, tint);
 }
@@ -207,56 +171,28 @@ pub fn class_icon(ui: &mut egui::Ui, class: &str, size: f32) {
 
 /// Shape-dependent Part artwork, also used for dedicated primitive classes.
 pub fn paint_part_icon(p: &Painter, r: Rect, class: &str, shape: Option<u32>) -> bool {
-    let Some((name, bytes)) = part_artwork(class, shape) else {
-        return false;
-    };
+    let Some((name, bytes)) = part_artwork(class, shape) else { return false; };
     let id = egui::Id::new(("primitive-icon", name));
-    let texture = p
-        .ctx()
-        .data_mut(|data| data.get_temp::<egui::TextureHandle>(id))
+    let texture = p.ctx().data_mut(|data| data.get_temp::<egui::TextureHandle>(id))
         .unwrap_or_else(|| {
-            let rgba = image::load_from_memory(bytes)
-                .expect("embedded primitive icon")
-                .to_rgba8();
+            let rgba = image::load_from_memory(bytes).expect("embedded primitive icon").to_rgba8();
             let image = egui::ColorImage::from_rgba_unmultiplied(
-                [rgba.width() as usize, rgba.height() as usize],
-                rgba.as_raw(),
-            );
-            let texture = p
-                .ctx()
-                .load_texture(name, image, egui::TextureOptions::LINEAR);
-            p.ctx()
-                .data_mut(|data| data.insert_temp(id, texture.clone()));
+                [rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+            let texture = p.ctx().load_texture(name, image, egui::TextureOptions::LINEAR);
+            p.ctx().data_mut(|data| data.insert_temp(id, texture.clone()));
             texture
         });
-    p.image(
-        texture.id(),
-        r,
-        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
-    );
+    p.image(texture.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
     true
 }
 
 fn part_artwork(class: &str, shape: Option<u32>) -> Option<(&'static str, &'static [u8])> {
     Some(match (class, shape) {
-        ("WedgePart", _) | ("Part", Some(3)) => (
-            "Wedge",
-            include_bytes!("../assets/icons/parts/WedgePart.png"),
-        ),
-        ("CornerWedgePart", _) | ("Part", Some(4)) => (
-            "CornerWedge",
-            include_bytes!("../assets/icons/parts/CornerWedgePart.png"),
-        ),
-        ("TrussPart", _) => (
-            "Truss",
-            include_bytes!("../assets/icons/parts/TrussPart.png"),
-        ),
+        ("WedgePart", _) | ("Part", Some(3)) => ("Wedge", include_bytes!("../assets/icons/parts/WedgePart.png")),
+        ("CornerWedgePart", _) | ("Part", Some(4)) => ("CornerWedge", include_bytes!("../assets/icons/parts/CornerWedgePart.png")),
+        ("TrussPart", _) => ("Truss", include_bytes!("../assets/icons/parts/TrussPart.png")),
         ("Part", Some(0)) => ("Sphere", include_bytes!("../assets/icons/parts/Sphere.png")),
-        ("Part", Some(2)) => (
-            "Cylinder",
-            include_bytes!("../assets/icons/parts/Cylinder.png"),
-        ),
+        ("Part", Some(2)) => ("Cylinder", include_bytes!("../assets/icons/parts/Cylinder.png")),
         _ => return None,
     })
 }
@@ -273,11 +209,8 @@ mod tests {
         // Yellow artwork with a dark, partially transparent detail. The
         // neutral mask must allow blue without discarding the original alpha.
         let img = image::RgbaImage::from_fn(4, 2, |x, _| {
-            if x == 2 {
-                image::Rgba([60, 40, 10, 128])
-            } else {
-                image::Rgba([255, 210, 80, 255])
-            }
+            if x == 2 { image::Rgba([60, 40, 10, 128]) }
+            else { image::Rgba([255, 210, 80, 255]) }
         });
         let mut png = Vec::new();
         image::DynamicImage::ImageRgba8(img)
@@ -287,52 +220,25 @@ mod tests {
         for atlas in [false, true] {
             let ctx = egui::Context::default();
             let icon = if atlas {
-                ClassIconOverride::AtlasCell {
-                    rev: 1,
-                    key: "fixture".into(),
-                    bytes: bytes.clone(),
-                    index: 1,
-                }
+                ClassIconOverride::AtlasCell { rev: 1, key: "fixture".into(), bytes: bytes.clone(), index: 1 }
             } else {
-                ClassIconOverride::Bitmap {
-                    rev: 1,
-                    key: "fixture".into(),
-                    bytes: bytes.clone(),
-                }
+                ClassIconOverride::Bitmap { rev: 1, key: "fixture".into(), bytes: bytes.clone() }
             };
             let mut previous_texture = None;
             for tint in [Color32::RED, Color32::BLUE, Color32::GREEN] {
                 let mut frame = ctx.run_ui(Default::default(), |ui| {
                     let rect = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::splat(16.0));
-                    paint_resolved_instance_icon(
-                        ui.painter(),
-                        rect,
-                        "Folder",
-                        None,
-                        Some(tint),
-                        Some(icon.clone()),
-                    );
+                    paint_resolved_instance_icon(ui.painter(), rect, "Folder", None, Some(tint), Some(icon.clone()));
                 });
-                let mesh = frame
-                    .shapes
-                    .iter()
-                    .find_map(|s| match &s.shape {
-                        egui::Shape::Mesh(m) if m.vertices.iter().all(|v| v.color == tint) => {
-                            Some(m)
-                        }
-                        _ => None,
-                    })
-                    .expect("class artwork must use the instance tint");
+                let mesh = frame.shapes.iter().find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) if m.vertices.iter().all(|v| v.color == tint) => Some(m),
+                    _ => None,
+                }).expect("class artwork must use the instance tint");
                 if let Some(previous) = previous_texture {
                     assert_eq!(mesh.texture_id, previous);
-                    assert!(
-                        !frame.textures_delta.set.contains_key(&previous),
-                        "tint change uploaded a texture"
-                    );
+                    assert!(!frame.textures_delta.set.contains_key(&previous), "tint change uploaded a texture");
                 } else {
-                    let delta = frame.textures_delta.set[&mesh.texture_id]
-                        .first()
-                        .expect("initial mask upload");
+                    let delta = frame.textures_delta.set[&mesh.texture_id].first().expect("initial mask upload");
                     let egui::ImageData::Color(img) = &delta.image;
                     assert_eq!(img.pixels[0], Color32::WHITE);
                     assert_eq!(img.pixels[2].a(), 128);
@@ -347,14 +253,7 @@ mod tests {
             // Generic/unmodified folders still use the original artwork.
             let mut frame = ctx.run_ui(Default::default(), |ui| {
                 let rect = Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::splat(16.0));
-                paint_resolved_instance_icon(
-                    ui.painter(),
-                    rect,
-                    "Folder",
-                    None,
-                    None,
-                    Some(icon.clone()),
-                );
+                paint_resolved_instance_icon(ui.painter(), rect, "Folder", None, None, Some(icon.clone()));
             });
             let original = frame.textures_delta.set.values().flatten().find(|delta| delta.image.size() == [4, 2]
                 && matches!(&delta.image, egui::ImageData::Color(img) if img.pixels[0] == Color32::from_rgb(255, 210, 80)));

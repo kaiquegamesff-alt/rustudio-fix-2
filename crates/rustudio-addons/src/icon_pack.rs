@@ -82,11 +82,7 @@ pub fn parse_codepoints_txt(text: &str) -> HashMap<String, char> {
                 return None;
             }
             let (name, hex) = line.split_once(char::is_whitespace)?;
-            let hex = hex
-                .trim()
-                .strip_prefix("0x")
-                .or_else(|| hex.trim().strip_prefix("0X"))
-                .unwrap_or(hex.trim());
+            let hex = hex.trim().strip_prefix("0x").or_else(|| hex.trim().strip_prefix("0X")).unwrap_or(hex.trim());
             let cp = u32::from_str_radix(hex, 16).ok()?;
             let ch = char::from_u32(cp)?;
             Some((name.trim().to_string(), ch))
@@ -117,12 +113,7 @@ impl IconPack {
             .unwrap_or_else(|| fallback_name.to_string());
 
         let mut warnings = Vec::new();
-        let studio_source = match raw
-            .studio_source
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
+        let studio_source = match raw.studio_source.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             None => None,
             Some(raw_src) => match StudioIconSource::parse(raw_src) {
                 Some(parsed) => Some(parsed),
@@ -138,9 +129,7 @@ impl IconPack {
 
         if let Some(f) = raw.font {
             if let Some(rel) = f.outline_ttf {
-                match validate_relative_path("font.outline_ttf", &rel)
-                    .and_then(|()| read_bytes(&rel))
-                {
+                match validate_relative_path("font.outline_ttf", &rel).and_then(|()| read_bytes(&rel)) {
                     Ok(bytes) => font.outline_ttf = Some(bytes),
                     Err(e) => warnings.push(format!("font.outline_ttf: {e}")),
                 }
@@ -151,17 +140,13 @@ impl IconPack {
                 {
                     Ok(bytes) => match String::from_utf8(bytes) {
                         Ok(txt) => font.outline_codepoints = parse_codepoints_txt(&txt),
-                        Err(e) => {
-                            warnings.push(format!("font.outline_codepoints: non-UTF-8 ({e})"))
-                        }
+                        Err(e) => warnings.push(format!("font.outline_codepoints: non-UTF-8 ({e})")),
                     },
                     Err(e) => warnings.push(format!("font.outline_codepoints: {e}")),
                 }
             }
             if let Some(rel) = f.filled_ttf {
-                match validate_relative_path("font.filled_ttf", &rel)
-                    .and_then(|()| read_bytes(&rel))
-                {
+                match validate_relative_path("font.filled_ttf", &rel).and_then(|()| read_bytes(&rel)) {
                     Ok(bytes) => font.filled_ttf = Some(bytes),
                     Err(e) => warnings.push(format!("font.filled_ttf: {e}")),
                 }
@@ -299,19 +284,10 @@ BadPath = { image = "../escape.png" }
         assert_eq!(pack.id, "acme.icons");
         assert_eq!(pack.name, "Acme Icons");
         assert_eq!(pack.font.outline_ttf.as_deref(), Some(&[0, 1, 2, 3][..]));
-        assert_eq!(
-            pack.font.outline_codepoints.get("brand-lua"),
-            char::from_u32(0xea01).as_ref()
-        );
+        assert_eq!(pack.font.outline_codepoints.get("brand-lua"), char::from_u32(0xea01).as_ref());
         assert_eq!(pack.classes["Script"].glyph.as_deref(), Some("brand-lua"));
-        assert_eq!(
-            pack.classes["Script"].color,
-            Some(Rgba::rgb(0xa6, 0xe3, 0xa1))
-        );
-        assert_eq!(
-            pack.classes["Part"].image.as_deref(),
-            Some("icons/part.png")
-        );
+        assert_eq!(pack.classes["Script"].color, Some(Rgba::rgb(0xa6, 0xe3, 0xa1)));
+        assert_eq!(pack.classes["Part"].image.as_deref(), Some("icons/part.png"));
         assert!(pack.images.contains_key("icons/part.png"));
         assert_eq!(pack.ui["player-play-filled"].glyph.as_deref(), Some("play"));
         assert!(!pack.classes.contains_key("BadPath"));

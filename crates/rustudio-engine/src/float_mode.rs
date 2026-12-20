@@ -47,9 +47,7 @@ fn set_csr(v: u32) {
     // SAFETY: only the two mode bits differ from the value read before
     // (Rust's code generation assumes them clear; a script's call runs Rust
     // with flush-to-zero on, as Roblox's engine code runs in its scripts' mode).
-    unsafe {
-        std::arch::asm!("ldmxcsr [{}]", in(reg) &v, options(nostack, readonly, preserves_flags))
-    };
+    unsafe { std::arch::asm!("ldmxcsr [{}]", in(reg) &v, options(nostack, readonly, preserves_flags)) };
 }
 
 /// Sets the mode bits to `bits`; the previous register value when that
@@ -91,9 +89,7 @@ impl FloatFlushGuard {
     pub fn enter() -> Self {
         #[cfg(target_arch = "x86_64")]
         {
-            Self {
-                prev: if KEEP.get() { None } else { apply(FLUSH) },
-            }
+            Self { prev: if KEEP.get() { None } else { apply(FLUSH) } }
         }
         #[cfg(not(target_arch = "x86_64"))]
         {
@@ -125,10 +121,7 @@ impl RenderStepFloat {
         let keep = KEEP.replace(true);
         #[cfg(target_arch = "x86_64")]
         {
-            Self {
-                prev: apply(0),
-                keep,
-            }
+            Self { prev: apply(0), keep }
         }
         #[cfg(not(target_arch = "x86_64"))]
         {
@@ -188,9 +181,7 @@ mod format {
     /// or %g conversion reads prints as a zero of its sign (REE float_flush
     /// "format 0 0 0 0.000e+00"); %s, %q and %* print it as tostring does.
     unsafe extern "C-unwind" fn format(l: *mut ffi::lua_State) -> c_int {
-        let Some(&luau) = LUAU_FORMAT.get() else {
-            return 0;
-        };
+        let Some(&luau) = LUAU_FORMAT.get() else { return 0 };
         if super::flushing() {
             flush_float_args(l);
         }
@@ -199,9 +190,7 @@ mod format {
 
     unsafe fn flush_float_args(l: *mut ffi::lua_State) {
         let top = ffi::lua_gettop(l);
-        let subnormal = |i: c_int| {
-            ffi::lua_type(l, i) == ffi::LUA_TNUMBER && ffi::lua_tonumber(l, i).is_subnormal()
-        };
+        let subnormal = |i: c_int| ffi::lua_type(l, i) == ffi::LUA_TNUMBER && ffi::lua_tonumber(l, i).is_subnormal();
         if ffi::lua_type(l, 1) != ffi::LUA_TSTRING || !(2..=top).any(subnormal) {
             return;
         }
@@ -321,11 +310,7 @@ pub fn ldexp_exact(x: f64, e: i32) -> f64 {
     let q = mant >> shift;
     let rest = mant & ((1 << shift) - 1);
     let half = 1 << (shift - 1);
-    let q = if rest > half || (rest == half && q & 1 == 1) {
-        q + 1
-    } else {
-        q
-    };
+    let q = if rest > half || (rest == half && q & 1 == 1) { q + 1 } else { q };
     f64::from_bits(sign | q)
 }
 

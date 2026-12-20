@@ -29,7 +29,7 @@ use crate::runtime::domains::geometry::nav::LPathWaypoint;
 use crate::runtime::domains::services::reflect::LCaps;
 use crate::runtime::domains::web_social::user::DomainUser;
 use crate::runtime::editable::LContent;
-use crate::runtime::{inst_value, rt_err, LInst, World};
+use crate::runtime::{LInst, World, inst_value, rt_err};
 
 /// The Lua stack slot no copied table may sit above (`"Max lua stack size
 /// reached"`): the outermost table sits at the height of the call's frame
@@ -64,7 +64,7 @@ pub enum XferContent {
 
 /// A compact Lua value that can cross between server and client VMs.
 ///
-/// Larger/rarer datatypes are boxed so `size_of::<Xfer>() <= 24` bytes (down from
+/// Larger/rarer datatypes are boxed so `size_of::<Xfer> <= 24` bytes (down from
 /// 64 bytes previously), improving cache density for every remote argument list
 /// and transferred table.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -118,7 +118,7 @@ pub enum Xfer {
 }
 
 // Keep `Xfer` compact (≤ 32 bytes on 64-bit, half the previous 64-byte size)
-// without heap-allocating `Ref` (`align_of::<Ref>() == 16`).
+// without heap-allocating `Ref` (`align_of::<Ref> == 16`).
 const _: () = assert!(std::mem::size_of::<Xfer>() <= 32);
 
 impl Xfer {
@@ -218,9 +218,7 @@ mod byte_slice {
         serializer.serialize_bytes(bytes)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Box<[u8]>, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<[u8]>, D::Error> {
         struct ByteSliceVisitor;
 
         impl<'de> Visitor<'de> for ByteSliceVisitor {
@@ -256,23 +254,18 @@ mod array_items {
     use super::{DeserDepthGuard, Xfer};
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub(super) fn serialize<S: Serializer>(
-        items: &[Xfer],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
+    pub(super) fn serialize<S: Serializer>(items: &[Xfer], serializer: S) -> Result<S::Ok, S::Error> {
         items.serialize(serializer)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Box<[Xfer]>, D::Error> {
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Box<[Xfer]>, D::Error> {
         let _depth = DeserDepthGuard::enter::<D::Error>()?;
         Box::<[Xfer]>::deserialize(deserializer)
     }
 }
 
 mod dict_entries {
-    use super::{byte_slice, DeserDepthGuard, Xfer, MAX_PREALLOC_ENTRIES};
+    use super::{DeserDepthGuard, MAX_PREALLOC_ENTRIES, Xfer, byte_slice};
     use serde::de::{SeqAccess, Visitor};
     use serde::ser::SerializeSeq;
     use serde::{Deserializer, Serializer};
@@ -450,12 +443,9 @@ fn key_to_bytes(lua: &Lua, k: &Value) -> mlua::Result<Box<[u8]>> {
             Ok(format_i64_bytes(iv))
         }
         // Boolean, thread, nil, lightuserdata, and error keys are rejected.
-        Value::Boolean(_)
-        | Value::Thread(_)
-        | Value::LightUserData(_)
-        | Value::Nil
-        | Value::Error(_)
-        | Value::Other(..) => Err(rt_err("Invalid table key type used")),
+        Value::Boolean(_) | Value::Thread(_) | Value::LightUserData(_) | Value::Nil | Value::Error(_) | Value::Other(..) => {
+            Err(rt_err("Invalid table key type used"))
+        }
         _ => {
             let text = crate::runtime::table_copy::raw_tostring_key(lua, k)?;
             // (typeof names a script-made datatype: REE tools/parity/expected/
@@ -488,7 +478,7 @@ fn format_i64_bytes(n: i64) -> Box<[u8]> {
 }
 
 /// Single-dispatch userdata export using `AnyUserData::type_id()` (one `TypeId`
-/// lookup instead of up to 30 sequential `mlua::borrow::<T>()` FFI checks).
+/// lookup instead of up to 30 sequential `mlua::borrow::<T>` FFI checks).
 #[inline]
 fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
     let Some(tid) = u.type_id() else {
@@ -525,10 +515,7 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
     };
     // Ordered by hot-path frequency in real Roblox games.
     if tid == TypeId::of::<LInst>() {
-        return Ok(u
-            .borrow::<LInst>()
-            .map(|r| Xfer::Inst(r.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LInst>().map(|r| Xfer::Inst(r.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<crate::runtime::instance_handle::LInstanceHandle>() {
         return Ok(u
@@ -537,52 +524,28 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
             .unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LCFrame>() {
-        return Ok(u
-            .borrow::<LCFrame>()
-            .map(|c| Xfer::CF(Box::new(c.0)))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LCFrame>().map(|c| Xfer::CF(Box::new(c.0))).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LVector3>() {
-        return Ok(u
-            .borrow::<LVector3>()
-            .map(|v| Xfer::V3(v.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LVector3>().map(|v| Xfer::V3(v.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LColor3>() {
-        return Ok(u
-            .borrow::<LColor3>()
-            .map(|c| Xfer::C3(c.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LColor3>().map(|c| Xfer::C3(c.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LEnumItem>() {
-        return Ok(u
-            .borrow::<LEnumItem>()
-            .map(|e| Xfer::EnumItem(Box::new(e.clone())))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LEnumItem>().map(|e| Xfer::EnumItem(Box::new(e.clone()))).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LVector2>() {
-        return Ok(u
-            .borrow::<LVector2>()
-            .map(|v| Xfer::V2(v.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LVector2>().map(|v| Xfer::V2(v.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LUDim2>() {
-        return Ok(u
-            .borrow::<LUDim2>()
-            .map(|x| Xfer::UDim2(*x))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LUDim2>().map(|x| Xfer::UDim2(*x)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LUDim>() {
-        return Ok(u
-            .borrow::<LUDim>()
-            .map(|x| Xfer::UDim(*x))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LUDim>().map(|x| Xfer::UDim(*x)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LBrickColor>() {
-        return Ok(u
-            .borrow::<LBrickColor>()
-            .map(|b| Xfer::Brick(b.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LBrickColor>().map(|b| Xfer::Brick(b.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LContent>() {
         return Ok(u
@@ -599,16 +562,10 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
             .unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LRect>() {
-        return Ok(u
-            .borrow::<LRect>()
-            .map(|x| Xfer::Rect(*x))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LRect>().map(|x| Xfer::Rect(*x)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LRay>() {
-        return Ok(u
-            .borrow::<LRay>()
-            .map(|x| Xfer::Ray(Box::new(*x)))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LRay>().map(|x| Xfer::Ray(Box::new(*x))).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LRegion3>() {
         return Ok(u
@@ -626,28 +583,16 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
             .unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LRegion3int16>() {
-        return Ok(u
-            .borrow::<LRegion3int16>()
-            .map(|x| Xfer::Region3i(*x))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LRegion3int16>().map(|x| Xfer::Region3i(*x)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LVector3int16>() {
-        return Ok(u
-            .borrow::<LVector3int16>()
-            .map(|x| Xfer::V3i(x.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LVector3int16>().map(|x| Xfer::V3i(x.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LVector2int16>() {
-        return Ok(u
-            .borrow::<LVector2int16>()
-            .map(|x| Xfer::V2i(x.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LVector2int16>().map(|x| Xfer::V2i(x.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LNumberRange>() {
-        return Ok(u
-            .borrow::<LNumberRange>()
-            .map(|x| Xfer::NumberRange(*x))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LNumberRange>().map(|x| Xfer::NumberRange(*x)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LNumberSequence>() {
         return Ok(u
@@ -691,28 +636,16 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
             .unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LDateTime>() {
-        return Ok(u
-            .borrow::<LDateTime>()
-            .map(|x| Xfer::DateTime(x.millis))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LDateTime>().map(|x| Xfer::DateTime(x.millis)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LFaces>() {
-        return Ok(u
-            .borrow::<LFaces>()
-            .map(|x| Xfer::Faces(x.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LFaces>().map(|x| Xfer::Faces(x.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LAxes>() {
-        return Ok(u
-            .borrow::<LAxes>()
-            .map(|x| Xfer::Axes(x.0))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LAxes>().map(|x| Xfer::Axes(x.0)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LFont>() {
-        return Ok(u
-            .borrow::<LFont>()
-            .map(|x| Xfer::Font(Box::new(x.0.clone())))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LFont>().map(|x| Xfer::Font(Box::new(x.0.clone()))).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LPathWaypoint>() {
         return Ok(u
@@ -721,10 +654,7 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
             .unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<LRandom>() {
-        return Ok(u
-            .borrow::<LRandom>()
-            .map(|x| Xfer::Random(*x))
-            .unwrap_or(Xfer::Nil));
+        return Ok(u.borrow::<LRandom>().map(|x| Xfer::Random(*x)).unwrap_or(Xfer::Nil));
     }
     if tid == TypeId::of::<DomainUser>() {
         return Ok(u
@@ -744,13 +674,7 @@ fn export_userdata(v: &Value, u: &AnyUserData) -> mlua::Result<Xfer> {
     Ok(Xfer::Nil)
 }
 
-fn export_inner(
-    v: &Value,
-    height: usize,
-    root: bool,
-    active: &mut ActiveTables,
-    tally: &mut u64,
-) -> mlua::Result<Xfer> {
+fn export_inner(v: &Value, height: usize, root: bool, active: &mut ActiveTables, tally: &mut u64) -> mlua::Result<Xfer> {
     *tally += 1;
     if *tally > MAX_COPY_VALUES {
         return Err(rt_err("table too large"));
@@ -871,13 +795,7 @@ pub fn export_args_with_depth<'a>(
     let mut active = ActiveTables::new();
     let mut tally = 0u64;
     for v in it {
-        out.push(export_inner(
-            v,
-            initial_depth,
-            true,
-            &mut active,
-            &mut tally,
-        )?);
+        out.push(export_inner(v, initial_depth, true, &mut active, &mut tally)?);
     }
     Ok(out)
 }
@@ -967,12 +885,7 @@ pub fn import(lua: &Lua, x: &Xfer, map: &dyn Fn(Ref) -> Option<Ref>) -> mlua::Re
         Xfer::TweenInfo(t) => ud(lua.create_userdata(t.as_ref().clone())?),
         Xfer::User(x) => {
             let (kind, domain, id, user_id) = **x;
-            ud(lua.create_userdata(DomainUser {
-                id,
-                kind,
-                domain,
-                user_id,
-            })?)
+            ud(lua.create_userdata(DomainUser { id, kind, domain, user_id })?)
         }
     })
 }
@@ -997,11 +910,7 @@ const fn varint_bytes(n: usize) -> usize {
 /// Bytes of a 64-bit varint (7 bits a byte).
 #[inline]
 const fn varint_bytes_u64(n: u64) -> usize {
-    if n == 0 {
-        1
-    } else {
-        (64 - n.leading_zeros() as usize).div_ceil(7)
-    }
+    if n == 0 { 1 } else { (64 - n.leading_zeros() as usize).div_ceil(7) }
 }
 
 /// True when `cf.rot` is one of the 24 axis-aligned basis rotations (compressed
@@ -1059,9 +968,7 @@ fn wire_xfer_bytes_inner(x: &Xfer, compress_buffers: bool) -> usize {
             1 + varint_bytes(items.len())
                 + items
                     .iter()
-                    .map(|(k, v)| {
-                        varint_bytes(k.len()) + k.len() + wire_xfer_bytes_inner(v, compress_buffers)
-                    })
+                    .map(|(k, v)| varint_bytes(k.len()) + k.len() + wire_xfer_bytes_inner(v, compress_buffers))
                     .sum::<usize>()
         }
         Xfer::Inst(r) | Xfer::InstanceHandle(r) => 1 + if r.is_some() { 5 } else { 1 },
@@ -1096,13 +1003,7 @@ fn wire_xfer_bytes_inner(x: &Xfer, compress_buffers: bool) -> usize {
             2 + match c.as_ref() {
                 XferContent::None => 0,
                 XferContent::Uri(u) => varint_bytes(u.len()) + u.len(),
-                XferContent::Object(r) => {
-                    if r.is_some() {
-                        5
-                    } else {
-                        1
-                    }
-                }
+                XferContent::Object(r) => if r.is_some() { 5 } else { 1 },
             }
         }
         Xfer::TweenInfo(_) => 16,
@@ -1228,10 +1129,7 @@ mod tests {
         let mut d = Document::new_place();
         let rs = d.find_child(d.dom.root_ref(), "ReplicatedStorage").unwrap();
         d.insert(rs, InstanceBuilder::new("RemoteEvent").with_name("Rel"));
-        d.insert(
-            rs,
-            InstanceBuilder::new("UnreliableRemoteEvent").with_name("Unrel"),
-        );
+        d.insert(rs, InstanceBuilder::new("UnreliableRemoteEvent").with_name("Unrel"));
         d.insert(rs, InstanceBuilder::new("RemoteFunction").with_name("Rpc"));
         let mut w = World::new(d, RunMode::Play);
         w.side = side;
@@ -1396,10 +1294,7 @@ mod tests {
             )
             .eval()
             .unwrap();
-        assert!(
-            err.contains("tables cannot be cyclic"),
-            "unexpected error: {err}"
-        );
+        assert!(err.contains("tables cannot be cyclic"), "unexpected error: {err}");
 
         // 2. Non-cyclic DAG succeeds and duplicates cleanly.
         let dag: Value = lua
@@ -1419,10 +1314,7 @@ mod tests {
             .unwrap();
 
         // 3. Mixed table (#t >= 1) keeps only 1..=#t (ValueArray semantics).
-        let mixed: Value = lua
-            .load("return { 10, 20, extra = 'drop_me' }")
-            .eval()
-            .unwrap();
+        let mixed: Value = lua.load("return { 10, 20, extra = 'drop_me' }").eval().unwrap();
         let xmixed = export(&mixed).unwrap();
         let got_mixed = import(lua, &xmixed, &|_| None).unwrap();
         lua.globals().set("MIXED", got_mixed).unwrap();
@@ -1431,10 +1323,7 @@ mod tests {
             .unwrap();
 
         // 4. Sparse numeric table (#t == 0) stringifies keys to base-10 strings (ValueTable).
-        let sparse: Value = lua
-            .load("return { [2] = 'two', [5] = 'five' }")
-            .eval()
-            .unwrap();
+        let sparse: Value = lua.load("return { [2] = 'two', [5] = 'five' }").eval().unwrap();
         let xsparse = export(&sparse).unwrap();
         let got_sparse = import(lua, &xsparse, &|_| None).unwrap();
         lua.globals().set("SPARSE", got_sparse).unwrap();
@@ -1454,10 +1343,7 @@ mod tests {
             )
             .eval()
             .unwrap();
-        assert!(
-            kerr.contains("Invalid table key type used"),
-            "unexpected error: {kerr}"
-        );
+        assert!(kerr.contains("Invalid table key type used"), "unexpected error: {kerr}");
     }
 
     #[test]
@@ -1476,11 +1362,7 @@ mod tests {
         .unwrap();
         {
             let w = crate::runtime::world(lua).unwrap();
-            assert_eq!(
-                w.outbox.len(),
-                1,
-                "990B unreliable payload should be queued"
-            );
+            assert_eq!(w.outbox.len(), 1, "990B unreliable payload should be queued");
             assert!(w.output.is_empty(), "no warning for valid payload");
         }
 
@@ -1495,11 +1377,7 @@ mod tests {
         .unwrap();
         {
             let mut w = crate::runtime::world(lua).unwrap();
-            assert_eq!(
-                w.outbox.len(),
-                1,
-                "1010B unreliable payload must be dropped"
-            );
+            assert_eq!(w.outbox.len(), 1, "1010B unreliable payload must be dropped");
             assert!(
                 w.output.iter().any(|(lvl, msg)| {
                     *lvl == Level::Warn
@@ -1524,11 +1402,7 @@ mod tests {
         .unwrap();
         {
             let mut w = crate::runtime::world(lua).unwrap();
-            assert_eq!(
-                w.outbox.len(),
-                1,
-                "reliable RemoteEvent must allow >1000B payloads"
-            );
+            assert_eq!(w.outbox.len(), 1, "reliable RemoteEvent must allow >1000B payloads");
             w.outbox.clear();
         }
 
@@ -1566,11 +1440,7 @@ mod tests {
         .unwrap();
         {
             let w = crate::runtime::world(lua).unwrap();
-            assert_eq!(
-                w.outbox.len(),
-                600,
-                "1s elapsed must refill exactly 600 tokens"
-            );
+            assert_eq!(w.outbox.len(), 600, "1s elapsed must refill exactly 600 tokens");
         }
     }
 
@@ -1726,125 +1596,33 @@ mod tests {
                 assert_eq!(v, self.0);
                 Ok(())
             }
-            fn serialize_bool(self, _: bool) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_i8(self, _: i8) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_i16(self, _: i16) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_i32(self, _: i32) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_i64(self, _: i64) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_u8(self, _: u8) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_u16(self, _: u16) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_u32(self, _: u32) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_u64(self, _: u64) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_f32(self, _: f32) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_f64(self, _: f64) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_char(self, _: char) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_str(self, _: &str) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_none(self) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_some<T: ?Sized + serde::Serialize>(
-                self,
-                _: &T,
-            ) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_unit(self) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_unit_struct(self, _: &'static str) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_unit_variant(
-                self,
-                _: &'static str,
-                _: u32,
-                _: &'static str,
-            ) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_newtype_struct<T: ?Sized + serde::Serialize>(
-                self,
-                _: &'static str,
-                _: &T,
-            ) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_newtype_variant<T: ?Sized + serde::Serialize>(
-                self,
-                _: &'static str,
-                _: u32,
-                _: &'static str,
-                _: &T,
-            ) -> Result<(), Self::Error> {
-                unreachable!()
-            }
-            fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
-                panic!("must serialize as bytes, not seq")
-            }
-            fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Self::Error> {
-                unreachable!()
-            }
-            fn serialize_tuple_struct(
-                self,
-                _: &'static str,
-                _: usize,
-            ) -> Result<Self::SerializeTupleStruct, Self::Error> {
-                unreachable!()
-            }
-            fn serialize_tuple_variant(
-                self,
-                _: &'static str,
-                _: u32,
-                _: &'static str,
-                _: usize,
-            ) -> Result<Self::SerializeTupleVariant, Self::Error> {
-                unreachable!()
-            }
-            fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Self::Error> {
-                unreachable!()
-            }
-            fn serialize_struct(
-                self,
-                _: &'static str,
-                _: usize,
-            ) -> Result<Self::SerializeStruct, Self::Error> {
-                unreachable!()
-            }
-            fn serialize_struct_variant(
-                self,
-                _: &'static str,
-                _: u32,
-                _: &'static str,
-                _: usize,
-            ) -> Result<Self::SerializeStructVariant, Self::Error> {
-                unreachable!()
-            }
+            fn serialize_bool(self, _: bool) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_i8(self, _: i8) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_i16(self, _: i16) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_i32(self, _: i32) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_i64(self, _: i64) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_u8(self, _: u8) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_u16(self, _: u16) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_u32(self, _: u32) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_u64(self, _: u64) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_f32(self, _: f32) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_f64(self, _: f64) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_char(self, _: char) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_str(self, _: &str) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_none(self) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_some<T: ?Sized + serde::Serialize>(self, _: &T) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_unit(self) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_unit_struct(self, _: &'static str) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_unit_variant(self, _: &'static str, _: u32, _: &'static str) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_newtype_struct<T: ?Sized + serde::Serialize>(self, _: &'static str, _: &T) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_newtype_variant<T: ?Sized + serde::Serialize>(self, _: &'static str, _: u32, _: &'static str, _: &T) -> Result<(), Self::Error> { unreachable!() }
+            fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> { panic!("must serialize as bytes, not seq") }
+            fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Self::Error> { unreachable!() }
+            fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Self::SerializeTupleStruct, Self::Error> { unreachable!() }
+            fn serialize_tuple_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Self::SerializeTupleVariant, Self::Error> { unreachable!() }
+            fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Self::Error> { unreachable!() }
+            fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self::SerializeStruct, Self::Error> { unreachable!() }
+            fn serialize_struct_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Self::SerializeStructVariant, Self::Error> { unreachable!() }
         }
 
         let payload = b"\x00\xff\xfehello";
@@ -1853,10 +1631,7 @@ mod tests {
         struct BorrowedBytesDe<'a>(&'a [u8]);
         impl<'de> Deserializer<'de> for BorrowedBytesDe<'de> {
             type Error = DeErr;
-            fn deserialize_any<V: serde::de::Visitor<'de>>(
-                self,
-                visitor: V,
-            ) -> Result<V::Value, DeErr> {
+            fn deserialize_any<V: serde::de::Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
                 visitor.visit_bytes(self.0)
             }
             serde::forward_to_deserialize_any! {
@@ -1967,26 +1742,10 @@ mod tests {
         // 3. DateTime out of supported Roblox range rejected.
         assert!(serde_json::from_str::<Xfer>(&format!(r#"{{"DateTime":{}}}"#, i64::MAX)).is_err());
         assert!(serde_json::from_str::<Xfer>(&format!(r#"{{"DateTime":{}}}"#, i64::MIN)).is_err());
-        assert!(serde_json::from_str::<Xfer>(&format!(
-            r#"{{"DateTime":{}}}"#,
-            LDateTime::MAX_MILLIS + 1
-        ))
-        .is_err());
-        assert!(serde_json::from_str::<Xfer>(&format!(
-            r#"{{"DateTime":{}}}"#,
-            LDateTime::MIN_MILLIS - 1
-        ))
-        .is_err());
-        assert!(serde_json::from_str::<Xfer>(&format!(
-            r#"{{"DateTime":{}}}"#,
-            LDateTime::MIN_MILLIS
-        ))
-        .is_ok());
-        assert!(serde_json::from_str::<Xfer>(&format!(
-            r#"{{"DateTime":{}}}"#,
-            LDateTime::MAX_MILLIS
-        ))
-        .is_ok());
+        assert!(serde_json::from_str::<Xfer>(&format!(r#"{{"DateTime":{}}}"#, LDateTime::MAX_MILLIS + 1)).is_err());
+        assert!(serde_json::from_str::<Xfer>(&format!(r#"{{"DateTime":{}}}"#, LDateTime::MIN_MILLIS - 1)).is_err());
+        assert!(serde_json::from_str::<Xfer>(&format!(r#"{{"DateTime":{}}}"#, LDateTime::MIN_MILLIS)).is_ok());
+        assert!(serde_json::from_str::<Xfer>(&format!(r#"{{"DateTime":{}}}"#, LDateTime::MAX_MILLIS)).is_ok());
 
         // 4. Invalid BrickColor number and wrong Str/Buffer types rejected.
         assert!(serde_json::from_str::<Xfer>(r#"{"Brick":65535}"#).is_err());
@@ -2027,36 +1786,19 @@ mod tests {
         impl<'de> EnumAccess<'de> for InfiniteArrayXferDe {
             type Error = DeErr;
             type Variant = Self;
-            fn variant_seed<V: DeserializeSeed<'de>>(
-                self,
-                seed: V,
-            ) -> Result<(V::Value, Self), DeErr> {
-                let v =
-                    seed.deserialize(serde::de::value::StrDeserializer::<DeErr>::new("Array"))?;
+            fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self), DeErr> {
+                let v = seed.deserialize(serde::de::value::StrDeserializer::<DeErr>::new("Array"))?;
                 Ok((v, self))
             }
         }
         impl<'de> VariantAccess<'de> for InfiniteArrayXferDe {
             type Error = DeErr;
-            fn unit_variant(self) -> Result<(), DeErr> {
-                unreachable!()
-            }
-            fn newtype_variant_seed<T: DeserializeSeed<'de>>(
-                self,
-                seed: T,
-            ) -> Result<T::Value, DeErr> {
+            fn unit_variant(self) -> Result<(), DeErr> { unreachable!() }
+            fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value, DeErr> {
                 seed.deserialize(ArrayVariantDe)
             }
-            fn tuple_variant<V: Visitor<'de>>(self, _: usize, _: V) -> Result<V::Value, DeErr> {
-                unreachable!()
-            }
-            fn struct_variant<V: Visitor<'de>>(
-                self,
-                _: &'static [&'static str],
-                _: V,
-            ) -> Result<V::Value, DeErr> {
-                unreachable!()
-            }
+            fn tuple_variant<V: Visitor<'de>>(self, _: usize, _: V) -> Result<V::Value, DeErr> { unreachable!() }
+            fn struct_variant<V: Visitor<'de>>(self, _: &'static [&'static str], _: V) -> Result<V::Value, DeErr> { unreachable!() }
         }
         impl<'de> Deserializer<'de> for ArrayVariantDe {
             type Error = DeErr;
@@ -2071,10 +1813,7 @@ mod tests {
         }
         impl<'de> SeqAccess<'de> for SingleNestedSeq {
             type Error = DeErr;
-            fn next_element_seed<T: DeserializeSeed<'de>>(
-                &mut self,
-                seed: T,
-            ) -> Result<Option<T::Value>, DeErr> {
+            fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, DeErr> {
                 if self.0 {
                     Ok(None)
                 } else {

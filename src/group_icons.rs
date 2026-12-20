@@ -6,10 +6,10 @@
 //! the batched thumbnail asks and decoding run on a worker thread; `get`
 //! only uploads what has arrived.
 
-use rustudio_core::time::{Duration, SystemTime};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
+use rustudio_core::time::{Duration, SystemTime};
 
 use egui::{CornerRadius, Rect};
 use rustudio_engine::theme;
@@ -31,9 +31,7 @@ struct State {
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
 
 fn dir() -> PathBuf {
-    rustudio_core::paths::cache()
-        .join("rustudio")
-        .join("group-icons")
+    rustudio_core::paths::cache().join("rustudio").join("group-icons")
 }
 
 /// Starts loading these groups' icons (each once per run); `thumbnails`
@@ -42,9 +40,7 @@ fn dir() -> PathBuf {
 pub fn request(ctx: &egui::Context, thumbnails: &str, ids: impl IntoIterator<Item = u64>) {
     let ids: Vec<u64> = {
         let mut s = STATE.lock().unwrap();
-        ids.into_iter()
-            .filter(|i| *i > 0 && s.asked.insert(*i))
-            .collect()
+        ids.into_iter().filter(|i| *i > 0 && s.asked.insert(*i)).collect()
     };
     if ids.is_empty() {
         return;
@@ -55,14 +51,8 @@ pub fn request(ctx: &egui::Context, thumbnails: &str, ids: impl IntoIterator<Ite
         let mut todo = Vec::new();
         for chunk in ids.chunks(BATCH) {
             let list: Vec<String> = chunk.iter().map(|i| i.to_string()).collect();
-            let url = format!(
-                "{host}/v1/groups/icons?groupIds={}&size=150x150&format=Png&isCircular=false",
-                list.join(",")
-            );
-            if let Ok(r) =
-                rustudio_account::web::web_http::rbx_fetch("GET", &url, None, None, None, None)
-                    .await
-            {
+            let url = format!("{host}/v1/groups/icons?groupIds={}&size=150x150&format=Png&isCircular=false", list.join(","));
+            if let Ok(r) = rustudio_account::web::web_http::rbx_fetch("GET", &url, None, None, None, None).await {
                 if r.status == 200 {
                     if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&r.bytes) {
                         todo.extend(completed(&v));
@@ -71,18 +61,12 @@ pub fn request(ctx: &egui::Context, thumbnails: &str, ids: impl IntoIterator<Ite
             }
         }
         for (id, url) in todo {
-            if let Ok(r) =
-                rustudio_account::web::web_http::rbx_fetch("GET", &url, None, None, None, None)
-                    .await
-            {
+            if let Ok(r) = rustudio_account::web::web_http::rbx_fetch("GET", &url, None, None, None, None).await {
                 if r.status == 200 {
                     if let Ok(img) = image::load_from_memory(&r.bytes) {
                         let img = img.thumbnail(DECODE, DECODE).to_rgba8();
                         let size = [img.width() as usize, img.height() as usize];
-                        STATE.lock().unwrap().decoded.push((
-                            id,
-                            egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-                        ));
+                        STATE.lock().unwrap().decoded.push((id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
                         ctx.request_repaint();
                     }
                 }
@@ -95,9 +79,7 @@ pub fn request(ctx: &egui::Context, thumbnails: &str, ids: impl IntoIterator<Ite
 pub fn request(ctx: &egui::Context, thumbnails: &str, ids: impl IntoIterator<Item = u64>) {
     let ids: Vec<u64> = {
         let mut s = STATE.lock().unwrap();
-        ids.into_iter()
-            .filter(|i| *i > 0 && s.asked.insert(*i))
-            .collect()
+        ids.into_iter().filter(|i| *i > 0 && s.asked.insert(*i)).collect()
     };
     if ids.is_empty() {
         return;
@@ -110,15 +92,10 @@ pub fn request(ctx: &egui::Context, thumbnails: &str, ids: impl IntoIterator<Ite
 #[cfg(not(target_arch = "wasm32"))]
 fn load(ctx: &egui::Context, host: &str, dir: &Path, ids: &[u64]) {
     let push = |id: u64, bytes: &[u8]| {
-        let Ok(img) = image::load_from_memory(bytes) else {
-            return false;
-        };
+        let Ok(img) = image::load_from_memory(bytes) else { return false };
         let img = img.thumbnail(DECODE, DECODE).to_rgba8();
         let size = [img.width() as usize, img.height() as usize];
-        STATE.lock().unwrap().decoded.push((
-            id,
-            egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-        ));
+        STATE.lock().unwrap().decoded.push((id, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw())));
         ctx.request_repaint();
         true
     };
@@ -138,14 +115,8 @@ fn load(ctx: &egui::Context, host: &str, dir: &Path, ids: &[u64]) {
     let mut todo = Vec::new();
     for chunk in fetch.chunks(BATCH) {
         let list: Vec<String> = chunk.iter().map(|(i, _)| i.to_string()).collect();
-        let url = format!(
-            "{host}/v1/groups/icons?groupIds={}&size=150x150&format=Png&isCircular=false",
-            list.join(",")
-        );
-        let Some(v) = get(&url).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        else {
-            continue;
-        };
+        let url = format!("{host}/v1/groups/icons?groupIds={}&size=150x150&format=Png&isCircular=false", list.join(","));
+        let Some(v) = get(&url).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { continue };
         todo.extend(completed(&v));
     }
     // The PNGs from the CDN, a few at a time.
@@ -153,9 +124,7 @@ fn load(ctx: &egui::Context, host: &str, dir: &Path, ids: &[u64]) {
     std::thread::scope(|sc| {
         for _ in 0..DOWNLOADS {
             sc.spawn(|| loop {
-                let Some((id, url)) = todo.lock().unwrap().next() else {
-                    break;
-                };
+                let Some((id, url)) = todo.lock().unwrap().next() else { break };
                 let Some(bytes) = get(&url) else { continue };
                 let had = fetch.iter().any(|(i, shown)| *i == id && *shown);
                 if !had && !push(id, &bytes) {
@@ -186,12 +155,7 @@ fn completed(v: &serde_json::Value) -> Vec<(u64, String)> {
         .into_iter()
         .flatten()
         .filter(|t| t.get("state").and_then(|s| s.as_str()) == Some("Completed"))
-        .filter_map(|t| {
-            Some((
-                t.get("targetId")?.as_u64()?,
-                t.get("imageUrl")?.as_str()?.to_string(),
-            ))
-        })
+        .filter_map(|t| Some((t.get("targetId")?.as_u64()?, t.get("imageUrl")?.as_str()?.to_string())))
         .collect()
 }
 
@@ -199,11 +163,7 @@ fn completed(v: &serde_json::Value) -> Vec<(u64, String)> {
 pub fn get_texture(ctx: &egui::Context, id: u64) -> Option<egui::TextureId> {
     let mut s = STATE.lock().unwrap();
     for (gid, img) in std::mem::take(&mut s.decoded) {
-        let t = ctx.load_texture(
-            format!("group_icon_{gid}"),
-            img,
-            egui::TextureOptions::LINEAR,
-        );
+        let t = ctx.load_texture(format!("group_icon_{gid}"), img, egui::TextureOptions::LINEAR);
         s.textures.insert(gid, t);
     }
     s.textures.get(&id).map(|t| t.id())
@@ -213,13 +173,10 @@ pub fn get_texture(ctx: &egui::Context, id: u64) -> Option<egui::TextureId> {
 pub fn paint(ui: &egui::Ui, r: Rect, id: u64) {
     match get_texture(ui.ctx(), id) {
         Some(t) => {
-            egui::Image::new((t, r.size()))
-                .corner_radius(CornerRadius::same(2))
-                .paint_at(ui, r);
+            egui::Image::new((t, r.size())).corner_radius(CornerRadius::same(2)).paint_at(ui, r);
         }
         None => {
-            ui.painter()
-                .rect_filled(r, CornerRadius::same(2), theme::panel_alt());
+            ui.painter().rect_filled(r, CornerRadius::same(2), theme::panel_alt());
         }
     }
 }
@@ -230,13 +187,7 @@ pub fn image(ctx: &egui::Context, id: u64, side: f32) -> egui::Image<'static> {
     let t = get_texture(ctx, id).unwrap_or_else(|| {
         let mut s = STATE.lock().unwrap();
         s.placeholder
-            .get_or_insert_with(|| {
-                ctx.load_texture(
-                    "group_icon_placeholder",
-                    egui::ColorImage::new([1, 1], vec![theme::panel_alt()]),
-                    egui::TextureOptions::NEAREST,
-                )
-            })
+            .get_or_insert_with(|| ctx.load_texture("group_icon_placeholder", egui::ColorImage::new([1, 1], vec![theme::panel_alt()]), egui::TextureOptions::NEAREST))
             .id()
     });
     egui::Image::new((t, egui::vec2(side, side))).corner_radius(CornerRadius::same(2))

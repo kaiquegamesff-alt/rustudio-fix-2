@@ -68,9 +68,7 @@ pub fn rotated_size(r: &Rot, size: [i32; 3]) -> [i32; 3] {
 
 /// The cells of a box (first cell, size), x fastest.
 pub fn each(lo: [i32; 3], n: [i32; 3]) -> impl Iterator<Item = [i32; 3]> {
-    (0..n[2]).flat_map(move |z| {
-        (0..n[1]).flat_map(move |y| (0..n[0]).map(move |x| [lo[0] + x, lo[1] + y, lo[2] + z]))
-    })
+    (0..n[2]).flat_map(move |z| (0..n[1]).flat_map(move |y| (0..n[0]).map(move |x| [lo[0] + x, lo[1] + y, lo[2] + z])))
 }
 
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
@@ -81,47 +79,33 @@ fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
 fn overlap(a: ([i32; 3], [i32; 3]), b: ([i32; 3], [i32; 3])) -> Option<([i32; 3], [i32; 3])> {
     let lo = [0, 1, 2].map(|k| a.0[k].max(b.0[k]));
     let hi = [0, 1, 2].map(|k| (a.0[k] + a.1[k]).min(b.0[k] + b.1[k]));
-    (0..3)
-        .all(|k| hi[k] > lo[k])
-        .then(|| (lo, [0, 1, 2].map(|k| hi[k] - lo[k])))
+    (0..3).all(|k| hi[k] > lo[k]).then(|| (lo, [0, 1, 2].map(|k| hi[k] - lo[k])))
 }
 
 /// The grid's non-Air voxels as a box (first cell, size).
 fn grid_box(v: &Voxels) -> Option<([i32; 3], [i32; 3])> {
-    v.bounds()
-        .map(|(lo, hi)| (lo, [0, 1, 2].map(|k| hi[k] - lo[k] + 1)))
+    v.bounds().map(|(lo, hi)| (lo, [0, 1, 2].map(|k| hi[k] - lo[k] + 1)))
 }
 
 impl PartialEq for Region {
     fn eq(&self, o: &Region) -> bool {
         let lo = [0, 1, 2].map(|k| self.at[k].min(o.at[k]));
         let hi = [0, 1, 2].map(|k| (self.at[k] + self.n[k]).max(o.at[k] + o.n[k]));
-        self.size == o.size
-            && each(lo, [0, 1, 2].map(|k| hi[k] - lo[k])).all(|p| self.get(p) == o.get(p))
+        self.size == o.size && each(lo, [0, 1, 2].map(|k| hi[k] - lo[k])).all(|p| self.get(p) == o.get(p))
     }
 }
 
 impl Region {
     /// All Air.
     pub fn empty(size: [i32; 3]) -> Region {
-        Region {
-            size: size.map(|s| s.max(0)),
-            at: [0; 3],
-            n: [0; 3],
-            cells: Vec::new(),
-        }
+        Region { size: size.map(|s| s.max(0)), at: [0; 3], n: [0; 3], cells: Vec::new() }
     }
 
     /// Air, with room for cells from `at`, `n` of them.
     fn stored(size: [i32; 3], at: [i32; 3], n: [i32; 3]) -> Region {
         let n = n.map(|s| s.max(0));
         let len = n.iter().map(|s| *s as usize).product();
-        Region {
-            size: size.map(|s| s.max(0)),
-            at,
-            n,
-            cells: vec![AIR; len],
-        }
+        Region { size: size.map(|s| s.max(0)), at, n, cells: vec![AIR; len] }
     }
 
     fn index(&self, p: [i32; 3]) -> Option<usize> {
@@ -214,8 +198,7 @@ impl Region {
         }
         let mut out = Region::stored(size, [0; 3], size);
         for p in each([0; 3], out.size) {
-            let s = [0, 1, 2]
-                .map(|k| ((2 * p[k] + 1) * self.size[k] / (2 * out.size[k])).min(self.size[k] - 1));
+            let s = [0, 1, 2].map(|k| ((2 * p[k] + 1) * self.size[k] / (2 * out.size[k])).min(self.size[k] - 1));
             let c = self.get(s);
             if c.0 != 0 {
                 out.set(p, c);
@@ -256,16 +239,8 @@ impl Region {
         }
 
         let inv_rot = rot.transpose();
-        let full_half = glam::Vec3::new(
-            full_size[0] as f32,
-            full_size[1] as f32,
-            full_size[2] as f32,
-        ) * 0.5;
-        let src_size = glam::Vec3::new(
-            self.size[0] as f32,
-            self.size[1] as f32,
-            self.size[2] as f32,
-        );
+        let full_half = glam::Vec3::new(full_size[0] as f32, full_size[1] as f32, full_size[2] as f32) * 0.5;
+        let src_size = glam::Vec3::new(self.size[0] as f32, self.size[1] as f32, self.size[2] as f32);
         let mut out = Region::stored(sub_size, [0; 3], sub_size);
         for oz in 0..sub_size[2] {
             for oy in 0..sub_size[1] {
@@ -273,15 +248,9 @@ impl Region {
                     let gx = sub_lo[0] + ox;
                     let gy = sub_lo[1] + oy;
                     let gz = sub_lo[2] + oz;
-                    let p_out =
-                        (glam::Vec3::new(gx as f32 + 0.5, gy as f32 + 0.5, gz as f32 + 0.5)
-                            - full_half)
-                            * voxel;
+                    let p_out = (glam::Vec3::new(gx as f32 + 0.5, gy as f32 + 0.5, gz as f32 + 0.5) - full_half) * voxel;
                     let local = inv_rot * p_out;
-                    if local.x.abs() > half.x + 1e-3
-                        || local.y.abs() > half.y + 1e-3
-                        || local.z.abs() > half.z + 1e-3
-                    {
+                    if local.x.abs() > half.x + 1e-3 || local.y.abs() > half.y + 1e-3 || local.z.abs() > half.z + 1e-3 {
                         continue;
                     }
                     let u = (local + half) / size_studs;
@@ -300,9 +269,7 @@ impl Region {
 
     /// Whether any cell holds water (a Water voxel or shoreline water).
     pub fn has_water(&self) -> bool {
-        self.cells
-            .iter()
-            .any(|c| c.0 == crate::terrain::WATER || c.2 != 0)
+        self.cells.iter().any(|c| c.0 == crate::terrain::WATER || c.2 != 0)
     }
 
     /// The cells as a SmoothGrid blob in world cells from `min` (the
@@ -322,12 +289,8 @@ impl Region {
     pub fn from_smooth_grid(bytes: &[u8], min: [i32; 3], max: [i32; 3]) -> Result<Region, String> {
         let v = Voxels::decode(bytes)?;
         let size = [0, 1, 2].map(|k| (max[k] - min[k] + 1).max(0));
-        let inside = |lo: [i32; 3], hi: [i32; 3], a: [i32; 3]| {
-            (0..3).all(|k| lo[k] >= a[k] && hi[k] < a[k] + size[k])
-        };
-        let local = v
-            .bounds()
-            .is_some_and(|(lo, hi)| !inside(lo, hi, min) && inside(lo, hi, [0; 3]));
+        let inside = |lo: [i32; 3], hi: [i32; 3], a: [i32; 3]| (0..3).all(|k| lo[k] >= a[k] && hi[k] < a[k] + size[k]);
+        let local = v.bounds().is_some_and(|(lo, hi)| !inside(lo, hi, min) && inside(lo, hi, [0; 3]));
         Ok(Region::copy(&v, if local { [0; 3] } else { min }, size))
     }
 }
@@ -345,18 +308,7 @@ pub fn replace_box(v: &mut Voxels, lo: [i32; 3], size: [i32; 3], from: u8, to: u
     let cells: Vec<_> = each(lo, size)
         .filter_map(|w| {
             let c = v.get_raw(w);
-            (c.0 == from).then(|| {
-                (
-                    w,
-                    if to == 0 {
-                        AIR
-                    } else if from == 0 {
-                        (to, 255, 0)
-                    } else {
-                        (to, c.1, c.2)
-                    },
-                )
-            })
+            (c.0 == from).then(|| (w, if to == 0 { AIR } else if from == 0 { (to, 255, 0) } else { (to, c.1, c.2) }))
         })
         .collect();
     v.set_raw_many(cells);
@@ -386,22 +338,15 @@ mod tests {
         let mut w = Voxels::empty();
         r.paste(&mut w, [10, -5, 20], true);
         for p in each([0; 3], [4, 3, 3]) {
-            assert_eq!(
-                w.get_raw([10 + p[0], -5 + p[1], 20 + p[2]]),
-                v.get_raw(p),
-                "{p:?}"
-            );
+            assert_eq!(w.get_raw([10 + p[0], -5 + p[1], 20 + p[2]]), v.get_raw(p), "{p:?}");
         }
         assert_eq!(w.count(), 7);
         // The SmoothGrid form of a TerrainRegion (world cells, Max
         // inclusive) reads back the same.
-        let back =
-            Region::from_smooth_grid(&r.to_smooth_grid([40, 8, 40]), [40, 8, 40], [43, 10, 42])
-                .unwrap();
+        let back = Region::from_smooth_grid(&r.to_smooth_grid([40, 8, 40]), [40, 8, 40], [43, 10, 42]).unwrap();
         assert_eq!(back, r);
         // Round 25 grids (cells from (0, 0, 0)) still read.
-        let old =
-            Region::from_smooth_grid(&r.to_smooth_grid([0; 3]), [40, 8, 40], [43, 10, 42]).unwrap();
+        let old = Region::from_smooth_grid(&r.to_smooth_grid([0; 3]), [40, 8, 40], [43, 10, 42]).unwrap();
         assert_eq!(old, r);
     }
 
@@ -484,10 +429,7 @@ mod tests {
              809b8803801b8803801b8803801b880202{}8011",
             "80ff".repeat(117)
         );
-        let bytes: Vec<u8> = (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect();
+        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         let v = Voxels::decode(&bytes).unwrap();
         // World cells, the whole inclusive box.
         assert_eq!(v.bounds(), Some(([10, 1, 20], [13, 2, 23])));
@@ -497,12 +439,7 @@ mod tests {
         assert_eq!(r.get([0, 0, 0]).0, 10, "Snow first");
         assert_eq!(r.get([3, 1, 3]).0, 2, "Grass last");
         // rustudio writes the same blob.
-        assert_eq!(
-            Voxels::decode(&r.to_smooth_grid([10, 1, 20]))
-                .unwrap()
-                .encode(),
-            v.encode()
-        );
+        assert_eq!(Voxels::decode(&r.to_smooth_grid([10, 1, 20])).unwrap().encode(), v.encode());
     }
 
     #[test]
@@ -518,38 +455,18 @@ mod tests {
         }
         let r = Region::copy(&v, [0, 0, 0], [8, 4, 4]);
         // Identity matches original
-        let same = r.apply_transform(
-            glam::Mat3::IDENTITY,
-            glam::Vec3::new(32.0, 16.0, 16.0),
-            None,
-        );
+        let same = r.apply_transform(glam::Mat3::IDENTITY, glam::Vec3::new(32.0, 16.0, 16.0), None);
         assert_eq!(same, r);
         // 90 deg about +Y: +X turns to -Z, so size becomes 4x4x8
         let rot_y = glam::Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2);
         let turned = r.apply_transform(rot_y, glam::Vec3::new(32.0, 16.0, 16.0), None);
         assert_eq!(turned.size, [4, 4, 8]);
         assert_eq!(turned.count(), 128);
-        assert_eq!(
-            turned.get([0, 0, 0]).0,
-            8,
-            "Rock (+X) rotates to -Z (z=0..4)"
-        );
-        assert_eq!(
-            turned.get([0, 0, 7]).0,
-            2,
-            "Grass (-X) rotates to +Z (z=4..8)"
-        );
+        assert_eq!(turned.get([0, 0, 0]).0, 8, "Rock (+X) rotates to -Z (z=0..4)");
+        assert_eq!(turned.get([0, 0, 7]).0, 2, "Grass (-X) rotates to +Z (z=4..8)");
         // Subregion halves match the full transform
-        let sub_a = r.apply_transform(
-            rot_y,
-            glam::Vec3::new(32.0, 16.0, 16.0),
-            Some(([0, 0, 0], [4, 4, 4])),
-        );
-        let sub_b = r.apply_transform(
-            rot_y,
-            glam::Vec3::new(32.0, 16.0, 16.0),
-            Some(([0, 0, 4], [4, 4, 8])),
-        );
+        let sub_a = r.apply_transform(rot_y, glam::Vec3::new(32.0, 16.0, 16.0), Some(([0, 0, 0], [4, 4, 4])));
+        let sub_b = r.apply_transform(rot_y, glam::Vec3::new(32.0, 16.0, 16.0), Some(([0, 0, 4], [4, 4, 8])));
         assert_eq!(sub_a.size, [4, 4, 4]);
         assert_eq!(sub_a.count(), 64);
         assert_eq!(sub_a.get([1, 1, 1]).0, 8);
@@ -557,11 +474,7 @@ mod tests {
         assert_eq!(sub_b.count(), 64);
         assert_eq!(sub_b.get([1, 1, 1]).0, 2);
         // Scale 2x
-        let big = r.apply_transform(
-            glam::Mat3::IDENTITY,
-            glam::Vec3::new(64.0, 32.0, 32.0),
-            None,
-        );
+        let big = r.apply_transform(glam::Mat3::IDENTITY, glam::Vec3::new(64.0, 32.0, 32.0), None);
         assert_eq!(big.size, [16, 8, 8]);
         assert_eq!(big.count(), 128 * 8);
         // Odd cell dimensions (3x3x3) preserve exact size on identity and 90-deg rotation

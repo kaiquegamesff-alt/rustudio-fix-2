@@ -175,9 +175,7 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
     {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            eprintln!(
-                "skipping pure_rust_quic_over_node_tc_udp_relay_end_to_end: `node` not in PATH"
-            );
+            eprintln!("skipping pure_rust_quic_over_node_tc_udp_relay_end_to_end: `node` not in PATH");
             return;
         }
         Err(e) => panic!("spawn node scripts/tc-udp-relay.mjs: {e}"),
@@ -188,10 +186,7 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
     let ws_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), ws_port);
     let ready_deadline = Instant::now() + Duration::from_secs(5);
     while TcpStream::connect(ws_addr).is_err() {
-        assert!(
-            Instant::now() < ready_deadline,
-            "tc-udp-relay did not start in time"
-        );
+        assert!(Instant::now() < ready_deadline, "tc-udp-relay did not start in time");
         std::thread::sleep(Duration::from_millis(25));
     }
 
@@ -214,8 +209,10 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
     .unwrap();
     server_tls.alpn_protocols = vec![ALPN.to_vec()];
     let server_crypto = Arc::new(PureQuicServerConfig::try_from(Arc::new(server_tls)).unwrap());
-    let server_cfg =
-        quinn_proto::ServerConfig::new(server_crypto, Arc::new(PureHandshakeTokenKey([0x99; 32])));
+    let server_cfg = quinn_proto::ServerConfig::new(
+        server_crypto,
+        Arc::new(PureHandshakeTokenKey([0x99; 32])),
+    );
     let mut server_ep = quinn_proto::Endpoint::new(
         Arc::new(pure_endpoint_config().unwrap()),
         Some(Arc::new(server_cfg)),
@@ -224,12 +221,17 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
     );
 
     // 3. Client uses our pure-Rust provider + 0xff00 capability extension + PinnedCert + RuppFramer.
-    let client_tls = build_rbx_tls_config(vec![cert_hash], Arc::new(pure_provider())).unwrap();
+    let client_tls =
+        build_rbx_tls_config(vec![cert_hash], Arc::new(pure_provider())).unwrap();
     let client_crypto = Arc::new(PureQuicClientConfig::try_from(client_tls).unwrap());
     let mut client_cfg = quinn_proto::ClientConfig::new(client_crypto);
     client_cfg.transport_config(Arc::new(build_transport_config()));
-    let mut client_ep =
-        quinn_proto::Endpoint::new(Arc::new(pure_endpoint_config().unwrap()), None, true, None);
+    let mut client_ep = quinn_proto::Endpoint::new(
+        Arc::new(pure_endpoint_config().unwrap()),
+        None,
+        true,
+        None,
+    );
 
     let join_token = [0x11u8; 16];
     let rotated_token = [0x22u8; 16];
@@ -281,8 +283,7 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
             if let Some(ev) = server_ep.handle(now, from, None, None, dgram, &mut tx_buf) {
                 match ev {
                     quinn_proto::DatagramEvent::NewConnection(incoming) => {
-                        let (ch, conn) =
-                            server_ep.accept(incoming, now, &mut tx_buf, None).unwrap();
+                        let (ch, conn) = server_ep.accept(incoming, now, &mut tx_buf, None).unwrap();
                         server_conn = Some((ch, conn));
                     }
                     quinn_proto::DatagramEvent::ConnectionEvent(_, ce) => {
@@ -333,8 +334,7 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
             if server_connected && !server_received.is_empty() && !server_replied {
                 let sid = sc.streams().open(quinn_proto::Dir::Uni).unwrap();
                 let mut s = sc.send_stream(sid);
-                let mut reply =
-                    rtcio::lane_header(rtcio::CH_REPLICATION, rtcio::lane_tag(1)).to_vec();
+                let mut reply = rtcio::lane_header(rtcio::CH_REPLICATION, rtcio::lane_tag(1)).to_vec();
                 reply.extend_from_slice(&rtcio::frame(b"server-ack-over-relay"));
                 s.write(&reply).unwrap();
                 s.finish().unwrap();
@@ -403,22 +403,10 @@ fn pure_rust_quic_over_node_tc_udp_relay_end_to_end() {
         std::thread::sleep(Duration::from_millis(2));
     }
 
-    assert!(
-        client_connected,
-        "client failed to complete QUIC handshake over WS<->UDP relay"
-    );
-    assert!(
-        server_connected,
-        "server failed to complete QUIC handshake over WS<->UDP relay"
-    );
-    assert!(
-        client_rupp.token_switches >= 1,
-        "RUPP client should switch to rotated relay TT token"
-    );
-    assert!(
-        server_saw_rotated_token,
-        "server should observe client echoing rotated TT token"
-    );
+    assert!(client_connected, "client failed to complete QUIC handshake over WS<->UDP relay");
+    assert!(server_connected, "server failed to complete QUIC handshake over WS<->UDP relay");
+    assert!(client_rupp.token_switches >= 1, "RUPP client should switch to rotated relay TT token");
+    assert!(server_saw_rotated_token, "server should observe client echoing rotated TT token");
     assert_eq!(
         server_received,
         [

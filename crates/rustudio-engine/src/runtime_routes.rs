@@ -25,15 +25,10 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 /// Process-global interner for `sim_access::Deny` entries (replaces per-thread
 /// `Box::leak` so repeated thread creation never leaks memory).
 fn intern_deny(d: super::sim_access::Deny) -> &'static super::sim_access::Deny {
-    static TABLE: OnceLock<
-        Mutex<FxHashMap<(&'static str, &'static str), &'static super::sim_access::Deny>>,
-    > = OnceLock::new();
-    let mut map = TABLE
-        .get_or_init(|| Mutex::new(FxHashMap::default()))
-        .lock()
-        .unwrap();
-    *map.entry((d.class, d.member))
-        .or_insert_with(|| Box::leak(Box::new(d)))
+    static TABLE: OnceLock<Mutex<FxHashMap<(&'static str, &'static str), &'static super::sim_access::Deny>>> =
+        OnceLock::new();
+    let mut map = TABLE.get_or_init(|| Mutex::new(FxHashMap::default())).lock().unwrap();
+    *map.entry((d.class, d.member)).or_insert_with(|| Box::leak(Box::new(d)))
 }
 
 // ------------------------------------------------------------- atoms
@@ -85,19 +80,12 @@ static ATOMS: LazyLock<Atoms> = LazyLock::new(|| {
         by_name.insert(n.as_bytes().into(), a);
         list.push(n);
     }
-    Atoms {
-        by_name,
-        names: list,
-    }
+    Atoms { by_name, names: list }
 });
 
 /// Luau's `useratom`: called once per string (lazily, the first time its
 /// atom is asked for) with the string's bytes.
-unsafe extern "C-unwind" fn useratom(
-    _l: *mut mlua::ffi::lua_State,
-    s: *const std::ffi::c_char,
-    len: usize,
-) -> i16 {
+unsafe extern "C-unwind" fn useratom(_l: *mut mlua::ffi::lua_State, s: *const std::ffi::c_char, len: usize) -> i16 {
     if s.is_null() || len >= 256 {
         return -1;
     }
@@ -217,9 +205,7 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
     // Every class is an Instance: one the reflection database and the API
     // dump don't list (a place from a newer Studio, an internal class) still
     // has IsA, FindFirstChild, … [Roblox docs: Instance].
-    let known = rustudio_core::doc::db()
-        .classes
-        .contains_key(class.as_str())
+    let known = rustudio_core::doc::db().classes.contains_key(class.as_str())
         || rustudio_core::api::get().is_some_and(|a| a.classes.contains_key(class.as_str()))
         || class.as_str() == "FeatureMatchingService";
     let hidden = prop_hidden_from_scripts(class.as_str(), key);
@@ -233,31 +219,18 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
         "Enabled" if matches!(c, "Script" | "LocalScript") => Special::ScriptEnabled,
         _ => Special::None,
     };
-    let core_special = (c == "Bone"
-        && matches!(key, "TransformedCFrame" | "TransformedWorldCFrame"))
+    let core_special = (c == "Bone" && matches!(key, "TransformedCFrame" | "TransformedWorldCFrame"))
         || (key == "Font" && crate::font_enum::has_font_view(c))
         || (doc::is_a(c, "Attachment")
             && matches!(
                 key,
-                "WorldCFrame"
-                    | "WorldPosition"
-                    | "WorldOrientation"
-                    | "Position"
-                    | "Orientation"
-                    | "Axis"
-                    | "SecondaryAxis"
-                    | "WorldAxis"
-                    | "WorldSecondaryAxis"
+                "WorldCFrame" | "WorldPosition" | "WorldOrientation" | "Position" | "Orientation"
+                    | "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis"
             ))
         || (doc::is_a(c, "BasePart")
             && matches!(
                 key,
-                "Position"
-                    | "Orientation"
-                    | "Rotation"
-                    | "BrickColor"
-                    | "AssemblyLinearVelocity"
-                    | "Velocity"
+                "Position" | "Orientation" | "Rotation" | "BrickColor" | "AssemblyLinearVelocity" | "Velocity"
             ))
         || (doc::is_a(c, "GuiObject")
             && (matches!(key, "BackgroundColor" | "BorderColor")
@@ -285,13 +258,11 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
         acts: ext::write_acts(c, canon) || domains::write_acts(c, canon),
     });
     let mut domains_bits = domains::claims(c, key);
-    let restricted = (security::restricted_names().is_some_and(|n| n.contains(key))
-        && security::rule(c, key).is_some())
+    let restricted = (security::restricted_names().is_some_and(|n| n.contains(key)) && security::rule(c, key).is_some())
         || security::lower_alias_restricted(c, key);
     // Exclude verified false-positive literal matches from build.rs member_claims
     // (plain reflected properties that no domain/ext `prop_get` or `newindex` answers).
-    let plain_basepart_read = c != "Terrain"
-        && doc::is_a(c, "BasePart")
+    let plain_basepart_read = c != "Terrain" && doc::is_a(c, "BasePart")
         && matches!(
             key,
             "Anchored"
@@ -309,13 +280,7 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
         );
     let plain_gui_read = matches!(
         c,
-        "Frame"
-            | "TextLabel"
-            | "TextButton"
-            | "ImageLabel"
-            | "ImageButton"
-            | "ScrollingFrame"
-            | "CanvasGroup"
+        "Frame" | "TextLabel" | "TextButton" | "ImageLabel" | "ImageButton" | "ScrollingFrame" | "CanvasGroup"
     ) && (matches!(
         key,
         "Size"
@@ -331,10 +296,7 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
             | "ClipsDescendants"
             | "Active"
     ) || (matches!(c, "TextLabel" | "TextButton")
-        && matches!(
-            key,
-            "Text" | "TextColor3" | "TextTransparency" | "TextSize" | "TextScaled" | "TextWrapped"
-        )));
+        && matches!(key, "Text" | "TextColor3" | "TextTransparency" | "TextSize" | "TextScaled" | "TextWrapped")));
     if plain_basepart_read || plain_gui_read {
         domains_bits = 0;
     }
@@ -348,12 +310,7 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
                 && domains_bits == 0
                 && !ext_claims
                 && !core_special
-                && prop.is_some_and(|p| {
-                    !matches!(
-                        p.canon.as_str(),
-                        "OnInvoke" | "OnServerInvoke" | "OnClientInvoke"
-                    )
-                })
+                && prop.is_some_and(|p| !matches!(p.canon.as_str(), "OnInvoke" | "OnServerInvoke" | "OnClientInvoke"))
         }
     };
     let quiet = plain
@@ -375,10 +332,7 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
     // A plain read can still have a setter: Studio clamps these writes
     // independently of the values accepted by a StyleRule.
     let ni_ext = if plain_gui_read {
-        matches!(
-            key,
-            "AnchorPoint" | "BorderSizePixel" | "TextSize" | "ZIndex"
-        )
+        matches!(key, "AnchorPoint" | "BorderSizePixel" | "TextSize" | "ZIndex")
     } else {
         domains::ext_newindex_claims(c, key)
     };
@@ -412,30 +366,12 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
         set_attachment: doc::is_a(c, "Attachment")
             && matches!(
                 key,
-                "CFrame"
-                    | "WorldCFrame"
-                    | "WorldPosition"
-                    | "WorldOrientation"
-                    | "Position"
-                    | "Orientation"
-                    | "Rotation"
-                    | "WorldRotation"
-                    | "Axis"
-                    | "SecondaryAxis"
-                    | "WorldAxis"
-                    | "WorldSecondaryAxis"
+                "CFrame" | "WorldCFrame" | "WorldPosition" | "WorldOrientation" | "Position"
+                    | "Orientation" | "Rotation" | "WorldRotation"
+                    | "Axis" | "SecondaryAxis" | "WorldAxis" | "WorldSecondaryAxis"
             ),
         set_part: doc::is_a(c, "BasePart")
-            && matches!(
-                key,
-                "Position"
-                    | "Orientation"
-                    | "Rotation"
-                    | "BrickColor"
-                    | "brickColor"
-                    | "AssemblyLinearVelocity"
-                    | "Velocity"
-            ),
+            && matches!(key, "Position" | "Orientation" | "Rotation" | "BrickColor" | "brickColor" | "AssemblyLinearVelocity" | "Velocity"),
         set,
         // (a script-hidden property may yield to a child: the full path)
         plain: plain && !restricted && !prop_hidden_from_scripts(c, key),
@@ -459,31 +395,18 @@ fn compute(class: rbx_dom_weak::Ustr, key: &str) -> Route {
 pub(super) fn method_route(class: rbx_dom_weak::Ustr, name: &str) -> MethodRoute {
     let (core, extended) = method_owner(class, name);
     let core_base = core
-        .then(|| {
-            METHODS
-                .iter()
-                .find(|(m, b)| *m == name && doc::is_a(class.as_str(), b))
-                .map(|(_, b)| *b)
-        })
+        .then(|| METHODS.iter().find(|(m, b)| *m == name && doc::is_a(class.as_str(), b)).map(|(_, b)| *b))
         .flatten();
-    let (mut domains, shadowed) =
-        domains::call_claims_shadow(class.as_str(), name, core, core_base);
+    let (mut domains, shadowed) = domains::call_claims_shadow(class.as_str(), name, core, core_base);
     // services::call only handles FindFirstChildOfClass on DataModel and
     // GetPropertyChangedSignal on IntConstrainedValue / DoubleConstrainedValue.
     let c = class.as_str();
     if name == "FindFirstChildOfClass" && c != "DataModel" {
         domains &= !(1 << 9);
-    } else if name == "GetPropertyChangedSignal"
-        && !matches!(c, "IntConstrainedValue" | "DoubleConstrainedValue")
-    {
+    } else if name == "GetPropertyChangedSignal" && !matches!(c, "IntConstrainedValue" | "DoubleConstrainedValue") {
         domains &= !(1 << 9);
     }
-    MethodRoute {
-        core,
-        extended,
-        domains,
-        shadowed,
-    }
+    MethodRoute { core, extended, domains, shadowed }
 }
 
 const ROUTE_SLOTS: usize = 128;
@@ -532,10 +455,7 @@ pub(super) fn is_a(class: rbx_dom_weak::Ustr, base: &str, base_atom: i32) -> boo
         return hit;
     }
     let result = ISA.with(|cache| {
-        *cache
-            .borrow_mut()
-            .entry((cid, base_atom))
-            .or_insert_with(|| doc::is_a(class.as_str(), base))
+        *cache.borrow_mut().entry((cid, base_atom)).or_insert_with(|| doc::is_a(class.as_str(), base))
     });
     ISA_RECENT.with(|cache| cache[slot].set((cid, base_atom, result)));
     result
@@ -550,12 +470,7 @@ struct TraversalRoutes {
 }
 
 impl TraversalRoutes {
-    const EMPTY: Self = Self {
-        is_a: false,
-        get_children: false,
-        find_first_child: false,
-        class_name: false,
-    };
+    const EMPTY: Self = Self { is_a: false, get_children: false, find_first_child: false, class_name: false };
 }
 
 /// Cache the core traversal route decisions together in a 64-slot direct-mapped
@@ -581,16 +496,9 @@ fn traversal_routes(class: rbx_dom_weak::Ustr) -> TraversalRoutes {
                     && !rt.overridable
             };
             let class_name = {
-                let atom = ATOMS
-                    .by_name
-                    .get(b"ClassName".as_slice())
-                    .copied()
-                    .unwrap_or(-1);
+                let atom = ATOMS.by_name.get(b"ClassName".as_slice()).copied().unwrap_or(-1);
                 let rt = route(class, "ClassName", i32::from(atom));
-                !rt.restricted
-                    && rt.plain
-                    && matches!(rt.special, Special::ClassName)
-                    && is_instance_class(class)
+                !rt.restricted && rt.plain && matches!(rt.special, Special::ClassName) && is_instance_class(class)
             };
             TraversalRoutes {
                 is_a: core("IsA"),
@@ -630,9 +538,7 @@ pub(super) fn route(class: rbx_dom_weak::Ustr, key: &str, atom: i32) -> RouteRef
         }
         let ptr: *const Route = BY_ATOM.with(|m| {
             let mut map = m.borrow_mut();
-            let boxed = map
-                .entry((cid, atom))
-                .or_insert_with(|| Box::new(compute(class, key)));
+            let boxed = map.entry((cid, atom)).or_insert_with(|| Box::new(compute(class, key)));
             &**boxed as *const Route
         });
         RECENT.with(|c| c[slot].set((cid, atom, ptr)));
@@ -689,37 +595,23 @@ pub(super) fn fast_index_fn(lua: &Lua) -> Option<(crate::cmeta::Fast, [Value; 4]
     // A registry slot mlua owns (its registry accessors take no protected
     // call), for moving values between mlua and the calling thread's
     // stack. Kept for the VM's life.
-    let key: &'static mut mlua::RegistryKey =
-        Box::leak(Box::new(lua.create_registry_value(true).ok()?));
-    let slot = Value::LightUserData(mlua::LightUserData(
-        key as *mut mlua::RegistryKey as *mut std::ffi::c_void,
-    ));
+    let key: &'static mut mlua::RegistryKey = Box::leak(Box::new(lua.create_registry_value(true).ok()?));
+    let slot = Value::LightUserData(mlua::LightUserData(key as *mut mlua::RegistryKey as *mut std::ffi::c_void));
     // The instance cache's weak table: cached Instance userdata pushed
     // straight from it.
-    let weak = lua
-        .app_data_ref::<Cache>()
-        .and_then(|c| c.weak.clone())
-        .map(Value::Table)
-        .unwrap_or(Value::Nil);
+    let weak = lua.app_data_ref::<Cache>().and_then(|c| c.weak.clone()).map(Value::Table).unwrap_or(Value::Nil);
     Some((fast_index as crate::cmeta::Fast, [a, b, slot, weak]))
 }
 
 /// The registry slot in upvalue `up` (see `fast_index_fn`). (A pointer:
 /// a nested call uses the same slot, each use complete before Lua runs.)
 unsafe fn slot_key(l: *mut mlua::ffi::lua_State, up: std::ffi::c_int) -> *mut mlua::RegistryKey {
-    unsafe {
-        mlua::ffi::lua_touserdata(l, mlua::ffi::lua_upvalueindex(up)) as *mut mlua::RegistryKey
-    }
+    unsafe { mlua::ffi::lua_touserdata(l, mlua::ffi::lua_upvalueindex(up)) as *mut mlua::RegistryKey }
 }
 
 /// Pushes `v` onto `l`: plain values directly, the rest through the
 /// registry slot (mlua puts values on its own current stack).
-unsafe fn push_value(
-    lua: &Lua,
-    l: *mut mlua::ffi::lua_State,
-    key: *mut mlua::RegistryKey,
-    v: Value,
-) -> bool {
+unsafe fn push_value(lua: &Lua, l: *mut mlua::ffi::lua_State, key: *mut mlua::RegistryKey, v: Value) -> bool {
     use mlua::ffi;
     unsafe {
         let key = &mut *key;
@@ -791,9 +683,7 @@ unsafe fn push_fv(
             Fv::Inst(r) => {
                 if ffi::lua_type(l, ffi::lua_upvalueindex(weak)) == ffi::LUA_TTABLE {
                     if let Some(slot) = cached_inst_slot(lua, r) {
-                        if ffi::lua_rawgeti(l, ffi::lua_upvalueindex(weak), slot as _)
-                            == ffi::LUA_TUSERDATA
-                        {
+                        if ffi::lua_rawgeti(l, ffi::lua_upvalueindex(weak), slot as _) == ffi::LUA_TUSERDATA {
                             return Ok(true);
                         }
                         ffi::lua_settop(l, -2);
@@ -938,13 +828,10 @@ unsafe fn push_cached_inst_direct(
     if domains::assets_cloud::scene::access_blocked(lua, r) {
         return false;
     }
-    let slot = unsafe {
-        Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| c.slots.get(&r).copied()).flatten()
-    };
+    let slot = unsafe { Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| c.slots.get(&r).copied()).flatten() };
     if let Some(slot) = slot {
         unsafe {
-            if ffi::lua_rawgeti(l, ffi::lua_upvalueindex(weak_upv), slot as _) == ffi::LUA_TUSERDATA
-            {
+            if ffi::lua_rawgeti(l, ffi::lua_upvalueindex(weak_upv), slot as _) == ffi::LUA_TUSERDATA {
                 return true;
             }
             ffi::lua_settop(l, -2);
@@ -1003,14 +890,7 @@ unsafe fn push_variant_direct(
                 true
             }
             Variant::Color3uint8(c) => {
-                color3_push(
-                    l,
-                    LColor3([
-                        f32::from(c.r) / 255.0,
-                        f32::from(c.g) / 255.0,
-                        f32::from(c.b) / 255.0,
-                    ]),
-                );
+                color3_push(l, LColor3([f32::from(c.r) / 255.0, f32::from(c.g) / 255.0, f32::from(c.b) / 255.0]));
                 true
             }
             Variant::Vector2(v) => {
@@ -1018,27 +898,15 @@ unsafe fn push_variant_direct(
                 true
             }
             Variant::UDim(u) => {
-                udim_push(
-                    l,
-                    LUDim {
-                        scale: u.scale,
-                        offset: u.offset,
-                    },
-                );
+                udim_push(l, LUDim { scale: u.scale, offset: u.offset });
                 true
             }
             Variant::UDim2(u) => {
                 udim2_push(
                     l,
                     LUDim2 {
-                        x: LUDim {
-                            scale: u.x.scale,
-                            offset: u.x.offset,
-                        },
-                        y: LUDim {
-                            scale: u.y.scale,
-                            offset: u.y.offset,
-                        },
+                        x: LUDim { scale: u.x.scale, offset: u.x.offset },
+                        y: LUDim { scale: u.y.scale, offset: u.y.offset },
                     },
                 );
                 true
@@ -1058,13 +926,7 @@ unsafe fn push_variant_direct(
                 true
             }
             Variant::NumberRange(nr) => {
-                numberrange_push(
-                    l,
-                    LNumberRange {
-                        min: nr.min,
-                        max: nr.max,
-                    },
-                );
+                numberrange_push(l, LNumberRange { min: nr.min, max: nr.max });
                 true
             }
             Variant::Ref(x) if !x.is_none() => push_cached_inst_direct(l, weak_upv, *x),
@@ -1084,16 +946,12 @@ unsafe fn push_variant_direct(
 unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std::ffi::c_int {
     use mlua::ffi;
     unsafe {
-        let Some((r, class)) = self_ref_class(l, 7) else {
-            return -1;
-        };
+        let Some((r, class)) = self_ref_class(l, 7) else { return -1 };
         if rustudio_core::bench::call_probes_on() || security::is_sandboxed_state(l) {
             return -1;
         }
         let key: &str = if atom >= 0 {
-            let Some(&key) = ATOMS.names.get(atom as usize) else {
-                return -1;
-            };
+            let Some(&key) = ATOMS.names.get(atom as usize) else { return -1 };
             key
         } else {
             let mut len = 0usize;
@@ -1109,9 +967,7 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
         let check_routes = domains::route_check_on();
         // (a read that keeps a part's motion in its body takes the full
         // path: world_part.rs keep_motion)
-        if matches!(key, "CFrame" | "Position" | "Orientation" | "Rotation")
-            && domains::world::part::bodies_kept()
-        {
+        if matches!(key, "CFrame" | "Position" | "Orientation" | "Rotation") && domains::world::part::bodies_kept() {
             return -1;
         }
         if key == "ClassName"
@@ -1128,25 +984,16 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
         }
         if !class.is_empty() && !check_routes && !rustudio_core::telemetry::on() {
             let rt = route(class, key, atom);
-            if matches!(rt.disp, Disp::Event)
-                && rt.domains == 0
-                && !rt.ext
-                && !rt.restricted
-                && !security::is_restricted_event(key)
-            {
-                let alive = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
-                    w.d().dom.get_by_ref(r).is_some()
-                })
-                .unwrap_or(false);
+            if matches!(rt.disp, Disp::Event) && rt.domains == 0 && !rt.ext && !rt.restricted && !security::is_restricted_event(key) {
+                let alive = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.d().dom.get_by_ref(r).is_some())
+                    .unwrap_or(false);
                 if alive {
                     crate::ltypes::inst_signal_push(l, r, ustr(key));
                     return 1;
                 }
             }
-            if matches!(
-                key,
-                "AbsoluteSize" | "AbsolutePosition" | "AbsoluteRotation"
-            ) && !rt.restricted
+            if matches!(key, "AbsoluteSize" | "AbsolutePosition" | "AbsoluteRotation")
+                && !rt.restricted
                 && matches!(
                     class.as_str(),
                     "Frame"
@@ -1163,8 +1010,7 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
             {
                 let abs_box = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
                     let _ = w.d().dom.get_by_ref(r)?;
-                    let offline_cacheable =
-                        w.input.gui_layout_gen == 0 && w.input.gui_layout.is_empty();
+                    let offline_cacheable = w.input.gui_layout_gen == 0 && w.input.gui_layout.is_empty();
                     let b = if offline_cacheable {
                         let rev = w.d().revision;
                         let vs = w.input.view_size.map(f32::to_bits);
@@ -1172,11 +1018,7 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
                         let tg = crate::gui::text_measure_gen();
                         match w.abs_fast_cache {
                             Some((cr, crev, cvs, cdev, ctg, cb))
-                                if cr == r
-                                    && crev == rev
-                                    && cvs == vs
-                                    && cdev == dev
-                                    && ctg == tg =>
+                                if cr == r && crev == rev && cvs == vs && cdev == dev && ctg == tg =>
                             {
                                 cb
                             }
@@ -1205,52 +1047,34 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
                 if let Some(b) = abs_box {
                     match key {
                         "AbsoluteSize" => {
-                            crate::ltypes::vector2_push(
-                                l,
-                                crate::ltypes::LVector2(glam::Vec2::new(b.size[0], b.size[1])),
-                            );
+                            crate::ltypes::vector2_push(l, crate::ltypes::LVector2(glam::Vec2::new(b.size[0], b.size[1])));
                         }
                         "AbsolutePosition" => {
-                            crate::ltypes::vector2_push(
-                                l,
-                                crate::ltypes::LVector2(glam::Vec2::new(b.pos[0], b.pos[1])),
-                            );
+                            crate::ltypes::vector2_push(l, crate::ltypes::LVector2(glam::Vec2::new(b.pos[0], b.pos[1])));
                         }
                         _ => ffi::lua_pushnumber(l, b.rot as f64),
                     }
                     return 1;
                 }
             }
-            if rt.plain
-                || rt.child_only
-                || (key == "Position"
-                    && rt.core_special
-                    && rt.domains == 0
-                    && !rt.ext
-                    && !rt.restricted
-                    && doc::is_a(class.as_str(), "BasePart"))
-            {
+            if rt.plain || rt.child_only || (key == "Position" && rt.core_special && rt.domains == 0 && !rt.ext && !rt.restricted && doc::is_a(class.as_str(), "BasePart")) {
                 let direct_ok = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
                     let d = w.d();
                     let i = d.dom.get_by_ref(r)?;
                     if rt.child_only {
                         if i.children().len() >= CHILD_INDEX_MIN
                             || d.dom.root_ref() == r
-                            || rbx_dom_weak::Ustr::from_existing(key)
-                                .is_some_and(|k| i.properties.contains_key(&k))
+                            || rbx_dom_weak::Ustr::from_existing(key).is_some_and(|k| i.properties.contains_key(&k))
                         {
                             return None;
                         }
-                        let child = i
-                            .children()
-                            .iter()
-                            .copied()
-                            .find(|c| d.dom.get_by_ref(*c).is_some_and(|ch| ch.name == key))?;
+                        let child = i.children().iter().copied().find(|c| {
+                            d.dom.get_by_ref(*c).is_some_and(|ch| ch.name == key)
+                        })?;
                         return push_cached_inst_direct(l, 10, child).then_some(());
                     }
                     if key == "Position" && !rt.plain {
-                        static CFRAME_KEY: LazyLock<rbx_dom_weak::Ustr> =
-                            LazyLock::new(|| ustr("CFrame"));
+                        static CFRAME_KEY: LazyLock<rbx_dom_weak::Ustr> = LazyLock::new(|| ustr("CFrame"));
                         let cf_key = *CFRAME_KEY;
                         match i.properties.get(&cf_key) {
                             Some(Variant::CFrame(cf)) => {
@@ -1259,12 +1083,7 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
                             }
                             _ => match d.prop_key(r, cf_key) {
                                 Some(Variant::CFrame(cf)) => {
-                                    ffi::lua_pushvector(
-                                        l,
-                                        cf.position.x,
-                                        cf.position.y,
-                                        cf.position.z,
-                                    );
+                                    ffi::lua_pushvector(l, cf.position.x, cf.position.y, cf.position.z);
                                     return Some(());
                                 }
                                 _ => {
@@ -1300,8 +1119,7 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
                             }
                         }
                     }
-                })
-                .flatten();
+                }).flatten();
                 if direct_ok.is_some() {
                     return 1;
                 }
@@ -1317,9 +1135,7 @@ unsafe fn fast_index(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std
                         return Err(e);
                     }
                 }
-                let (v, quiet) = rustudio_core::bench::api_timed("index", key, || {
-                    index_entry_fast(lua, r, key, atom)
-                });
+                let (v, quiet) = rustudio_core::bench::api_timed("index", key, || index_entry_fast(lua, r, key, atom));
                 if !quiet {
                     signal_timing::flush_immediate(lua);
                 }
@@ -1384,11 +1200,7 @@ unsafe fn stack_value(
 
 /// The Instance / Object of this VM at `i`: its Ref (O(1) tag check).
 #[inline]
-unsafe fn arg_ref(
-    l: *mut mlua::ffi::lua_State,
-    i: std::ffi::c_int,
-    _mt: std::ffi::c_int,
-) -> Option<Ref> {
+unsafe fn arg_ref(l: *mut mlua::ffi::lua_State, i: std::ffi::c_int, _mt: std::ffi::c_int) -> Option<Ref> {
     use mlua::ffi;
     unsafe {
         let p = ffi::lua_touserdatatagged(l, i, crate::ltypes::INST_TAG) as *const LInst;
@@ -1405,10 +1217,7 @@ unsafe fn arg_ref(
 
 /// Self at 1 is an Instance / Object of this VM: its `(Ref, class)` (O(1) tag check).
 #[inline]
-unsafe fn self_ref_class(
-    l: *mut mlua::ffi::lua_State,
-    _mt: std::ffi::c_int,
-) -> Option<(Ref, rbx_dom_weak::Ustr)> {
+unsafe fn self_ref_class(l: *mut mlua::ffi::lua_State, _mt: std::ffi::c_int) -> Option<(Ref, rbx_dom_weak::Ustr)> {
     use mlua::ffi;
     unsafe {
         let p = ffi::lua_touserdatatagged(l, 1, crate::ltypes::INST_TAG) as *const LInst;
@@ -1450,10 +1259,7 @@ unsafe fn arg_ref_unprotected(l: *mut mlua::ffi::lua_State, i: std::ffi::c_int) 
 /// `newindex_entry` straight from the C function.
 /// Reads a typed value off Luau stack index `idx` without boxing an `mlua::Value`.
 #[inline]
-unsafe fn fast_val_at<'a>(
-    l: *mut mlua::ffi::lua_State,
-    idx: std::ffi::c_int,
-) -> Option<FastVal<'a>> {
+unsafe fn fast_val_at<'a>(l: *mut mlua::ffi::lua_State, idx: std::ffi::c_int) -> Option<FastVal<'a>> {
     use mlua::ffi;
     unsafe {
         match ffi::lua_type(l, idx) {
@@ -1462,10 +1268,7 @@ unsafe fn fast_val_at<'a>(
             ffi::LUA_TSTRING => {
                 let mut len = 0usize;
                 let p = ffi::lua_tolstring(l, idx, &mut len);
-                Some(FastVal::Str(std::slice::from_raw_parts(
-                    p as *const u8,
-                    len,
-                )))
+                Some(FastVal::Str(std::slice::from_raw_parts(p as *const u8, len)))
             }
             ffi::LUA_TVECTOR => {
                 let v = ffi::lua_tovector(l, idx);
@@ -1492,15 +1295,11 @@ unsafe fn fast_val_at<'a>(
 unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> std::ffi::c_int {
     use mlua::ffi;
     unsafe {
-        let Some((r, class)) = self_ref_class(l, 7) else {
-            return -1;
-        };
+        let Some((r, class)) = self_ref_class(l, 7) else { return -1 };
         if rustudio_core::bench::call_probes_on() || security::is_sandboxed_state(l) {
             return -1;
         }
-        let Some(&key) = ATOMS.names.get(atom as usize) else {
-            return -1;
-        };
+        let Some(&key) = ATOMS.names.get(atom as usize) else { return -1 };
         // (a lower-case spelling goes through newindex_entry's exact-name
         // check: REE camelcase "write | ... error size is not a valid member")
         if key.as_bytes().first().is_some_and(u8::is_ascii_lowercase) {
@@ -1519,9 +1318,7 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                         if !w.now.is_empty() || w.mode == RunMode::Edit {
                             return false;
                         }
-                        let Some(inst) = w.d().dom.get_by_ref(r) else {
-                            return false;
-                        };
+                        let Some(inst) = w.d().dom.get_by_ref(r) else { return false };
                         let capped = &bytes[..bytes.len().min(100)];
                         if w.name_bytes(r, inst.name.as_bytes()) == capped {
                             return true;
@@ -1535,17 +1332,14 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                             || (w.side == Side::Server && w.has_peer)
                             || w.watches_class(class)
                             || doc::is_a(class.as_str(), "BasePart")
-                            || domains::services::settings::is_settings_service_class(
-                                class.as_str(),
-                            )
+                            || domains::services::settings::is_settings_service_class(class.as_str())
                         {
                             return false;
                         }
-                        let has_child_index =
-                            Lua::rs_fast_app_ref::<SLOT_CHILD_INDEX, ChildIndex, _>(l, |ix| {
-                                !ix.by_parent.is_empty() && ix.by_parent.contains_key(&parent)
-                            })
-                            .unwrap_or(false);
+                        let has_child_index = Lua::rs_fast_app_ref::<SLOT_CHILD_INDEX, ChildIndex, _>(l, |ix| {
+                            !ix.by_parent.is_empty() && ix.by_parent.contains_key(&parent)
+                        })
+                        .unwrap_or(false);
                         if has_child_index {
                             return false;
                         }
@@ -1566,6 +1360,61 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                     });
                     if done == Some(true) {
                         return 0;
+                    }
+                }
+            } else if key == "Parent" && class == "SurfaceAppearance" {
+                let ty = ffi::lua_type(l, 3);
+                if ty == ffi::LUA_TUSERDATA {
+                    if let Some(new_parent) = arg_ref_unprotected(l, 3) {
+                        let done = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
+                            if !w.now.is_empty()
+                                || w.mode == RunMode::Edit
+                                || w.item_changed
+                                || (w.side == Side::Server && w.has_peer)
+                                || w.authority.next_gen_replication
+                                || w.destroyed.contains(&r)
+                                || w.listening.contains(&r)
+                                || w.listening.contains(&new_parent)
+                            {
+                                return false;
+                            }
+                            let d = w.d();
+                            let root = d.dom.root_ref();
+                            if new_parent == r || new_parent == root {
+                                return false;
+                            }
+                            let Some(inst) = d.dom.get_by_ref(r) else { return false };
+                            if !inst.children().is_empty() || inst.parent().is_some() {
+                                return false;
+                            }
+                            let Some(pinst) = d.dom.get_by_ref(new_parent) else { return false };
+                            // Fast unparented-to-unparented attach (e.g. cloning a
+                            // SurfaceAppearance onto a freshly cloned unparented MeshPart).
+                            if pinst.parent().is_some() || pinst.class == "Plugin" || w.destroyed.contains(&new_parent) {
+                                return false;
+                            }
+                            if matches!(
+                                pinst.class.as_str(),
+                                "StyleSheet" | "StyleRule" | "StyleLink" | "GlobalSettings" | "UserSettings" | "TextChannelWindow"
+                            ) {
+                                return false;
+                            }
+                            let indexed = Lua::rs_fast_app_ref::<SLOT_CHILD_INDEX, ChildIndex, _>(l, |ix| {
+                                !ix.by_parent.is_empty() && ix.by_parent.contains_key(&new_parent)
+                            })
+                            .unwrap_or(false);
+                            if indexed {
+                                return false;
+                            }
+                            let d = w.dm();
+                            d.dom.transfer_within(r, new_parent);
+                            d.mark_tree_detached();
+                            w.structure_changed = true;
+                            true
+                        });
+                        if done == Some(true) {
+                            return 0;
+                        }
                     }
                 }
             } else if key == "Parent"
@@ -1625,9 +1474,7 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                         if new_parent == r || new_parent == root {
                             return false;
                         }
-                        let Some(inst) = d.dom.get_by_ref(r) else {
-                            return false;
-                        };
+                        let Some(inst) = d.dom.get_by_ref(r) else { return false };
                         if !inst.children().is_empty() {
                             return false;
                         }
@@ -1639,9 +1486,7 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                         // its last placement, record_detached_gui_placements)
                         let under_lc = |mut cur: Ref| {
                             for _ in 0..64 {
-                                let Some(i) = d.dom.get_by_ref(cur) else {
-                                    break;
-                                };
+                                let Some(i) = d.dom.get_by_ref(cur) else { break };
                                 if doc::is_a(&i.class, "LayerCollector") {
                                     return true;
                                 }
@@ -1649,25 +1494,15 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                             }
                             false
                         };
-                        if old_parent.is_some()
-                            && under_lc(old_parent)
-                            && !(new_parent.is_some() && under_lc(new_parent))
-                        {
+                        if old_parent.is_some() && under_lc(old_parent) && !(new_parent.is_some() && under_lc(new_parent)) {
                             return false;
                         }
                         if new_parent.is_some() {
-                            let Some(pinst) = d.dom.get_by_ref(new_parent) else {
-                                return false;
-                            };
+                            let Some(pinst) = d.dom.get_by_ref(new_parent) else { return false };
                             if w.destroyed.contains(&new_parent)
                                 || matches!(
                                     pinst.class.as_str(),
-                                    "StyleSheet"
-                                        | "StyleRule"
-                                        | "StyleLink"
-                                        | "GlobalSettings"
-                                        | "UserSettings"
-                                        | "TextChannelWindow"
+                                    "StyleSheet" | "StyleRule" | "StyleLink" | "GlobalSettings" | "UserSettings" | "TextChannelWindow"
                                 )
                                 || domains::services::settings::is_settings_service(d, new_parent)
                             {
@@ -1677,53 +1512,45 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                         // Ensure no ancestor of old_parent or new_parent has active ancestry listeners
                         // (ChildAdded/ChildRemoved on direct parent, DescendantAdded/DescendantRemoving on any ancestor).
                         if !w.listening.is_empty() {
-                            let has_ancestry =
-                                Lua::rs_fast_app_ref::<SLOT_SIGNALS, Signals, _>(l, |s| {
-                                    let mut cur = old_parent;
-                                    let mut direct = true;
-                                    while cur.is_some() {
-                                        if w.listening.contains(&cur)
-                                            && s.has_ancestry_listeners(cur, direct)
-                                        {
-                                            return true;
-                                        }
-                                        direct = false;
-                                        cur = match d.dom.get_by_ref(cur) {
-                                            Some(ci) => ci.parent(),
-                                            None => Ref::none(),
-                                        };
+                            let has_ancestry = Lua::rs_fast_app_ref::<SLOT_SIGNALS, Signals, _>(l, |s| {
+                                let mut cur = old_parent;
+                                let mut direct = true;
+                                while cur.is_some() {
+                                    if w.listening.contains(&cur) && s.has_ancestry_listeners(cur, direct) {
+                                        return true;
                                     }
-                                    let mut cur = new_parent;
-                                    let mut direct = true;
-                                    while cur.is_some() {
-                                        if w.listening.contains(&cur)
-                                            && s.has_ancestry_listeners(cur, direct)
-                                        {
-                                            return true;
-                                        }
-                                        direct = false;
-                                        cur = match d.dom.get_by_ref(cur) {
-                                            Some(ci) => ci.parent(),
-                                            None => Ref::none(),
-                                        };
+                                    direct = false;
+                                    cur = match d.dom.get_by_ref(cur) {
+                                        Some(ci) => ci.parent(),
+                                        None => Ref::none(),
+                                    };
+                                }
+                                let mut cur = new_parent;
+                                let mut direct = true;
+                                while cur.is_some() {
+                                    if w.listening.contains(&cur) && s.has_ancestry_listeners(cur, direct) {
+                                        return true;
                                     }
-                                    false
-                                })
-                                .unwrap_or(true);
+                                    direct = false;
+                                    cur = match d.dom.get_by_ref(cur) {
+                                        Some(ci) => ci.parent(),
+                                        None => Ref::none(),
+                                    };
+                                }
+                                false
+                            })
+                            .unwrap_or(true);
                             if has_ancestry {
                                 return false;
                             }
                         }
                         // Ensure ChildIndex does not index old_parent or new_parent.
-                        let indexed =
-                            Lua::rs_fast_app_ref::<SLOT_CHILD_INDEX, ChildIndex, _>(l, |ix| {
-                                !ix.by_parent.is_empty()
-                                    && ((old_parent.is_some()
-                                        && ix.by_parent.contains_key(&old_parent))
-                                        || (new_parent.is_some()
-                                            && ix.by_parent.contains_key(&new_parent)))
-                            })
-                            .unwrap_or(false);
+                        let indexed = Lua::rs_fast_app_ref::<SLOT_CHILD_INDEX, ChildIndex, _>(l, |ix| {
+                            !ix.by_parent.is_empty()
+                                && ((old_parent.is_some() && ix.by_parent.contains_key(&old_parent))
+                                    || (new_parent.is_some() && ix.by_parent.contains_key(&new_parent)))
+                        })
+                        .unwrap_or(false);
                         if indexed {
                             return false;
                         }
@@ -1764,12 +1591,8 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
                     let ty = ffi::lua_type(l, 3);
                     rustudio_core::bench::api_timed("newindex", key, || match (key, ty) {
                         ("Parent", ffi::LUA_TNIL) => parent_write(lua, r, key, atom, Ref::none()),
-                        ("Parent", ffi::LUA_TUSERDATA) => {
-                            parent_write(lua, r, key, atom, arg_ref(l, 3, 7)?)
-                        }
-                        ("Brightness", ffi::LUA_TNUMBER) => {
-                            brightness_write(lua, r, atom, ffi::lua_tonumber(l, 3) as f32)
-                        }
+                        ("Parent", ffi::LUA_TUSERDATA) => parent_write(lua, r, key, atom, arg_ref(l, 3, 7)?),
+                        ("Brightness", ffi::LUA_TNUMBER) => brightness_write(lua, r, atom, ffi::lua_tonumber(l, 3) as f32),
                         _ => None,
                     })
                 }));
@@ -1796,9 +1619,7 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
             if !check_routes {
                 if let Some(val) = fast_val_at(l, 3).filter(|_| key != "Name") {
                     let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        rustudio_core::bench::api_timed("newindex", key, || {
-                            typed_write(lua, r, key, atom, val)
-                        })
+                        rustudio_core::bench::api_timed("newindex", key, || typed_write(lua, r, key, atom, val))
                     }));
                     match res {
                         Ok(None) => {}
@@ -1823,9 +1644,7 @@ unsafe fn fast_newindex(l: *mut mlua::ffi::lua_State, atom: std::ffi::c_int) -> 
             }
             let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let value = stack_value(lua, l, 3, slot)?;
-                let v = rustudio_core::bench::api_timed("newindex", key, || {
-                    newindex_entry(lua, r, key, value, atom)
-                });
+                let v = rustudio_core::bench::api_timed("newindex", key, || newindex_entry(lua, r, key, value, atom));
                 signal_timing::flush_immediate(lua);
                 v
             }));
@@ -1867,8 +1686,7 @@ impl FastPaths {
     pub(super) fn off(lua: &Lua) -> Option<FastPaths> {
         let ni: Function = lua.named_registry_value("rs_inst_newindex").ok()?;
         let nc: Function = lua.named_registry_value("rs_inst_namecall").ok()?;
-        let newindex =
-            crate::cmeta::swap_upvalue(lua, &ni, Self::NEWINDEX_SLOT, Value::Nil).ok()?;
+        let newindex = crate::cmeta::swap_upvalue(lua, &ni, Self::NEWINDEX_SLOT, Value::Nil).ok()?;
         let namecall = match crate::cmeta::swap_upvalue(lua, &nc, Self::NAMECALL_SLOT, Value::Nil) {
             Ok(v) => v,
             Err(_) => {
@@ -1912,15 +1730,11 @@ unsafe fn fast_namecall(
         if n < 1 {
             return -1;
         }
-        let Some((r, inline_class)) = self_ref_class(l, 4) else {
-            return -1;
-        };
+        let Some((r, inline_class)) = self_ref_class(l, 4) else { return -1 };
         if rustudio_core::bench::call_probes_on() || security::is_sandboxed_state(l) {
             return -1;
         }
-        let Some(&name) = ATOMS.names.get(atom as usize) else {
-            return -1;
-        };
+        let Some(&name) = ATOMS.names.get(atom as usize) else { return -1 };
         let check_routes = domains::route_check_on();
         // Fast zero-lock inline methods: IsA, FindFirstChild, FindFirstChildOfClass,
         // WaitForChild (present), GetService (existing), GetAttribute, SetAttribute,
@@ -1945,15 +1759,12 @@ unsafe fn fast_namecall(
                         if ffi::lua_type(l, 2) == ffi::LUA_TSTRING
                             && (n == 2
                                 || ffi::lua_type(l, 3) == ffi::LUA_TNIL
-                                || (ffi::lua_type(l, 3) == ffi::LUA_TBOOLEAN
-                                    && ffi::lua_toboolean(l, 3) == 0)) =>
+                                || (ffi::lua_type(l, 3) == ffi::LUA_TBOOLEAN && ffi::lua_toboolean(l, 3) == 0)) =>
                     {
                         if traversal_routes(inline_class).find_first_child {
                             let mut len = 0usize;
                             let p = ffi::lua_tolstring(l, 2, &mut len);
-                            if let Ok(child_name) =
-                                std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                            {
+                            if let Ok(child_name) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
                                 let found = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
                                     let d = w.d();
                                     if d.dom.root_ref() == r {
@@ -1967,8 +1778,7 @@ unsafe fn fast_namecall(
                                         d.dom.get_by_ref(*c).is_some_and(|ch| ch.name == child_name)
                                     });
                                     Some(found.unwrap_or_else(Ref::none))
-                                })
-                                .flatten();
+                                }).flatten();
                                 if let Some(ch) = found {
                                     if push_cached_inst_direct(l, 7, ch) {
                                         return 1;
@@ -1981,9 +1791,7 @@ unsafe fn fast_namecall(
                     // there: left to the Lua method)
                     ("WaitForChild", 2) | ("WaitForChild", 3)
                         if ffi::lua_type(l, 2) == ffi::LUA_TSTRING
-                            && !(n == 3
-                                && ffi::lua_type(l, 3) == ffi::LUA_TNUMBER
-                                && !(ffi::lua_tonumber(l, 3) > 0.0)) =>
+                            && !(n == 3 && ffi::lua_type(l, 3) == ffi::LUA_TNUMBER && !(ffi::lua_tonumber(l, 3) > 0.0)) =>
                     {
                         let rt = route(inline_class, name, atom);
                         if matches!(rt.disp, Disp::LuaMethod("WaitForChild", _))
@@ -1992,9 +1800,7 @@ unsafe fn fast_namecall(
                         {
                             let mut len = 0usize;
                             let p = ffi::lua_tolstring(l, 2, &mut len);
-                            if let Ok(child_name) =
-                                std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                            {
+                            if let Ok(child_name) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
                                 let found = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
                                     let d = w.d();
                                     if d.dom.root_ref() == r {
@@ -2007,8 +1813,7 @@ unsafe fn fast_namecall(
                                     inst.children().iter().copied().find(|c| {
                                         d.dom.get_by_ref(*c).is_some_and(|ch| ch.name == child_name)
                                     })
-                                })
-                                .flatten();
+                                }).flatten();
                                 if let Some(ch) = found {
                                     if push_cached_inst_direct(l, 7, ch) {
                                         return 1;
@@ -2027,9 +1832,7 @@ unsafe fn fast_namecall(
                         {
                             let mut len = 0usize;
                             let p = ffi::lua_tolstring(l, 2, &mut len);
-                            if let Ok(want_cls) =
-                                std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                            {
+                            if let Ok(want_cls) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
                                 let found = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
                                     let d = w.d();
                                     if d.dom.root_ref() == r {
@@ -2040,8 +1843,39 @@ unsafe fn fast_namecall(
                                         d.dom.get_by_ref(*c).is_some_and(|ch| ch.class == want_cls)
                                     });
                                     Some(found.unwrap_or_else(Ref::none))
-                                })
-                                .flatten();
+                                }).flatten();
+                                if let Some(ch) = found {
+                                    if push_cached_inst_direct(l, 7, ch) {
+                                        return 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ("FindFirstChildWhichIsA", 2) if ffi::lua_type(l, 2) == ffi::LUA_TSTRING => {
+                        let rt = route(inline_class, name, atom);
+                        if matches!(rt.disp, Disp::Method("FindFirstChildWhichIsA", _))
+                            && rt.method.core
+                            && rt.method.domains == 0
+                            && !rt.restricted
+                            && !rt.overridable
+                        {
+                            let mut len = 0usize;
+                            let p = ffi::lua_tolstring(l, 2, &mut len);
+                            if let Ok(want_cls) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
+                                let found = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
+                                    let d = w.d();
+                                    if d.dom.root_ref() == r {
+                                        return None;
+                                    }
+                                    let inst = d.dom.get_by_ref(r)?;
+                                    let found = inst.children().iter().copied().find(|c| {
+                                        d.dom.get_by_ref(*c).is_some_and(|ch| {
+                                            ch.class == want_cls || doc::is_a(ch.class.as_str(), want_cls)
+                                        })
+                                    });
+                                    Some(found.unwrap_or_else(Ref::none))
+                                }).flatten();
                                 if let Some(ch) = found {
                                     if push_cached_inst_direct(l, 7, ch) {
                                         return 1;
@@ -2051,24 +1885,18 @@ unsafe fn fast_namecall(
                         }
                     }
                     ("GetService" | "FindService", 2)
-                        if inline_class == "DataModel"
-                            && ffi::lua_type(l, 2) == ffi::LUA_TSTRING =>
+                        if inline_class == "DataModel" && ffi::lua_type(l, 2) == ffi::LUA_TSTRING =>
                     {
                         let mut len = 0usize;
                         let p = ffi::lua_tolstring(l, 2, &mut len);
-                        if let Ok(svc_raw) =
-                            std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                        {
+                        if let Ok(svc_raw) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
                             let svc = svc_raw.split('\0').next().unwrap_or(svc_raw);
                             let lua = Lua::get_or_init_from_ptr(l);
-                            if !security::service_hidden(lua, svc) && !service_studio_only(lua, svc)
-                            {
-                                let existing =
-                                    Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
-                                        let d = w.d();
-                                        d.find_child(d.dom.root_ref(), svc)
-                                    })
-                                    .flatten();
+                            if !security::service_hidden(lua, svc) && !service_studio_only(lua, svc) {
+                                let existing = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
+                                    let d = w.d();
+                                    d.find_child(d.dom.root_ref(), svc)
+                                }).flatten();
                                 if let Some(ch) = existing {
                                     if push_cached_inst_direct(l, 7, ch) {
                                         return 1;
@@ -2086,9 +1914,7 @@ unsafe fn fast_namecall(
                         {
                             let mut len = 0usize;
                             let p = ffi::lua_tolstring(l, 2, &mut len);
-                            if let Ok(prop_raw) =
-                                std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                            {
+                            if let Ok(prop_raw) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
                                 let prop = prop_raw.split('\0').next().unwrap_or(prop_raw);
                                 thread_local! {
                                     static PROP_SIG_CACHE: std::cell::RefCell<FxHashMap<(rbx_dom_weak::Ustr, rbx_dom_weak::Ustr), Option<rbx_dom_weak::Ustr>>> =
@@ -2110,14 +1936,11 @@ unsafe fn fast_namecall(
                                             || matches!(prop, "Name" | "Parent" | "ClassName")
                                             || rustudio_core::api::get()
                                                 .and_then(|a| a.lookup(cls, prop))
-                                                .is_some_and(|(_, m)| {
-                                                    m.kind == rustudio_core::api::Kind::Property
-                                                });
+                                                .is_some_and(|(_, m)| m.kind == rustudio_core::api::Kind::Property);
                                         if !is_prop {
                                             return None;
                                         }
-                                        let canon =
-                                            prop_signal_canon(cls, prop, desc.map(|(c, _, _)| c));
+                                        let canon = prop_signal_canon(cls, prop, desc.map(|(c, _, _)| c));
                                         let mut buf = String::with_capacity(8 + canon.len());
                                         buf.push_str("Changed:");
                                         buf.push_str(canon);
@@ -2125,11 +1948,10 @@ unsafe fn fast_namecall(
                                     })
                                 });
                                 if let Some(uname) = changed_u {
-                                    let alive =
-                                        Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
-                                            w.d().dom.get_by_ref(r).is_some()
-                                        })
-                                        .unwrap_or(false);
+                                    let alive = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
+                                        w.d().dom.get_by_ref(r).is_some()
+                                    })
+                                    .unwrap_or(false);
                                     if alive {
                                         crate::ltypes::inst_signal_push(l, r, uname);
                                         return 1;
@@ -2147,11 +1969,8 @@ unsafe fn fast_namecall(
                         {
                             let mut len = 0usize;
                             let p = ffi::lua_tolstring(l, 2, &mut len);
-                            if let Ok(attr_name) =
-                                std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                            {
-                                static ATTRS: LazyLock<rbx_dom_weak::Ustr> =
-                                    LazyLock::new(|| ustr("Attributes"));
+                            if let Ok(attr_name) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
+                                static ATTRS: LazyLock<rbx_dom_weak::Ustr> = LazyLock::new(|| ustr("Attributes"));
                                 let pushed = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
                                     let inst = w.d().dom.get_by_ref(r)?;
                                     match inst.properties.get(&*ATTRS) {
@@ -2163,24 +1982,21 @@ unsafe fn fast_namecall(
                                             // An Instance attribute reads as a new InstanceHandle (the
                                             // method's own path makes it): not pushed here.
                                             Some(Variant::Ref(_)) => None,
-                                            Some(v) => {
-                                                push_variant_direct(l, 7, v, None).then_some(())
-                                            }
+                                            Some(v) => push_variant_direct(l, 7, v, None).then_some(()),
                                         },
                                         _ => {
                                             ffi::lua_pushnil(l);
                                             Some(())
                                         }
                                     }
-                                })
-                                .flatten();
+                                }).flatten();
                                 if pushed.is_some() {
                                     return 1;
                                 }
                             }
                         }
                     }
-                    ("SetAttribute", 3) if ffi::lua_type(l, 2) == ffi::LUA_TSTRING => {
+                    ("SetAttribute", 2 | 3) if ffi::lua_type(l, 2) == ffi::LUA_TSTRING => {
                         let rt = route(inline_class, name, atom);
                         if matches!(rt.disp, Disp::Method("SetAttribute", _))
                             && rt.method.core
@@ -2189,125 +2005,197 @@ unsafe fn fast_namecall(
                         {
                             let mut len = 0usize;
                             let p = ffi::lua_tolstring(l, 2, &mut len);
-                            if let Ok(attr_name) =
-                                std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len))
-                            {
-                                if check_attribute_name(attr_name).is_ok() {
-                                    let attr_var = match ffi::lua_type(l, 3) {
-                                        ffi::LUA_TNUMBER => {
-                                            Some(Variant::Float64(ffi::lua_tonumber(l, 3)))
-                                        }
-                                        ffi::LUA_TBOOLEAN => {
-                                            Some(Variant::Bool(ffi::lua_toboolean(l, 3) != 0))
+                            if let Ok(attr_name) = std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
+                                if !attr_name.starts_with("RBX") && check_attribute_name(attr_name).is_ok() {
+                                    let val_ty = if n < 3 { ffi::LUA_TNIL } else { ffi::lua_type(l, 3) };
+                                    // `Some(None)` = remove attribute (nil), `Some(Some(v))` = set value, `None` = fallback.
+                                    let attr_opt: Option<Option<Variant>> = match val_ty {
+                                        ffi::LUA_TNIL => Some(None),
+                                        ffi::LUA_TNUMBER => Some(Some(Variant::Float64(ffi::lua_tonumber(l, 3)))),
+                                        ffi::LUA_TBOOLEAN => Some(Some(Variant::Bool(ffi::lua_toboolean(l, 3) != 0))),
+                                        ffi::LUA_TSTRING => {
+                                            let mut vlen = 0usize;
+                                            let vp = ffi::lua_tolstring(l, 3, &mut vlen);
+                                            let bytes = std::slice::from_raw_parts(vp as *const u8, vlen);
+                                            match std::str::from_utf8(bytes) {
+                                                Ok(s) => Some(Some(Variant::String(s.to_owned()))),
+                                                Err(_) => Some(Some(Variant::BinaryString(bytes.to_vec().into()))),
+                                            }
                                         }
                                         ffi::LUA_TVECTOR => {
                                             let v = ffi::lua_tovector(l, 3);
-                                            Some(Variant::Vector3(
-                                                rbx_dom_weak::types::Vector3::new(
-                                                    *v,
-                                                    *v.add(1),
-                                                    *v.add(2),
-                                                ),
-                                            ))
+                                            Some(Some(Variant::Vector3(rbx_dom_weak::types::Vector3::new(*v, *v.add(1), *v.add(2)))))
                                         }
                                         ffi::LUA_TUSERDATA => {
                                             use crate::ltypes::*;
                                             match ffi::lua_userdatatag(l, 3) {
-                                                CFRAME_TAG => cframe_at(l, 3)
-                                                    .map(|x| Variant::CFrame(x.to_cframe())),
-                                                COLOR3_TAG => color3_at(l, 3).map(|c| {
-                                                    Variant::Color3(
-                                                        rbx_dom_weak::types::Color3::new(
-                                                            c.0[0], c.0[1], c.0[2],
-                                                        ),
-                                                    )
-                                                }),
-                                                VECTOR2_TAG => vector2_at(l, 3).map(|v| {
-                                                    Variant::Vector2(
-                                                        rbx_dom_weak::types::Vector2::new(
-                                                            v.0.x, v.0.y,
-                                                        ),
-                                                    )
-                                                }),
-                                                UDIM_TAG => udim_at(l, 3).map(|u| {
-                                                    Variant::UDim(rbx_dom_weak::types::UDim::new(
-                                                        u.scale, u.offset,
-                                                    ))
-                                                }),
-                                                UDIM2_TAG => udim2_at(l, 3).map(|u| {
-                                                    Variant::UDim2(rbx_dom_weak::types::UDim2::new(
-                                                        rbx_dom_weak::types::UDim::new(
-                                                            u.x.scale, u.x.offset,
-                                                        ),
-                                                        rbx_dom_weak::types::UDim::new(
-                                                            u.y.scale, u.y.offset,
-                                                        ),
-                                                    ))
-                                                }),
-                                                BRICKCOLOR_TAG => brickcolor_at(l, 3)
-                                                    .map(|b| Variant::BrickColor(b.0)),
-                                                RECT_TAG => rect_at(l, 3).map(|rc| {
-                                                    Variant::Rect(rbx_dom_weak::types::Rect::new(
-                                                        rbx_dom_weak::types::Vector2::new(
-                                                            rc.min.x, rc.min.y,
-                                                        ),
-                                                        rbx_dom_weak::types::Vector2::new(
-                                                            rc.max.x, rc.max.y,
-                                                        ),
-                                                    ))
-                                                }),
-                                                NUMBERRANGE_TAG => numberrange_at(l, 3).map(|nr| {
-                                                    Variant::NumberRange(
-                                                        rbx_dom_weak::types::NumberRange::new(
-                                                            nr.min, nr.max,
-                                                        ),
-                                                    )
-                                                }),
+                                                CFRAME_TAG => cframe_at(l, 3).map(|x| Some(Variant::CFrame(x.to_cframe()))),
+                                                COLOR3_TAG => color3_at(l, 3).map(|c| Some(Variant::Color3(rbx_dom_weak::types::Color3::new(c.0[0], c.0[1], c.0[2])))),
+                                                VECTOR2_TAG => vector2_at(l, 3).map(|v| Some(Variant::Vector2(rbx_dom_weak::types::Vector2::new(v.0.x, v.0.y)))),
+                                                UDIM_TAG => udim_at(l, 3).map(|u| Some(Variant::UDim(rbx_dom_weak::types::UDim::new(u.scale, u.offset)))),
+                                                UDIM2_TAG => udim2_at(l, 3).map(|u| Some(Variant::UDim2(rbx_dom_weak::types::UDim2::new(
+                                                    rbx_dom_weak::types::UDim::new(u.x.scale, u.x.offset),
+                                                    rbx_dom_weak::types::UDim::new(u.y.scale, u.y.offset),
+                                                )))),
+                                                BRICKCOLOR_TAG => brickcolor_at(l, 3).map(|b| Some(Variant::BrickColor(b.0))),
+                                                RECT_TAG => rect_at(l, 3).map(|rc| Some(Variant::Rect(rbx_dom_weak::types::Rect::new(
+                                                    rbx_dom_weak::types::Vector2::new(rc.min.x, rc.min.y),
+                                                    rbx_dom_weak::types::Vector2::new(rc.max.x, rc.max.y),
+                                                )))),
+                                                NUMBERRANGE_TAG => numberrange_at(l, 3).map(|nr| Some(Variant::NumberRange(rbx_dom_weak::types::NumberRange::new(nr.min, nr.max)))),
                                                 _ => None,
                                             }
                                         }
                                         _ => None,
                                     };
-                                    if let Some(var) = attr_var {
-                                        let done =
-                                            Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
-                                                if !w.now.is_empty()
-                                                    || w.mode == RunMode::Edit
-                                                    || w.authority.next_gen_replication
-                                                    || w.listening.contains(&r)
-                                                    || w.item_changed
-                                                    || (w.side == Side::Server && w.has_peer)
-                                                {
-                                                    return false;
-                                                }
-                                                let key = rustudio_core::ukey!("Attributes");
-                                                let Some(inst) = w.dm().dom.get_by_ref_mut(r)
-                                                else {
-                                                    return false;
-                                                };
-                                                match inst.properties.get_mut(&key) {
-                                                    Some(Variant::Attributes(attrs)) => {
-                                                        if attrs.get(attr_name) == Some(&var) {
-                                                            return true;
+                                    if let Some(attr_val) = attr_opt {
+                                        let done = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
+                                            if !w.now.is_empty()
+                                                || w.mode == RunMode::Edit
+                                                || w.authority.next_gen_replication
+                                                || w.listening.contains(&r)
+                                                || w.item_changed
+                                                || (w.side == Side::Server && w.has_peer)
+                                            {
+                                                return false;
+                                            }
+                                            let key = rustudio_core::ukey!("Attributes");
+                                            let Some(inst) = w.dm().dom.get_by_ref_mut(r) else { return false };
+                                            let changed = match attr_val {
+                                                None => match inst.properties.get(&key) {
+                                                    Some(Variant::Attributes(attrs)) if attrs.get(attr_name).is_some() => {
+                                                        if let Some(Variant::Attributes(attrs)) = inst.properties.get_mut(&key) {
+                                                            attrs.remove(attr_name);
                                                         }
-                                                        attrs.insert(attr_name.to_string(), var);
+                                                        true
+                                                    }
+                                                    _ => false,
+                                                },
+                                                Some(var) => match inst.properties.get(&key) {
+                                                    // (checked before `get_mut`, which unshares the map)
+                                                    Some(Variant::Attributes(attrs)) if attrs.get(attr_name) == Some(&var) => false,
+                                                    Some(Variant::Attributes(_)) => {
+                                                        if let Some(Variant::Attributes(attrs)) = inst.properties.get_mut(&key) {
+                                                            attrs.insert(attr_name.to_string(), var);
+                                                        }
+                                                        true
                                                     }
                                                     _ => {
-                                                        let mut attrs =
-                                                            rbx_dom_weak::types::Attributes::new();
+                                                        let mut attrs = rbx_dom_weak::types::Attributes::new();
                                                         attrs.insert(attr_name.to_string(), var);
-                                                        inst.properties.insert(
-                                                            key,
-                                                            Variant::Attributes(attrs),
-                                                        );
+                                                        inst.properties.insert(key, Variant::Attributes(attrs));
+                                                        true
                                                     }
-                                                }
+                                                },
+                                            };
+                                            if changed {
                                                 w.dm().mark_prop(r, key);
-                                                true
-                                            });
+                                                w.record(RepOp::Attr(r, attr_name.to_string()));
+                                            }
+                                            true
+                                        });
                                         if done == Some(true) {
                                             return -3;
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ("Clone", 1)
+                        if inline_class != "Terrain"
+                            && inline_class != "Humanoid"
+                            && inline_class != "DataModel"
+                            && inline_class != "RealtimeMedia"
+                            && !omitted_from_clone(inline_class.as_str())
+                            && !doc::is_service(inline_class.as_str())
+                            && !domains::world::part::bodies_kept() =>
+                    {
+                        let rt = route(inline_class, name, atom);
+                        let creatable = rustudio_core::api::get()
+                            .and_then(|a| a.classes.get(inline_class.as_str()))
+                            .is_none_or(|c| c.creatable);
+                        if creatable
+                            && matches!(rt.disp, Disp::Method("Clone", _))
+                            && rt.method.core
+                            && rt.method.domains == 0
+                            && !rt.restricted
+                        {
+                            let cloned = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
+                                if w.authority.server
+                                    || w.editable_budget.has_assets()
+                                    || w.raw_names.contains_key(&r)
+                                    || w.stub_written.contains(&r)
+                                    || domains::services::settings::in_settings_tree(w.d(), r)
+                                {
+                                    return None;
+                                }
+                                let arch_key = rustudio_core::ukey!("Archivable");
+                                let attrs_key = rustudio_core::ukey!("Attributes");
+                                {
+                                    let inst = w.d().dom.get_by_ref(r)?;
+                                    if !inst.children().is_empty() {
+                                        return None;
+                                    }
+                                    if matches!(inst.properties.get(&arch_key), Some(Variant::Bool(false))) {
+                                        return None;
+                                    }
+                                    if matches!(
+                                        inst.properties.get(&attrs_key),
+                                        Some(Variant::Attributes(a)) if a.iter().any(|(_, v)| matches!(v, Variant::Ref(_)))
+                                    ) {
+                                        return None;
+                                    }
+                                }
+                                let new_r = w.dm().dom.clone_leaf_within(r)?;
+                                w.structure_changed = true;
+                                Some(new_r)
+                            })
+                            .flatten();
+                            if let Some(new_r) = cloned {
+                                if ffi::lua_mainthread(l) != l {
+                                    let lua = Lua::get_or_init_from_ptr(l);
+                                    let _ = lua.with_current_state(l, || {
+                                        let _ = domains::assets_cloud::scene::track_instance(lua, new_r);
+                                    });
+                                }
+                                let slot = Lua::rs_fast_app_mut::<SLOT_CACHE, Cache, _>(l, |c| {
+                                    c.next_slot += 1;
+                                    let slot = c.next_slot;
+                                    c.slots.insert(new_r, slot);
+                                    c.fresh.push(new_r);
+                                    slot
+                                });
+                                if let Some(slot) = slot {
+                                    if ffi::lua_type(l, ffi::lua_upvalueindex(7)) == ffi::LUA_TTABLE
+                                        && ffi::lua_checkstack(l, 2) != 0
+                                    {
+                                        let ud = ffi::lua_newuserdatataggedwithmetatable(
+                                            l,
+                                            std::mem::size_of::<LInst>(),
+                                            crate::ltypes::INST_TAG,
+                                        ) as *mut LInst;
+                                        ud.write_unaligned(LInst(new_r, inline_class));
+                                        ffi::lua_pushvalue(l, -1);
+                                        ffi::lua_rawseti(l, ffi::lua_upvalueindex(7), slot as _);
+                                        return 1;
+                                    }
+                                }
+                                let lua = Lua::get_or_init_from_ptr(l);
+                                if let Ok(v) = inst_value(lua, new_r) {
+                                    let pushed = lua.exec_raw_lua(|raw| {
+                                        let cur = raw.state();
+                                        if raw.push_value(&v).is_ok() {
+                                            if cur != l {
+                                                ffi::lua_xmove(cur, l, 1);
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    });
+                                    if pushed {
+                                        return 1;
                                     }
                                 }
                             }
@@ -2323,20 +2211,15 @@ unsafe fn fast_namecall(
                         {
                             let xf = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
                                 let _ = w.d().dom.get_by_ref(r)?;
-                                Some(
-                                    if inline_class == "Part"
-                                        || doc::is_a(inline_class.as_str(), "BasePart")
-                                    {
-                                        part_pivot(w.d(), r).unwrap_or(Xform {
-                                            pos: Vec3::ZERO,
-                                            rot: glam::Mat3::IDENTITY,
-                                        })
-                                    } else {
-                                        model_pivot(w, r)
-                                    },
-                                )
-                            })
-                            .flatten();
+                                Some(if inline_class == "Part" || doc::is_a(inline_class.as_str(), "BasePart") {
+                                    part_pivot(w.d(), r).unwrap_or(Xform {
+                                        pos: Vec3::ZERO,
+                                        rot: glam::Mat3::IDENTITY,
+                                    })
+                                } else {
+                                    model_pivot(w, r)
+                                })
+                            }).flatten();
                             if let Some(xf) = xf {
                                 crate::ltypes::cframe_push(l, xf);
                                 return 1;
@@ -2344,9 +2227,13 @@ unsafe fn fast_namecall(
                         }
                     }
                     ("SetColor", 3) if ffi::lua_type(l, 2) == ffi::LUA_TNUMBER => {
-                        if let Some(c) = crate::ltypes::color3_at(l, 3) {
-                            if editable::set_color_fast(r, ffi::lua_tonumber(l, 2), c.0) {
-                                return -3;
+                        let serial = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| w.read_view.is_none())
+                            .unwrap_or(false);
+                        if serial {
+                            if let Some(c) = crate::ltypes::color3_at(l, 3) {
+                                if editable::set_color_fast(r, ffi::lua_tonumber(l, 2), c.0) {
+                                    return -3;
+                                }
                             }
                         }
                     }
@@ -2359,10 +2246,8 @@ unsafe fn fast_namecall(
                         let rt = route(inline_class, name, atom);
                         // Small non-root walks can return entirely from the
                         // weak cache. Larger trees use the bulk native call.
-                        if matches!(rt.disp, Disp::Method("GetDescendants", _))
-                            && !rt.restricted
-                            && rt.method.core
-                            && rt.method.domains == 0
+                        if matches!(rt.disp, Disp::Method("GetDescendants", _)) && !rt.restricted
+                            && rt.method.core && rt.method.domains == 0
                         {
                             let mut out = [Ref::none(); 64];
                             let desc_len = Lua::rs_fast_app_ref::<SLOT_WORLD, World, _>(l, |w| {
@@ -2411,28 +2296,23 @@ unsafe fn fast_namecall(
                                 let lua = Lua::get_or_init_from_ptr(l);
                                 if !domains::assets_cloud::scene::any_access_blocked(lua, slice) {
                                     let mut slots = [0i64; 64];
-                                    let all_slots =
-                                        Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| {
-                                            for (slot, &kr) in
-                                                slots[..len].iter_mut().zip(slice.iter())
-                                            {
-                                                match c.slots.get(&kr) {
-                                                    Some(&s) => *slot = s,
-                                                    None => return false,
-                                                }
+                                    let all_slots = Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| {
+                                        for (slot, &kr) in slots[..len].iter_mut().zip(slice.iter()) {
+                                            match c.slots.get(&kr) {
+                                                Some(&s) => *slot = s,
+                                                None => return false,
                                             }
-                                            true
-                                        })
-                                        .unwrap_or(false);
+                                        }
+                                        true
+                                    })
+                                    .unwrap_or(false);
                                     if all_slots {
                                         let weak_table = ffi::lua_upvalueindex(7);
                                         ffi::lua_createtable(l, len as _, 0);
                                         ffi::luaL_checkstack(l, 2, std::ptr::null());
                                         let mut all_hit = true;
                                         for (i, &id) in slots[..len].iter().enumerate() {
-                                            if ffi::lua_rawgeti(l, weak_table, id as _)
-                                                == ffi::LUA_TUSERDATA
-                                            {
+                                            if ffi::lua_rawgeti(l, weak_table, id as _) == ffi::LUA_TUSERDATA {
                                                 ffi::lua_rawseti(l, -2, (i + 1) as _);
                                             } else {
                                                 ffi::lua_pop(l, 2);
@@ -2452,10 +2332,7 @@ unsafe fn fast_namecall(
                         if inline_class != "DataModel"
                             && inline_class != "Terrain"
                             && inline_class != "MeshPart"
-                            && !matches!(
-                                inline_class.as_str(),
-                                "PlayerGui" | "PlayerScripts" | "Translator"
-                            ) =>
+                            && !matches!(inline_class.as_str(), "PlayerGui" | "PlayerScripts" | "Translator") =>
                     {
                         let rt = route(inline_class, name, atom);
                         if matches!(rt.disp, Disp::Method("Destroy", _))
@@ -2477,9 +2354,7 @@ unsafe fn fast_namecall(
                                     return true;
                                 }
                                 let d = w.d();
-                                let Some(inst) = d.dom.get_by_ref(r) else {
-                                    return false;
-                                };
+                                let Some(inst) = d.dom.get_by_ref(r) else { return false };
                                 if !inst.children().is_empty() {
                                     return false;
                                 }
@@ -2524,39 +2399,28 @@ unsafe fn fast_namecall(
                                     }
                                     let d = w.d();
                                     if !w.listening.is_empty() {
-                                        let has_ancestry =
-                                            Lua::rs_fast_app_ref::<SLOT_SIGNALS, Signals, _>(
-                                                l,
-                                                |s| {
-                                                    let mut cur = parent;
-                                                    let mut direct = true;
-                                                    while cur.is_some() {
-                                                        if w.listening.contains(&cur)
-                                                            && s.has_ancestry_listeners(cur, direct)
-                                                        {
-                                                            return true;
-                                                        }
-                                                        direct = false;
-                                                        cur = match d.dom.get_by_ref(cur) {
-                                                            Some(ci) => ci.parent(),
-                                                            None => Ref::none(),
-                                                        };
-                                                    }
-                                                    false
-                                                },
-                                            )
-                                            .unwrap_or(true);
+                                        let has_ancestry = Lua::rs_fast_app_ref::<SLOT_SIGNALS, Signals, _>(l, |s| {
+                                            let mut cur = parent;
+                                            let mut direct = true;
+                                            while cur.is_some() {
+                                                if w.listening.contains(&cur) && s.has_ancestry_listeners(cur, direct) {
+                                                    return true;
+                                                }
+                                                direct = false;
+                                                cur = match d.dom.get_by_ref(cur) {
+                                                    Some(ci) => ci.parent(),
+                                                    None => Ref::none(),
+                                                };
+                                            }
+                                            false
+                                        })
+                                        .unwrap_or(true);
                                         if has_ancestry {
                                             return false;
                                         }
                                     }
-                                    let indexed = Lua::rs_fast_app_ref::<
-                                        SLOT_CHILD_INDEX,
-                                        ChildIndex,
-                                        _,
-                                    >(l, |ix| {
-                                        !ix.by_parent.is_empty()
-                                            && ix.by_parent.contains_key(&parent)
+                                    let indexed = Lua::rs_fast_app_ref::<SLOT_CHILD_INDEX, ChildIndex, _>(l, |ix| {
+                                        !ix.by_parent.is_empty() && ix.by_parent.contains_key(&parent)
                                     })
                                     .unwrap_or(false);
                                     if indexed {
@@ -2566,10 +2430,8 @@ unsafe fn fast_namecall(
                                 if !w.remote_queue.is_empty() || !w.remote_drops.is_empty() {
                                     return false;
                                 }
-                                if !Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| {
-                                    c.callbacks.is_empty()
-                                })
-                                .unwrap_or(false)
+                                if !Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| c.callbacks.is_empty())
+                                    .unwrap_or(false)
                                 {
                                     return false;
                                 }
@@ -2600,120 +2462,277 @@ unsafe fn fast_namecall(
                                 // when no listeners, replication, or Edit-mode hooks apply.
                                 let lua = Lua::get_or_init_from_ptr(l);
                                 if let Ok(part_list) = model_parts(lua, r) {
-                                    let done =
-                                        Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
+                                    let done = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
+                                        if !w.now.is_empty()
+                                            || w.mode == RunMode::Edit
+                                            || w.authority.next_gen_replication
+                                            || w.item_changed
+                                            || (w.side == Side::Server && w.has_peer)
+                                            || w.listening.contains(&r)
+                                            || !w.walking.is_empty()
+                                        {
+                                            return false;
+                                        }
+                                        let d = w.d();
+                                        for &(p, parent) in part_list.iter() {
+                                            if w.listening.contains(&p)
+                                                || !d.dom.get_by_ref(p).is_some_and(|i| i.parent() == parent)
+                                            {
+                                                return false;
+                                            }
+                                        }
+                                        let pivot = model_pivot(w, r);
+                                        let delta = cf_mul(&target, &cf_inv(&pivot));
+                                        let k_cf = rustudio_core::ukey!("CFrame");
+                                        let k_pp = rustudio_core::ukey!("PrimaryPart");
+                                        let k_wp = rustudio_core::ukey!("WorldPivotData");
+                                        let primary_info = match w.d().prop_key(r, k_pp) {
+                                            Some(Variant::Ref(pp))
+                                                if pp.is_some() && matches!(w.d().prop_key(pp, k_cf), Some(Variant::CFrame(_))) =>
+                                            {
+                                                let off = match w.d().prop(pp, "PivotOffset") {
+                                                    Some(Variant::CFrame(o)) => {
+                                                        let xf = Xform::from_cframe(&o);
+                                                        (xf.pos != Vec3::ZERO || xf.rot != glam::Mat3::IDENTITY).then_some(xf)
+                                                    }
+                                                    _ => None,
+                                                };
+                                                Some((pp, off))
+                                            }
+                                            _ => None,
+                                        };
+                                        let primary_moves = primary_info.is_some();
+                                        let doc = w.dm();
+                                        for &(p, _) in part_list.iter() {
+                                            let cur_cf = match doc.dom.get_by_ref(p).and_then(|i| i.properties.get(&k_cf)) {
+                                                Some(Variant::CFrame(cf)) => Xform::from_cframe(cf),
+                                                _ => match doc.prop_key(p, k_cf) {
+                                                    Some(Variant::CFrame(cf)) => Xform::from_cframe(&cf),
+                                                    _ => continue,
+                                                },
+                                            };
+                                            let moved = if let Some((_, off)) = primary_info.filter(|(pp, _)| *pp == p) {
+                                                rustudio_core::math::cf32::stored_part(
+                                                    off.map_or(target, |o| cf_mul(&target, &cf_inv(&o))),
+                                                )
+                                            } else {
+                                                rustudio_core::math::cf32::stored_part(cf_mul(&delta, &cur_cf))
+                                            };
+                                            if let Some(inst) = doc.dom.get_by_ref_mut(p) {
+                                                inst.properties.insert(k_cf, Variant::CFrame(moved.to_cframe()));
+                                            }
+                                            doc.mark_prop(p, k_cf);
+                                        }
+                                        if !primary_moves {
+                                            if let Some(inst) = doc.dom.get_by_ref_mut(r) {
+                                                inst.properties.insert(k_wp, Variant::OptionalCFrame(Some(target.to_cframe())));
+                                            }
+                                            doc.mark_prop(r, k_wp);
+                                        }
+                                        for (m, cf) in crate::runtime::nested_pivots(doc, r) {
+                                            if let Some(inst) = doc.dom.get_by_ref_mut(m) {
+                                                let moved = cf_mul(&delta, &cf).to_cframe();
+                                                inst.properties.insert(k_wp, Variant::OptionalCFrame(Some(moved)));
+                                            }
+                                            doc.mark_prop(m, k_wp);
+                                        }
+                                        true
+                                    });
+                                    if done == Some(true) {
+                                        ffi::lua_pushboolean(l, 1);
+                                        return 0;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ("BulkMoveTo", 3) | ("BulkMoveTo", 4)
+                        if ffi::lua_type(l, 2) == ffi::LUA_TTABLE
+                            && ffi::lua_type(l, 3) == ffi::LUA_TTABLE =>
+                    {
+                        let rt = route(inline_class, name, atom);
+                        if matches!(rt.disp, Disp::Method("BulkMoveTo", _))
+                            && rt.method.extended
+                            && !rt.method.core
+                            && rt.method.domains == 0
+                            && !rt.restricted
+                            && !rt.overridable
+                            && doc::is_a(inline_class.as_str(), "WorldRoot")
+                        {
+                            let lua = Lua::get_or_init_from_ptr(l);
+                            let mode_ok = if n == 3 {
+                                true
+                            } else {
+                                crate::ltypes::bulk_move_mode_at(lua, l, 4).is_some()
+                            };
+                            if mode_ok && !domains::services::has_collections(lua) {
+                                let np = ffi::lua_objlen(l, 2);
+                                let nc = ffi::lua_objlen(l, 3);
+                                if np == nc && ffi::lua_checkstack(l, 4) != 0 {
+                                    std::thread_local! {
+                                        static BMT_SCRATCH: std::cell::RefCell<Vec<(Ref, Xform)>> =
+                                            const { std::cell::RefCell::new(Vec::new()) };
+                                        static BMT_MOVED: std::cell::RefCell<Vec<Ref>> =
+                                            const { std::cell::RefCell::new(Vec::new()) };
+                                    }
+                                    let valid = BMT_SCRATCH.with(|cell| {
+                                        let mut buf = cell.borrow_mut();
+                                        buf.clear();
+                                        buf.reserve(np);
+                                        let mut iter: std::ffi::c_int = 0;
+                                        let top = ffi::lua_gettop(l);
+                                        let k_part = rustudio_core::ukey!("Part");
+                                        let k_terrain = rustudio_core::ukey!("Terrain");
+                                        for k in 1..=np {
+                                            iter = ffi::lua_rawiter(l, 3, iter);
+                                            if iter < 0 {
+                                                return false;
+                                            }
+                                            let key_ok = ffi::lua_type(l, -2) == ffi::LUA_TNUMBER
+                                                && ffi::lua_tonumber(l, -2) == k as f64;
+                                            let cf = if key_ok {
+                                                crate::ltypes::cframe_at(l, -1)
+                                            } else {
+                                                None
+                                            };
+                                            let Some(cf) = cf else {
+                                                ffi::lua_settop(l, top);
+                                                return false;
+                                            };
+                                            let pty = ffi::lua_rawgeti(l, 2, k as ffi::lua_Integer);
+                                            if pty == ffi::LUA_TNIL {
+                                                ffi::lua_settop(l, top);
+                                                continue;
+                                            }
+                                            let p = ffi::lua_touserdatatagged(l, -1, crate::ltypes::INST_TAG)
+                                                as *const LInst;
+                                            if p.is_null() {
+                                                ffi::lua_settop(l, top);
+                                                return false;
+                                            }
+                                            let inst = p.read_unaligned();
+                                            ffi::lua_settop(l, top);
+                                            if inst.1.is_empty() {
+                                                return false;
+                                            }
+                                            if inst.1 == k_part
+                                                || (inst.1 != k_terrain && doc::is_a(inst.1.as_str(), "BasePart"))
+                                            {
+                                                buf.push((inst.0, cf));
+                                            }
+                                        }
+                                        // Ensure cframes table has no extra / dictionary keys.
+                                        if ffi::lua_rawiter(l, 3, iter) >= 0 {
+                                            ffi::lua_settop(l, top);
+                                            return false;
+                                        }
+                                        true
+                                    });
+                                    if valid {
+                                        let has_sg = lua
+                                            .app_data_ref::<crate::spatial_grid::SpatialGrid>()
+                                            .is_some();
+                                        let done = Lua::rs_fast_app_mut::<SLOT_WORLD, World, _>(l, |w| {
                                             if !w.now.is_empty()
                                                 || w.mode == RunMode::Edit
                                                 || w.authority.next_gen_replication
                                                 || w.item_changed
-                                                || (w.side == Side::Server && w.has_peer)
-                                                || w.listening.contains(&r)
                                                 || !w.walking.is_empty()
                                             {
                                                 return false;
                                             }
-                                            let d = w.d();
-                                            for &(p, parent) in part_list.iter() {
-                                                if w.listening.contains(&p)
-                                                    || !d
-                                                        .dom
-                                                        .get_by_ref(p)
-                                                        .is_some_and(|i| i.parent() == parent)
+                                            BMT_SCRATCH.with(|cell| {
+                                                let buf = cell.borrow();
+                                                if buf.is_empty() {
+                                                    return true;
+                                                }
+                                                if !w.listening.is_empty()
+                                                    && buf.iter().any(|(r, _)| w.listening.contains(r))
                                                 {
                                                     return false;
                                                 }
-                                            }
-                                            let pivot = model_pivot(w, r);
-                                            let delta = cf_mul(&target, &cf_inv(&pivot));
-                                            let k_cf = rustudio_core::ukey!("CFrame");
-                                            let k_pp = rustudio_core::ukey!("PrimaryPart");
-                                            let k_wp = rustudio_core::ukey!("WorldPivotData");
-                                            let primary_info = match w.d().prop_key(r, k_pp) {
-                                                Some(Variant::Ref(pp))
-                                                    if pp.is_some()
-                                                        && matches!(
-                                                            w.d().prop_key(pp, k_cf),
-                                                            Some(Variant::CFrame(_))
-                                                        ) =>
-                                                {
-                                                    let off = match w.d().prop(pp, "PivotOffset") {
-                                                        Some(Variant::CFrame(o)) => {
-                                                            let xf = Xform::from_cframe(&o);
-                                                            (xf.pos != Vec3::ZERO
-                                                                || xf.rot != glam::Mat3::IDENTITY)
-                                                                .then_some(xf)
-                                                        }
-                                                        _ => None,
-                                                    };
-                                                    Some((pp, off))
+                                                let needs_carry = domains::world::part::with_graph(w.d(), |g| {
+                                                    g.has_any_rigid()
+                                                        && buf.iter().any(|(r, _)| g.has_rigid(*r))
+                                                });
+                                                if needs_carry {
+                                                    return false;
                                                 }
-                                                _ => None,
-                                            };
-                                            let primary_moves = primary_info.is_some();
-                                            let doc = w.dm();
-                                            for &(p, _) in part_list.iter() {
-                                                let cur_cf = match doc
-                                                    .dom
-                                                    .get_by_ref(p)
-                                                    .and_then(|i| i.properties.get(&k_cf))
-                                                {
-                                                    Some(Variant::CFrame(cf)) => {
-                                                        Xform::from_cframe(cf)
+                                                let k_cf = rustudio_core::ukey!("CFrame");
+                                                let identity_cf = rbx_dom_weak::types::CFrame::identity();
+                                                let record_rep = w.side == Side::Server && w.has_peer;
+                                                let has_peer_poses = w.play_peer.is_some();
+                                                let has_guest_writes = w.guest_writes.is_some();
+                                                let mut parent_cache = (Ref::none(), false);
+
+                                                BMT_MOVED.with(|mcell| {
+                                                    let mut moved = mcell.borrow_mut();
+                                                    moved.clear();
+                                                    for &(r, raw_cf) in buf.iter() {
+                                                        let stored_xf =
+                                                            rustudio_core::math::cf32::stored_part(raw_cf);
+                                                        let stored_cf = stored_xf.to_cframe();
+                                                        let parent = {
+                                                            let Some(inst) = w.dm().dom.get_by_ref_mut(r) else {
+                                                                continue;
+                                                            };
+                                                            let parent = inst.parent();
+                                                            match inst.properties.get_mut(&k_cf) {
+                                                                Some(Variant::CFrame(slot)) => {
+                                                                    if *slot == stored_cf {
+                                                                        continue;
+                                                                    }
+                                                                    *slot = stored_cf;
+                                                                }
+                                                                _ => {
+                                                                    if stored_cf == identity_cf {
+                                                                        continue;
+                                                                    }
+                                                                    inst.properties.insert(
+                                                                        k_cf,
+                                                                        Variant::CFrame(stored_cf),
+                                                                    );
+                                                                }
+                                                            }
+                                                            parent
+                                                        };
+                                                        w.dm().mark_part_cframe(
+                                                            r,
+                                                            parent,
+                                                            k_cf,
+                                                            &mut parent_cache,
+                                                        );
+                                                        if record_rep {
+                                                            w.record(RepOp::Prop(r, "CFrame".to_string()));
+                                                        }
+                                                        if has_peer_poses {
+                                                            if let Some(peer) = &mut w.play_peer {
+                                                                peer.authored_poses.insert(r);
+                                                            }
+                                                        }
+                                                        if has_guest_writes {
+                                                            if let Some(writes) = &mut w.guest_writes {
+                                                                writes.poses.insert(r, stored_xf);
+                                                            }
+                                                        }
+                                                        if has_sg {
+                                                            moved.push(r);
+                                                        }
                                                     }
-                                                    _ => match doc.prop_key(p, k_cf) {
-                                                        Some(Variant::CFrame(cf)) => {
-                                                            Xform::from_cframe(&cf)
-                                                        }
-                                                        _ => continue,
-                                                    },
-                                                };
-                                                let moved = if let Some((_, off)) =
-                                                    primary_info.filter(|(pp, _)| *pp == p)
-                                                {
-                                                    rustudio_core::math::cf32::stored_part(
-                                                        off.map_or(target, |o| {
-                                                            cf_mul(&target, &cf_inv(&o))
-                                                        }),
-                                                    )
-                                                } else {
-                                                    rustudio_core::math::cf32::stored_part(cf_mul(
-                                                        &delta, &cur_cf,
-                                                    ))
-                                                };
-                                                if let Some(inst) = doc.dom.get_by_ref_mut(p) {
-                                                    inst.properties.insert(
-                                                        k_cf,
-                                                        Variant::CFrame(moved.to_cframe()),
-                                                    );
-                                                }
-                                                doc.mark_prop(p, k_cf);
-                                            }
-                                            if !primary_moves {
-                                                if let Some(inst) = doc.dom.get_by_ref_mut(r) {
-                                                    inst.properties.insert(
-                                                        k_wp,
-                                                        Variant::OptionalCFrame(Some(
-                                                            target.to_cframe(),
-                                                        )),
-                                                    );
-                                                }
-                                                doc.mark_prop(r, k_wp);
-                                            }
-                                            for (m, cf) in crate::runtime::nested_pivots(doc, r) {
-                                                if let Some(inst) = doc.dom.get_by_ref_mut(m) {
-                                                    let moved = cf_mul(&delta, &cf).to_cframe();
-                                                    inst.properties.insert(
-                                                        k_wp,
-                                                        Variant::OptionalCFrame(Some(moved)),
-                                                    );
-                                                }
-                                                doc.mark_prop(m, k_wp);
-                                            }
-                                            true
+                                                    if has_sg && !moved.is_empty() {
+                                                        crate::spatial_grid::on_cframes_written_batch(
+                                                            lua,
+                                                            w.d(),
+                                                            &moved,
+                                                        );
+                                                    }
+                                                });
+                                                true
+                                            })
                                         });
-                                    if done == Some(true) {
-                                        ffi::lua_pushboolean(l, 1);
-                                        return 0;
+                                        if done == Some(true) {
+                                            return -3;
+                                        }
                                     }
                                 }
                             }
@@ -2782,8 +2801,7 @@ unsafe fn fast_namecall(
                     } else {
                         FastChildren::Many(kids.to_vec())
                     })
-                })
-                .flatten();
+                }).flatten();
                 match fast_kids {
                     Some(FastChildren::Empty) => {
                         ffi::lua_createtable(l, 0, 0);
@@ -2795,26 +2813,22 @@ unsafe fn fast_namecall(
                         let lua = Lua::get_or_init_from_ptr(l);
                         if !domains::assets_cloud::scene::any_access_blocked(lua, slice) {
                             let mut slots = [0i64; 16];
-                            let all_have_slots =
-                                Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| {
-                                    for (slot, &kr) in slots[..len].iter_mut().zip(slice.iter()) {
-                                        match c.slots.get(&kr) {
-                                            Some(&s) => *slot = s,
-                                            None => return false,
-                                        }
+                            let all_have_slots = Lua::rs_fast_app_ref::<SLOT_CACHE, Cache, _>(l, |c| {
+                                for (slot, &kr) in slots[..len].iter_mut().zip(slice.iter()) {
+                                    match c.slots.get(&kr) {
+                                        Some(&s) => *slot = s,
+                                        None => return false,
                                     }
-                                    true
-                                })
-                                .unwrap_or(false);
+                                }
+                                true
+                            }).unwrap_or(false);
                             if all_have_slots {
                                 let weak_table = ffi::lua_upvalueindex(7);
                                 ffi::lua_createtable(l, len as _, 0);
                                 ffi::luaL_checkstack(l, 2, std::ptr::null());
                                 let mut all_hit = true;
                                 for (i, &id) in slots[..len].iter().enumerate() {
-                                    if ffi::lua_rawgeti(l, weak_table, id as _)
-                                        == ffi::LUA_TUSERDATA
-                                    {
+                                    if ffi::lua_rawgeti(l, weak_table, id as _) == ffi::LUA_TUSERDATA {
                                         ffi::lua_rawseti(l, -2, (i + 1) as _);
                                     } else {
                                         ffi::lua_pop(l, 2); // pop non-userdata + table
@@ -2883,10 +2897,7 @@ unsafe fn fast_namecall(
                             } else {
                                 let mut len = 0usize;
                                 let p = ffi::lua_tolstring(l, i, &mut len);
-                                match std::str::from_utf8(std::slice::from_raw_parts(
-                                    p as *const u8,
-                                    len,
-                                )) {
+                                match std::str::from_utf8(std::slice::from_raw_parts(p as *const u8, len)) {
                                     Ok(s) => NArg::Str(s, -1),
                                     Err(_) => NArg::Other,
                                 }
@@ -2900,9 +2911,7 @@ unsafe fn fast_namecall(
                     };
                 }
                 let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    rustudio_core::bench::api_timed("call", name, || {
-                        native_call(lua, r, name, atom, &nargs[..(n - 1) as usize])
-                    })
+                    rustudio_core::bench::api_timed("call", name, || native_call(lua, r, name, atom, &nargs[..(n - 1) as usize]))
                 }));
                 match res {
                     Ok(None) => {}
@@ -2990,24 +2999,12 @@ mod fast_traversal_tests {
         let ws = d.workspace().unwrap();
         let root = d.insert(ws, InstanceBuilder::new("Folder").with_name("Tree"));
         for i in 1..=80 {
-            let group = d.insert(
-                root,
-                InstanceBuilder::new("Folder").with_name(format!("Group{i}")),
-            );
+            let group = d.insert(root, InstanceBuilder::new("Folder").with_name(format!("Group{i}")));
             d.insert(group, InstanceBuilder::new("MeshPart").with_name("Leaf"));
         }
-        d.insert(
-            root,
-            InstanceBuilder::new("Folder").with_property("RobloxLocked", true),
-        );
-        let server = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
-        let script = d.insert(
-            server,
-            InstanceBuilder::new("Script").with_property(
-                "Source",
-                r#"
+        d.insert(root, InstanceBuilder::new("Folder").with_property("RobloxLocked", true));
+        let server = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
+        let script = d.insert(server, InstanceBuilder::new("Script").with_property("Source", r#"
             local root = workspace.Tree
             local snapshot = root:GetDescendants()
             assert(#snapshot == 161 and not pcall(function() return snapshot[161].Name end))
@@ -3022,20 +3019,14 @@ mod fast_traversal_tests {
             local now = root:GetDescendants()
             assert(#now == 160 and rawequal(now[2], other[3]) and other[2].Parent == nil)
             print('snapshot complete')
-        "#
-                .to_string(),
-            ),
-        );
+        "#.to_string()));
         let rt = Runtime::new().unwrap();
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
         rt.step(1.0 / 60.0);
         let out = rt.leave().output;
-        assert!(
-            out.iter().any(|(_, s)| s.starts_with("snapshot complete")),
-            "{out:?}"
-        );
+        assert!(out.iter().any(|(_, s)| s.starts_with("snapshot complete")), "{out:?}");
     }
 
     #[test]
@@ -3045,24 +3036,16 @@ mod fast_traversal_tests {
         // Small parent (<= 16 children, stack path) and large parent (> 16, heap path).
         let small = d.insert(ws, InstanceBuilder::new("Folder").with_name("Small"));
         for i in 0..5 {
-            let m = d.insert(
-                small,
-                InstanceBuilder::new("Model").with_name(format!("M{i}")),
-            );
+            let m = d.insert(small, InstanceBuilder::new("Model").with_name(format!("M{i}")));
             d.insert(m, InstanceBuilder::new("Humanoid"));
             d.insert(m, InstanceBuilder::new("Part"));
             d.insert(m, InstanceBuilder::new("Weld"));
         }
         let large = d.insert(ws, InstanceBuilder::new("Folder").with_name("Large"));
         for i in 0..24 {
-            d.insert(
-                large,
-                InstanceBuilder::new(if i % 3 == 0 { "Part" } else { "IntValue" }),
-            );
+            d.insert(large, InstanceBuilder::new(if i % 3 == 0 { "Part" } else { "IntValue" }));
         }
-        let sss = d
-            .find_child(d.dom.root_ref(), "ServerScriptService")
-            .unwrap();
+        let sss = d.find_child(d.dom.root_ref(), "ServerScriptService").unwrap();
         let script = d.insert(
             sss,
             InstanceBuilder::new("Script").with_property(
@@ -3101,10 +3084,7 @@ mod fast_traversal_tests {
             ),
         );
         let rt = Runtime::new().unwrap();
-        assert!(
-            probe_layout(&rt.lua).is_some(),
-            "LInst/LObj inline class userdata layout must match probe_layout"
-        );
+        assert!(probe_layout(&rt.lua).is_some(), "LInst/LObj inline class userdata layout must match probe_layout");
         rt.enter(World::new(d, RunMode::Run));
         rt.bind_globals().unwrap();
         rt.run_script(script);
@@ -3113,9 +3093,6 @@ mod fast_traversal_tests {
         }
         let out = rt.leave().output;
         assert!(out.iter().all(|(lvl, _)| *lvl != Level::Error), "{out:?}");
-        assert!(
-            out.iter().any(|(_, s)| s.starts_with("fast traversal ok")),
-            "{out:?}"
-        );
+        assert!(out.iter().any(|(_, s)| s.starts_with("fast traversal ok")), "{out:?}");
     }
 }

@@ -54,11 +54,7 @@ pub enum PluginSource {
     /// An instance tree already in memory: the root's children are the
     /// plugin's top-level items. `name` is the Plugin's Name as Studio
     /// would give it (`user_Name.rbxmx`, …).
-    Tree {
-        name: String,
-        asset_id: Option<u64>,
-        dom: Arc<WeakDom>,
-    },
+    Tree { name: String, asset_id: Option<u64>, dom: Arc<WeakDom> },
 }
 
 impl PluginSource {
@@ -66,10 +62,7 @@ impl PluginSource {
     /// bundled suite: higher security identity 6, RobloxPluginGuiService
     /// widgets, not copied into Play DataModels).
     pub fn is_builtin(&self) -> bool {
-        matches!(
-            self,
-            PluginSource::BuiltIn(_) | PluginSource::Bundled(_) | PluginSource::Native(_)
-        )
+        matches!(self, PluginSource::BuiltIn(_) | PluginSource::Bundled(_) | PluginSource::Native(_))
     }
 
     /// Whether this is a Rustudio-bundled Luau plugin.
@@ -81,22 +74,12 @@ impl PluginSource {
     pub fn plugin_name(&self) -> String {
         match self {
             PluginSource::File(p) => {
-                format!(
-                    "user_{}",
-                    p.file_name()
-                        .map(|f| f.to_string_lossy().into_owned())
-                        .unwrap_or_default()
-                )
+                format!("user_{}", p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default())
             }
             PluginSource::Nested { rel, .. } => format!("user_{rel}"),
             PluginSource::Cloud { asset_id, .. } => format!("cloud_{asset_id}"),
             PluginSource::BuiltIn(p) => {
-                format!(
-                    "builtin_{}",
-                    p.file_name()
-                        .map(|f| f.to_string_lossy().into_owned())
-                        .unwrap_or_default()
-                )
+                format!("builtin_{}", p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default())
             }
             PluginSource::Bundled(p) => {
                 let stem = p
@@ -116,9 +99,7 @@ impl PluginSource {
         match self {
             PluginSource::Cloud { asset_id, .. } => *asset_id as i64,
             PluginSource::BuiltIn(_) | PluginSource::Bundled(_) | PluginSource::Native(_) => -1,
-            PluginSource::Tree {
-                asset_id: Some(a), ..
-            } => *a as i64,
+            PluginSource::Tree { asset_id: Some(a), .. } => *a as i64,
             _ => -2,
         }
     }
@@ -128,9 +109,7 @@ impl PluginSource {
     pub fn settings_key(&self) -> String {
         match self {
             PluginSource::Cloud { asset_id, .. } => asset_id.to_string(),
-            PluginSource::Tree {
-                asset_id: Some(a), ..
-            } => a.to_string(),
+            PluginSource::Tree { asset_id: Some(a), .. } => a.to_string(),
             _ => "0".to_string(),
         }
     }
@@ -151,20 +130,14 @@ impl PluginSource {
     pub fn read(&self) -> Result<PluginModel, String> {
         match self {
             PluginSource::BuiltIn(p) => read_builtin_file(p),
-            PluginSource::Bundled(p) => read_bundled_plugin(p).map(|dom| PluginModel {
-                dom: Arc::new(dom),
-                bytecode: Arc::new(HashMap::new()),
-            }),
-            PluginSource::Native(id) => {
-                Err(format!("Native plugin {id} is hosted directly in Rust"))
+            PluginSource::Bundled(p) => {
+                read_bundled_plugin(p).map(|dom| PluginModel { dom: Arc::new(dom), bytecode: Arc::new(HashMap::new()) })
             }
-            PluginSource::File(p)
-            | PluginSource::Nested { path: p, .. }
-            | PluginSource::Cloud { path: p, .. } => read_file_model(p),
-            PluginSource::Tree { dom, .. } => Ok(PluginModel {
-                dom: dom.clone(),
-                bytecode: Arc::new(HashMap::new()),
-            }),
+            PluginSource::Native(id) => Err(format!("Native plugin {id} is hosted directly in Rust")),
+            PluginSource::File(p) | PluginSource::Nested { path: p, .. } | PluginSource::Cloud { path: p, .. } => {
+                read_file_model(p)
+            }
+            PluginSource::Tree { dom, .. } => Ok(PluginModel { dom: dom.clone(), bytecode: Arc::new(HashMap::new()) }),
         }
     }
 }
@@ -182,18 +155,12 @@ pub fn read_builtin_file(path: &Path) -> Result<PluginModel, String> {
 /// Built-in `.rbxm` files in `dir`, sorted case-insensitively by filename.
 /// When `filter` is `Some`, only entries whose stem or filename matches
 /// (case-insensitively) are included.
-pub fn builtin_dir_order(
-    dir: &Path,
-    filter: Option<&[String]>,
-) -> Result<Vec<PluginSource>, String> {
+pub fn builtin_dir_order(dir: &Path, filter: Option<&[String]>) -> Result<Vec<PluginSource>, String> {
     if !dir.is_dir() {
         return Err(format!("{}: not a folder", dir.display()));
     }
     let mut files: Vec<(String, PathBuf)> = Vec::new();
-    for e in std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .flatten()
-    {
+    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
         let p = e.path();
         if !p.is_file() {
             continue;
@@ -207,16 +174,11 @@ pub fn builtin_dir_order(
         }
         let name = e.file_name().to_string_lossy().into_owned();
         if let Some(wanted) = filter {
-            let stem = p
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let hit = wanted.iter().any(|w| {
                 w.eq_ignore_ascii_case(&name)
                     || w.eq_ignore_ascii_case(&stem)
-                    || w.strip_prefix("builtin_").is_some_and(|s| {
-                        s.eq_ignore_ascii_case(&name) || s.eq_ignore_ascii_case(&stem)
-                    })
+                    || w.strip_prefix("builtin_").is_some_and(|s| s.eq_ignore_ascii_case(&name) || s.eq_ignore_ascii_case(&stem))
             });
             if !hit {
                 continue;
@@ -225,10 +187,7 @@ pub fn builtin_dir_order(
         files.push((name, p));
     }
     files.sort_by_key(|(n, _)| n.to_lowercase());
-    Ok(files
-        .into_iter()
-        .map(|(_, p)| PluginSource::BuiltIn(p))
-        .collect())
+    Ok(files.into_iter().map(|(_, p)| PluginSource::BuiltIn(p)).collect())
 }
 
 /// Decodes a binary or XML plugin model, stripping `HASH`/`SIGN` chunks and
@@ -244,11 +203,7 @@ fn decode_model_parts(bytes: &[u8]) -> Result<(WeakDom, HashMap<Ref, Bytecode>),
 }
 
 fn read_file_parts(path: &Path) -> Result<(WeakDom, HashMap<Ref, Bytecode>), String> {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     #[cfg(target_arch = "wasm32")]
     let bytes = crate::plugin_store::web_fs::read(path)
         .ok_or_else(|| format!("{}: not found in browser plugin storage", path.display()))?;
@@ -259,21 +214,11 @@ fn read_file_parts(path: &Path) -> Result<(WeakDom, HashMap<Ref, Bytecode>), Str
             let src = String::from_utf8_lossy(&bytes).into_owned();
             let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
             let root = dom.root_ref();
-            dom.insert(
-                root,
-                InstanceBuilder::new("Script")
-                    .with_name("Script")
-                    .with_property("Source", src),
-            );
+            dom.insert(root, InstanceBuilder::new("Script").with_name("Script").with_property("Source", src));
             Ok((dom, HashMap::new()))
         }
-        "rbxm" | "rbxmx" => {
-            decode_model_parts(&bytes).map_err(|e| format!("{}: {e}", path.display()))
-        }
-        _ => Err(format!(
-            "{}: not a plugin file (.lua, .luau, .rbxm or .rbxmx)",
-            path.display()
-        )),
+        "rbxm" | "rbxmx" => decode_model_parts(&bytes).map_err(|e| format!("{}: {e}", path.display())),
+        _ => Err(format!("{}: not a plugin file (.lua, .luau, .rbxm or .rbxmx)", path.display())),
     }
 }
 
@@ -296,45 +241,27 @@ pub fn read_file(path: &Path) -> Result<WeakDom, String> {
 /// Whether Studio would load this file as a local plugin.
 pub fn is_plugin_file(path: &Path) -> bool {
     matches!(
-        path.extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_ascii_lowercase())
-            .as_deref(),
+        path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(),
         Some("lua" | "luau" | "rbxm" | "rbxmx")
     )
 }
 
 /// The plugins of a Plugins folder in Studio's load order (see the header).
 pub fn dir_order(dir: &Path) -> Result<Vec<PluginSource>, String> {
-    let ext = |p: &Path| {
-        p.extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_ascii_lowercase())
-            .unwrap_or_default()
-    };
+    let ext = |p: &Path| p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
     let mut lua: Vec<(String, PathBuf)> = Vec::new();
     let mut models: Vec<(u8, String, PathBuf)> = Vec::new();
     fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, PathBuf)>) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
-            let r = if rel.is_empty() {
-                name.clone()
-            } else {
-                format!("{rel}/{name}")
-            };
+            let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
             if p.is_dir() {
                 if depth < 32 {
                     walk(&p, &r, depth + 1, out);
                 }
-            } else if p
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("lua"))
-            {
+            } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("lua")) {
                 out.push((r, p));
             }
         }
@@ -343,10 +270,7 @@ pub fn dir_order(dir: &Path) -> Result<Vec<PluginSource>, String> {
         return Err(format!("{}: not a folder", dir.display()));
     }
     walk(dir, "", 0, &mut lua);
-    for e in std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .flatten()
-    {
+    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
         let p = e.path();
         if !p.is_file() {
             continue;
@@ -359,19 +283,10 @@ pub fn dir_order(dir: &Path) -> Result<Vec<PluginSource>, String> {
         }
     }
     lua.sort_by_key(|(r, _)| r.to_lowercase());
-    models.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
-    });
+    models.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
     let mut out: Vec<PluginSource> = lua
         .into_iter()
-        .map(|(rel, path)| {
-            if rel.contains('/') {
-                PluginSource::Nested { path, rel }
-            } else {
-                PluginSource::File(path)
-            }
-        })
+        .map(|(rel, path)| if rel.contains('/') { PluginSource::Nested { path, rel } } else { PluginSource::File(path) })
         .collect();
     out.extend(models.into_iter().map(|(_, _, p)| PluginSource::File(p)));
     Ok(out)
@@ -382,148 +297,40 @@ const WEB_BUNDLED_ROOT: &str = "/bundled-plugins";
 
 #[cfg(target_arch = "wasm32")]
 const WEB_BUNDLED_PACKAGES: &[(&str, &str)] = &[
-    (
-        "StudioTheme",
-        include_str!("../../plugins/_packages/StudioTheme.luau"),
-    ),
+    ("StudioTheme", include_str!("../../plugins/_packages/StudioTheme.luau")),
     ("Vide", include_str!("../../plugins/_packages/Vide.luau")),
 ];
 
 #[cfg(target_arch = "wasm32")]
 const WEB_BUNDLED_PLUGINS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "9SliceEditor",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/9SliceEditor/init.server.luau"),
-        )],
-    ),
-    (
-        "AlignmentTool",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/AlignmentTool/init.server.luau"),
-        )],
-    ),
-    (
-        "AudioDiscovery",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/AudioDiscovery/init.server.luau"),
-        )],
-    ),
-    (
-        "CollisionGroups",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/CollisionGroups/init.server.luau"),
-        )],
-    ),
-    (
-        "EventEmulator",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/EventEmulator/init.server.luau"),
-        )],
-    ),
-    (
-        "FindInPlace",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/FindInPlace/init.server.luau"),
-        )],
-    ),
+    ("9SliceEditor", &[("init.server.luau", include_str!("../../plugins/9SliceEditor/init.server.luau"))]),
+    ("AlignmentTool", &[("init.server.luau", include_str!("../../plugins/AlignmentTool/init.server.luau"))]),
+    ("AudioDiscovery", &[("init.server.luau", include_str!("../../plugins/AudioDiscovery/init.server.luau"))]),
+    ("CollisionGroups", &[("init.server.luau", include_str!("../../plugins/CollisionGroups/init.server.luau"))]),
+    ("EventEmulator", &[("init.server.luau", include_str!("../../plugins/EventEmulator/init.server.luau"))]),
+    ("FindInPlace", &[("init.server.luau", include_str!("../../plugins/FindInPlace/init.server.luau"))]),
     (
         "ForceVisualizationControl",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/ForceVisualizationControl/init.server.luau"),
-        )],
+        &[("init.server.luau", include_str!("../../plugins/ForceVisualizationControl/init.server.luau"))],
     ),
-    (
-        "LightGuides",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/LightGuides/init.server.luau"),
-        )],
-    ),
-    (
-        "LocalizationTools",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/LocalizationTools/init.server.luau"),
-        )],
-    ),
-    (
-        "MaterialManager",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/MaterialManager/init.server.luau"),
-        )],
-    ),
-    (
-        "ObjectBrowser",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/ObjectBrowser/init.server.luau"),
-        )],
-    ),
-    (
-        "PathEditor",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/PathEditor/init.server.luau"),
-        )],
-    ),
-    (
-        "PivotEditor",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/PivotEditor/init.server.luau"),
-        )],
-    ),
-    (
-        "PlayerEmulator",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/PlayerEmulator/init.server.luau"),
-        )],
-    ),
-    (
-        "StyleEditor",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/StyleEditor/init.server.luau"),
-        )],
-    ),
+    ("LocalizationTools", &[("init.server.luau", include_str!("../../plugins/LocalizationTools/init.server.luau"))]),
+    ("MaterialManager", &[("init.server.luau", include_str!("../../plugins/MaterialManager/init.server.luau"))]),
+    ("ObjectBrowser", &[("init.server.luau", include_str!("../../plugins/ObjectBrowser/init.server.luau"))]),
+    ("PathEditor", &[("init.server.luau", include_str!("../../plugins/PathEditor/init.server.luau"))]),
+    ("PivotEditor", &[("init.server.luau", include_str!("../../plugins/PivotEditor/init.server.luau"))]),
+    ("PlayerEmulator", &[("init.server.luau", include_str!("../../plugins/PlayerEmulator/init.server.luau"))]),
+    ("StyleEditor", &[("init.server.luau", include_str!("../../plugins/StyleEditor/init.server.luau"))]),
     (
         "TagEditor",
         &[
-            (
-                "init.server.luau",
-                include_str!("../../plugins/TagEditor/init.server.luau"),
-            ),
-            (
-                "TagStore.luau",
-                include_str!("../../plugins/TagEditor/TagStore.luau"),
-            ),
+            ("init.server.luau", include_str!("../../plugins/TagEditor/init.server.luau")),
+            ("TagStore.luau", include_str!("../../plugins/TagEditor/TagStore.luau")),
         ],
     ),
-    (
-        "TerrainPaletteEditor",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/TerrainPaletteEditor/init.server.luau"),
-        )],
-    ),
-    (
-        "TextureViewer",
-        &[(
-            "init.server.luau",
-            include_str!("../../plugins/TextureViewer/init.server.luau"),
-        )],
-    ),
+    ("TextureViewer", &[("init.server.luau", include_str!("../../plugins/TextureViewer/init.server.luau"))]),
+    ("WindControl", &[("init.server.luau", include_str!("../../plugins/WindControl/init.server.luau"))]),
 ];
+
 /// Discovers Rustudio's bundled Luau/Vide built-in plugin suite directory, if
 /// present on disk:
 /// 1. `RUSTUDIO_SUITE_PLUGINS_DIR` env override
@@ -558,9 +365,7 @@ pub fn rustudio_suite_plugins_dir() -> Option<PathBuf> {
                 }
             }
         }
-        let data = rustudio_core::paths::data()
-            .join("rustudio")
-            .join("plugins");
+        let data = rustudio_core::paths::data().join("rustudio").join("plugins");
         if data.is_dir() {
             return Some(data);
         }
@@ -584,10 +389,7 @@ pub fn bundled_dir_order(dir: &Path) -> Result<Vec<PluginSource>, String> {
                 .map(|(name, _)| ((*name).to_string(), dir.join(name)))
                 .collect();
             entries.sort_by_key(|(n, _)| n.to_lowercase());
-            return Ok(entries
-                .into_iter()
-                .map(|(_, p)| PluginSource::Bundled(p))
-                .collect());
+            return Ok(entries.into_iter().map(|(_, p)| PluginSource::Bundled(p)).collect());
         }
         return Ok(Vec::new());
     }
@@ -597,10 +399,7 @@ pub fn bundled_dir_order(dir: &Path) -> Result<Vec<PluginSource>, String> {
             return Err(format!("{}: not a folder", dir.display()));
         }
         let mut entries: Vec<(String, PathBuf)> = Vec::new();
-        for e in std::fs::read_dir(dir)
-            .map_err(|e| format!("{}: {e}", dir.display()))?
-            .flatten()
-        {
+        for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') || name.starts_with('_') {
@@ -615,25 +414,15 @@ pub fn bundled_dir_order(dir: &Path) -> Result<Vec<PluginSource>, String> {
             }
         }
         entries.sort_by_key(|(n, _)| n.to_lowercase());
-        Ok(entries
-            .into_iter()
-            .map(|(_, p)| PluginSource::Bundled(p))
-            .collect())
+        Ok(entries.into_iter().map(|(_, p)| PluginSource::Bundled(p)).collect())
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn has_directory_entry_script(dir: &Path) -> bool {
-    [
-        "init.server.luau",
-        "init.server.lua",
-        "init.luau",
-        "init.lua",
-        "Main.server.luau",
-        "Main.server.lua",
-    ]
-    .iter()
-    .any(|n| dir.join(n).is_file())
+    ["init.server.luau", "init.server.lua", "init.luau", "init.lua", "Main.server.luau", "Main.server.lua"]
+        .iter()
+        .any(|n| dir.join(n).is_file())
 }
 
 /// Decodes a Rustudio bundled Luau plugin from a single file or a directory.
@@ -665,28 +454,17 @@ pub fn read_bundled_plugin(path: &Path) -> Result<WeakDom, String> {
             let lower = fname.to_ascii_lowercase();
             let is_entry = matches!(
                 lower.as_str(),
-                "init.server.luau"
-                    | "init.server.lua"
-                    | "init.luau"
-                    | "init.lua"
-                    | "main.server.luau"
-                    | "main.server.lua"
+                "init.server.luau" | "init.server.lua" | "init.luau" | "init.lua" | "main.server.luau" | "main.server.lua"
             );
-            let is_server =
-                is_entry || lower.ends_with(".server.luau") || lower.ends_with(".server.lua");
+            let is_server = is_entry || lower.ends_with(".server.luau") || lower.ends_with(".server.lua");
             let class = if is_server { "Script" } else { "ModuleScript" };
             let inst_name = strip_luau_suffix(fname);
             dom.insert(
                 container,
-                InstanceBuilder::new(class)
-                    .with_name(inst_name)
-                    .with_property("Source", (*src).to_string()),
+                InstanceBuilder::new(class).with_name(inst_name).with_property("Source", (*src).to_string()),
             );
         }
-        let pkg_folder = dom.insert(
-            container,
-            InstanceBuilder::new("Folder").with_name("Packages"),
-        );
+        let pkg_folder = dom.insert(container, InstanceBuilder::new("Folder").with_name("Packages"));
         for (pkg_name, src) in WEB_BUNDLED_PACKAGES {
             dom.insert(
                 pkg_folder,
@@ -701,23 +479,15 @@ pub fn read_bundled_plugin(path: &Path) -> Result<WeakDom, String> {
     {
         if path.is_file() {
             let mut dom = read_file(path)?;
-            if let Some(packages_dir) = path
-                .parent()
-                .map(|p| p.join("_packages"))
-                .filter(|p| p.is_dir())
-            {
+            if let Some(packages_dir) = path.parent().map(|p| p.join("_packages")).filter(|p| p.is_dir()) {
                 let root = dom.root_ref();
-                let pkg_folder =
-                    dom.insert(root, InstanceBuilder::new("Folder").with_name("Packages"));
+                let pkg_folder = dom.insert(root, InstanceBuilder::new("Folder").with_name("Packages"));
                 populate_luau_dir(&mut dom, pkg_folder, &packages_dir, false)?;
             }
             return Ok(dom);
         }
         if !path.is_dir() {
-            return Err(format!(
-                "{}: not a file or plugin directory",
-                path.display()
-            ));
+            return Err(format!("{}: not a file or plugin directory", path.display()));
         }
         let plugin_name = path
             .file_name()
@@ -727,15 +497,8 @@ pub fn read_bundled_plugin(path: &Path) -> Result<WeakDom, String> {
         let root = dom.root_ref();
         let container = dom.insert(root, InstanceBuilder::new("Folder").with_name(plugin_name));
         populate_luau_dir(&mut dom, container, path, true)?;
-        if let Some(packages_dir) = path
-            .parent()
-            .map(|p| p.join("_packages"))
-            .filter(|p| p.is_dir())
-        {
-            let pkg_folder = dom.insert(
-                container,
-                InstanceBuilder::new("Folder").with_name("Packages"),
-            );
+        if let Some(packages_dir) = path.parent().map(|p| p.join("_packages")).filter(|p| p.is_dir()) {
+            let pkg_folder = dom.insert(container, InstanceBuilder::new("Folder").with_name("Packages"));
             populate_luau_dir(&mut dom, pkg_folder, &packages_dir, false)?;
         }
         Ok(dom)
@@ -743,12 +506,7 @@ pub fn read_bundled_plugin(path: &Path) -> Result<WeakDom, String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn populate_luau_dir(
-    dom: &mut WeakDom,
-    parent: Ref,
-    dir: &Path,
-    is_plugin_root: bool,
-) -> Result<(), String> {
+fn populate_luau_dir(dom: &mut WeakDom, parent: Ref, dir: &Path, is_plugin_root: bool) -> Result<(), String> {
     let mut items: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .flatten()
@@ -759,18 +517,13 @@ fn populate_luau_dir(
 
     for (name, p) in items {
         if p.is_dir() {
-            let init_mod = ["init.luau", "init.lua"]
-                .iter()
-                .map(|f| p.join(f))
-                .find(|f| f.is_file());
+            let init_mod = ["init.luau", "init.lua"].iter().map(|f| p.join(f)).find(|f| f.is_file());
             let node = if let Some(init_path) = init_mod {
                 let src = std::fs::read_to_string(&init_path)
                     .map_err(|e| format!("{}: {e}", init_path.display()))?;
                 dom.insert(
                     parent,
-                    InstanceBuilder::new("ModuleScript")
-                        .with_name(name)
-                        .with_property("Source", src),
+                    InstanceBuilder::new("ModuleScript").with_name(name).with_property("Source", src),
                 )
             } else {
                 dom.insert(parent, InstanceBuilder::new("Folder").with_name(name))
@@ -795,43 +548,19 @@ fn populate_luau_dir(
         let is_entry_script = is_plugin_root
             && matches!(
                 lower.as_str(),
-                "init.server.luau"
-                    | "init.server.lua"
-                    | "init.luau"
-                    | "init.lua"
-                    | "main.server.luau"
-                    | "main.server.lua"
+                "init.server.luau" | "init.server.lua" | "init.luau" | "init.lua" | "main.server.luau" | "main.server.lua"
             );
-        let is_server_script =
-            is_entry_script || lower.ends_with(".server.luau") || lower.ends_with(".server.lua");
-        let class = if is_server_script {
-            "Script"
-        } else {
-            "ModuleScript"
-        };
+        let is_server_script = is_entry_script || lower.ends_with(".server.luau") || lower.ends_with(".server.lua");
+        let class = if is_server_script { "Script" } else { "ModuleScript" };
         let inst_name = strip_luau_suffix(&name);
-        dom.insert(
-            parent,
-            InstanceBuilder::new(class)
-                .with_name(inst_name)
-                .with_property("Source", src),
-        );
+        dom.insert(parent, InstanceBuilder::new(class).with_name(inst_name).with_property("Source", src));
     }
     Ok(())
 }
 
 fn strip_luau_suffix(name: &str) -> String {
-    for suffix in [
-        ".server.luau",
-        ".server.lua",
-        ".client.luau",
-        ".client.lua",
-        ".luau",
-        ".lua",
-    ] {
-        if name.len() > suffix.len()
-            && name[name.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
-        {
+    for suffix in [".server.luau", ".server.lua", ".client.luau", ".client.lua", ".luau", ".lua"] {
+        if name.len() > suffix.len() && name[name.len() - suffix.len()..].eq_ignore_ascii_case(suffix) {
             return name[..name.len() - suffix.len()].to_string();
         }
     }

@@ -67,14 +67,10 @@ mod tests {
     use super::*;
     #[test]
     fn native_bulk_response_mapping_and_cancellation() -> mlua::Result<()> {
-        let lua = mlua::Lua::new();
-        let ctx = lua.create_table()?;
-        ctx.set(
-            "enum",
-            lua.create_function(|_, (kind, name): (String, String)| Ok(format!("{kind}.{name}")))?,
-        )?;
-        lua.globals()
-            .set("bulk", lua.load(SOURCE).call::<mlua::Table>(ctx)?)?;
+        let lua=mlua::Lua::new();
+        let ctx=lua.create_table()?;
+        ctx.set("enum",lua.create_function(|_,(kind,name):(String,String)|Ok(format!("{kind}.{name}")))?)?;
+        lua.globals().set("bulk",lua.load(SOURCE).call::<mlua::Table>(ctx)?)?;
         lua.load(r#"
 local data={
  {id='owned',type='AvatarAsset',priceRobux=500,purchaseableState='AlreadyOwned'},
@@ -115,14 +111,9 @@ assert(truncated.b==nil and bulk.results(items,truncated).Items[3].status=='Mark
     }
     #[test]
     fn native_bulk_error_reason_matrix() -> mlua::Result<()> {
-        let lua = mlua::Lua::new();
-        let ctx = lua.create_table()?;
-        ctx.set(
-            "enum",
-            lua.create_function(|_, (_kind, name): (String, String)| Ok(name))?,
-        )?;
-        lua.globals()
-            .set("bulk", lua.load(SOURCE).call::<mlua::Table>(ctx)?)?;
+        let lua=mlua::Lua::new();let ctx=lua.create_table()?;
+        ctx.set("enum",lua.create_function(|_,(_kind,name):(String,String)|Ok(name))?)?;
+        lua.globals().set("bulk",lua.load(SOURCE).call::<mlua::Table>(ctx)?)?;
         lua.load(r#"
 local expected={INSUFFICIENT_ROBUX='InsufficientRobux',QUOTA_EXCEEDED='QuotaExceeded',NOT_FOR_SALE='NotForSale',NOT_AVAILABLE_FOR_PURCHASER='NotAvailableForPurchaser',PRICE_MISMATCH='PriceMismatch',SOLD_OUT='SoldOut',PURCHASER_IS_SELLER='PurchaserIsSeller',QUANTITY_LIMIT_EXCEEDED='QuantityLimitExceeded',ALREADY_OWNED='AlreadyOwned',INSUFFICIENT_MEMBERSHIP='InsufficientMembership',PURCHASE_PLACE_INVALID='PlaceInvalid'}
 for reason,status in expected do assert(bulk.line_status({status='FAILED',errorReason=reason})==status)end

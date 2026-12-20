@@ -21,11 +21,11 @@
 //! resumption. The gameplay worker is a thread of this process, so the
 //! editor reads everything through `snapshot()`.
 
-use rustudio_core::time::{Duration, Instant};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
+use rustudio_core::time::{Duration, Instant};
 
 use mlua::ffi;
 
@@ -118,17 +118,8 @@ pub fn clear_recording() {
     let names = std::mem::take(&mut s.names);
     let funcs = std::mem::take(&mut s.funcs);
     let func_index = std::mem::take(&mut s.func_index);
-    let scripts_live: Vec<_> = s
-        .scripts
-        .iter()
-        .map(|(k, v)| (*k, v.window.clone(), v.heap, v.threads, v.native))
-        .collect();
-    *s = State {
-        names,
-        funcs,
-        func_index,
-        ..State::default()
-    };
+    let scripts_live: Vec<_> = s.scripts.iter().map(|(k, v)| (*k, v.window.clone(), v.heap, v.threads, v.native)).collect();
+    *s = State { names, funcs, func_index, ..State::default() };
     exact::EPOCH.fetch_add(1, Relaxed);
     for (k, window, heap, threads, native) in scripts_live {
         let e = s.scripts.entry(k).or_default();
@@ -159,9 +150,7 @@ pub fn sample_hz() -> u32 {
 pub fn init_from_env() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let Some(v) = std::env::var_os("RUSTUDIO_SCRIPT_PROFILE") else {
-            return;
-        };
+        let Some(v) = std::env::var_os("RUSTUDIO_SCRIPT_PROFILE") else { return };
         let v = v.to_string_lossy().to_string();
         PROFILE_WORK.store(std::env::var_os("RUSTUDIO_BENCH_INSTR").is_some(), Relaxed);
         match v.as_str() {
@@ -183,9 +172,7 @@ pub fn init_from_env() {
 // ------------------------------------------------------------------ model
 
 /// Which VM a script ran in.
-#[derive(
-    Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum VmKind {
     /// The edit DataModel (plugins, command bar).
     Edit,
@@ -260,10 +247,7 @@ impl Names {
     }
 
     fn str(&self, n: Name) -> Arc<str> {
-        self.list
-            .get(n as usize)
-            .cloned()
-            .unwrap_or_else(|| Arc::from("?"))
+        self.list.get(n as usize).cloned().unwrap_or_else(|| Arc::from("?"))
     }
 }
 
@@ -385,9 +369,7 @@ struct State {
 
 fn state() -> std::sync::MutexGuard<'static, State> {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
-    S.get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    S.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn epoch() -> Instant {
@@ -449,9 +431,7 @@ fn slots() -> std::sync::MutexGuard<'static, Vec<Arc<VmSlot>>> {
 /// Registers a VM (before the watchdog takes its interrupt proc off
 /// `callbacks`).
 pub(crate) fn attach(lua: &mlua::Lua, callbacks: *mut ffi::lua_Callbacks) {
-    let proc = unsafe { (*callbacks).interrupt }
-        .map(|p| p as usize)
-        .unwrap_or(0);
+    let proc = unsafe { (*callbacks).interrupt }.map(|p| p as usize).unwrap_or(0);
     let slot = Arc::new(VmSlot {
         kind: AtomicU8::new(0),
         executing: AtomicU32::new(0),
@@ -462,12 +442,7 @@ pub(crate) fn attach(lua: &mlua::Lua, callbacks: *mut ffi::lua_Callbacks) {
         last_heap: Mutex::new(None),
     });
     slots().push(slot.clone());
-    lua.set_app_data(VmProf {
-        slot,
-        script_names: HashMap::new(),
-        thread_names: HashMap::new(),
-        heap_names: Vec::new(),
-    });
+    lua.set_app_data(VmProf { slot, script_names: HashMap::new(), thread_names: HashMap::new(), heap_names: Vec::new() });
     init_from_env();
     static EXT: std::sync::Once = std::sync::Once::new();
     // Saved captures (.rsprof / Chrome trace) carry the script profile.
@@ -503,15 +478,12 @@ pub(crate) fn vm_frame(lua: &mlua::Lua) {
         exact::flush_idle();
     }
     let kind = vm_kind_of(lua);
-    let Some(slot) = lua.app_data_ref::<VmProf>().map(|p| p.slot.clone()) else {
-        return;
-    };
+    let Some(slot) = lua.app_data_ref::<VmProf>().map(|p| p.slot.clone()) else { return };
     slot.kind.store(kind as u8, Relaxed);
     state().vms.entry(kind).or_default().frames += 1;
     let due = {
         let mut last = slot.last_heap.lock().unwrap_or_else(|e| e.into_inner());
-        let due =
-            last.is_none_or(|t| t.elapsed() > Duration::from_millis(HEAP_POLL_MS.load(Relaxed)));
+        let due = last.is_none_or(|t| t.elapsed() > Duration::from_millis(HEAP_POLL_MS.load(Relaxed)));
         if due {
             *last = Some(Instant::now());
         }
@@ -524,13 +496,10 @@ pub(crate) fn vm_frame(lua: &mlua::Lua) {
 
 /// How often each VM's per-script heap is walked (ms). Tests set 0 so a run
 /// shorter than the interval still sees its allocations.
-pub(crate) static HEAP_POLL_MS: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(500);
+pub(crate) static HEAP_POLL_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(500);
 
 fn poll_heap(lua: &mlua::Lua, kind: VmKind) {
-    let Some(mem) = crate::runtime::domains::assets_cloud::scene::memory_by_script(lua) else {
-        return;
-    };
+    let Some(mem) = crate::runtime::domains::assets_cloud::scene::memory_by_script(lua) else { return };
     let named: Vec<(Name, u64, u32)> = mem
         .scripts
         .iter()
@@ -540,16 +509,9 @@ fn poll_heap(lua: &mlua::Lua, kind: VmKind) {
     // zero; rows of the same kind from another VM (several Server VMs at
     // once, or tests in parallel) are left alone.
     let gone: Vec<Name> = {
-        let Some(mut p) = lua.app_data_mut::<VmProf>() else {
-            return;
-        };
+        let Some(mut p) = lua.app_data_mut::<VmProf>() else { return };
         let now: Vec<Name> = named.iter().map(|(n, _, _)| *n).collect();
-        let gone = p
-            .heap_names
-            .iter()
-            .copied()
-            .filter(|n| !now.contains(n))
-            .collect();
+        let gone = p.heap_names.iter().copied().filter(|n| !now.contains(n)).collect();
         p.heap_names = now;
         gone
     };
@@ -572,10 +534,7 @@ fn poll_heap(lua: &mlua::Lua, kind: VmKind) {
 
 /// A script ref's interned full name (cached per VM).
 fn script_name(lua: &mlua::Lua, r: rbx_dom_weak::types::Ref) -> Option<Name> {
-    if let Some(n) = lua
-        .app_data_ref::<VmProf>()
-        .and_then(|p| p.script_names.get(&r).copied())
-    {
+    if let Some(n) = lua.app_data_ref::<VmProf>().and_then(|p| p.script_names.get(&r).copied()) {
         return Some(n);
     }
     let (path, native) = {
@@ -643,10 +602,7 @@ fn thread_script(lua: &mlua::Lua, th: &mlua::Thread) -> Option<Name> {
             return Some(n);
         }
     }
-    if let Some(n) = lua
-        .app_data_ref::<VmProf>()
-        .and_then(|p| p.thread_names.get(&ptr).copied())
-    {
+    if let Some(n) = lua.app_data_ref::<VmProf>().and_then(|p| p.thread_names.get(&ptr).copied()) {
         return n;
     }
     // Not created for a script (coroutine.create, engine globals): the chunk
@@ -708,10 +664,7 @@ pub fn with_entry<R>(
     let (h, e) = labels();
     let (h, e) = {
         let mut s = state();
-        (
-            h.map_or(NONE, |h| s.names.get(&h)),
-            e.map_or(NONE, |e| s.names.get(&e)),
-        )
+        (h.map_or(NONE, |h| s.names.get(&h)), e.map_or(NONE, |e| s.names.get(&e)))
     };
     let prev = ENTRY.replace((kind, h, e));
     let r = f();
@@ -768,23 +721,10 @@ fn begin_resume_slow(lua: &mlua::Lua, th: &mlua::Thread) -> Option<ResumeTimer> 
         exact::set_singlestep(th, exact_on);
     }
     let exact_prev = exact_on.then(|| exact::enter(th.to_pointer() as usize, kind, script));
-    let work = PROFILE_WORK
-        .load(Relaxed)
-        .then(|| (rustudio_core::bench::instructions(), CHILD_WORK.replace(0)));
-    Some(ResumeTimer {
-        work,
-        slot,
-        kind,
-        script,
-        entry,
-        prev_current,
-        outer_child,
-        t0: Instant::now(),
-        marks,
-        exact_prev,
-        th: th.to_pointer() as usize,
-        span,
-    })
+    let work = PROFILE_WORK.load(Relaxed).then(|| {
+        (rustudio_core::bench::instructions(), CHILD_WORK.replace(0))
+    });
+    Some(ResumeTimer { work, slot, kind, script, entry, prev_current, outer_child, t0: Instant::now(), marks, exact_prev, th: th.to_pointer() as usize, span })
 }
 
 pub(crate) fn end_resume(t: ResumeTimer, finished: bool) {
@@ -837,9 +777,7 @@ pub(crate) fn marker_begin(label: &str) {
 
 /// debug.profileend() while profiling.
 pub(crate) fn marker_end(lua: &mlua::Lua) {
-    let Some((n, t0, _)) = MARKS.with(|m| m.borrow_mut().pop()) else {
-        return;
-    };
+    let Some((n, t0, _)) = MARKS.with(|m| m.borrow_mut().pop()) else { return };
     timeline::marker_end();
     if !live_stats() {
         return;
@@ -851,11 +789,7 @@ pub(crate) fn marker_end(lua: &mlua::Lua) {
         .map(|p| p.slot.current.load(Relaxed))
         .filter(|&c| c > 0)
         .map_or(NONE, |c| c - 1);
-    state()
-        .markers
-        .entry((kind, script, n))
-        .or_default()
-        .add(ns, ns);
+    state().markers.entry((kind, script, n)).or_default().add(ns, ns);
 }
 
 /// Markers a resumption left open end with it (Studio drops them at a
@@ -896,12 +830,7 @@ mod sampler {
                         let cb = slot.callbacks as *mut ffi::lua_Callbacks;
                         // SAFETY: registered VMs live until detach, which
                         // takes the slots lock first (held here).
-                        unsafe {
-                            std::ptr::write_volatile(
-                                &mut (*cb).interrupt,
-                                Some(sample_proc as Proc),
-                            )
-                        };
+                        unsafe { std::ptr::write_volatile(&mut (*cb).interrupt, Some(sample_proc as Proc)) };
                     }
                 }
                 RUNNING.store(false, Relaxed);
@@ -917,6 +846,7 @@ mod sampler {
     }
 
     const MAX_DEPTH: i32 = 64;
+
 
     struct Frame {
         source: *const std::ffi::c_char,
@@ -934,10 +864,7 @@ mod sampler {
     /// The VM interrupt while a sample is wanted: walks the running
     /// thread's stack, then runs mlua's interrupt (script timeout check,
     /// disarm).
-    pub(super) unsafe extern "C-unwind" fn sample_proc(
-        l: *mut ffi::lua_State,
-        gc: std::ffi::c_int,
-    ) {
+    pub(super) unsafe extern "C-unwind" fn sample_proc(l: *mut ffi::lua_State, gc: std::ffi::c_int) {
         let cb = ffi::lua_callbacks(l);
         let slot = slots().iter().find(|s| s.callbacks == cb as usize).cloned();
         let Some(slot) = slot else {
@@ -1004,20 +931,11 @@ mod sampler {
         let mut s = state();
         let kind = slot.kind();
         let root_script = current - 1;
-        let root = *s
-            .roots
-            .entry((kind, root_script))
-            .or_insert_with(|| u32::MAX);
+        let root = *s.roots.entry((kind, root_script)).or_insert_with(|| u32::MAX);
         let root = if root == u32::MAX {
             let func = intern_func(&mut s, b"", b"", 0, false, false, Some(root_script));
             let id = s.nodes.len() as u32;
-            s.nodes.push(Node {
-                func,
-                first_child: NONE,
-                next: NONE,
-                self_samples: 0,
-                total_samples: 0,
-            });
+            s.nodes.push(Node { func, first_child: NONE, next: NONE, self_samples: 0, total_samples: 0 });
             s.roots.insert((kind, root_script), id);
             id
         } else {
@@ -1027,11 +945,7 @@ mod sampler {
         s.nodes[node as usize].total_samples += 1;
         // Outermost frame first.
         for (i, f) in frames.iter().enumerate().rev() {
-            let src = if f.source.is_null() {
-                &b""[..]
-            } else {
-                std::ffi::CStr::from_ptr(f.source).to_bytes()
-            };
+            let src = if f.source.is_null() { &b""[..] } else { std::ffi::CStr::from_ptr(f.source).to_bytes() };
             let name = if f.cname_len > 0 {
                 &f.cname[..f.cname_len as usize]
             } else if f.name.is_null() {
@@ -1039,24 +953,13 @@ mod sampler {
             } else {
                 std::ffi::CStr::from_ptr(f.name).to_bytes()
             };
-            let func = intern_func(
-                &mut s,
-                src,
-                name,
-                f.line_defined.max(0) as u32,
-                f.native,
-                f.c,
-                None,
-            );
+            let func = intern_func(&mut s, src, name, f.line_defined.max(0) as u32, f.native, f.c, None);
             node = child(&mut s, node, func);
             s.nodes[node as usize].total_samples += 1;
             if i == 0 {
                 s.nodes[node as usize].self_samples += 1;
                 if f.current > 0 {
-                    *s.funcs[func as usize]
-                        .lines
-                        .entry(f.current as u32)
-                        .or_default() += 1;
+                    *s.funcs[func as usize].lines.entry(f.current as u32).or_default() += 1;
                 }
             }
         }
@@ -1077,27 +980,13 @@ mod sampler {
         }
         let id = s.nodes.len() as u32;
         let first = s.nodes[parent as usize].first_child;
-        s.nodes.push(Node {
-            func,
-            first_child: NONE,
-            next: first,
-            self_samples: 0,
-            total_samples: 0,
-        });
+        s.nodes.push(Node { func, first_child: NONE, next: first, self_samples: 0, total_samples: 0 });
         s.nodes[parent as usize].first_child = id;
         id
     }
 
     /// `script` set: the tree root for that resumed script.
-    pub(super) fn intern_func(
-        s: &mut State,
-        src: &[u8],
-        name: &[u8],
-        line: u32,
-        native: bool,
-        c: bool,
-        script: Option<Name>,
-    ) -> u32 {
+    pub(super) fn intern_func(s: &mut State, src: &[u8], name: &[u8], line: u32, native: bool, c: bool, script: Option<Name>) -> u32 {
         let (script_n, engine) = match script {
             Some(n) => (n, false),
             None if c => (s.names.get("[C]"), false),
@@ -1130,19 +1019,12 @@ mod sampler {
             return f;
         }
         let id = s.funcs.len() as u32;
-        s.funcs.push(Func {
-            script: script_n,
-            name: name_n,
-            line,
-            native,
-            engine,
-            c,
-            lines: HashMap::new(),
-        });
+        s.funcs.push(Func { script: script_n, name: name_n, line, native, engine, c, lines: HashMap::new() });
         s.func_index.insert((script_n, name_n, line), id);
         id
     }
 }
+
 
 // ------------------------------------------------------------------ exact
 
@@ -1237,11 +1119,7 @@ pub(crate) mod exact {
             let e = EPOCH.load(Relaxed);
             if self.epoch != e {
                 let cur = self.cur;
-                *self = Local {
-                    epoch: e,
-                    cur,
-                    ..Local::default()
-                };
+                *self = Local { epoch: e, cur, ..Local::default() };
             }
         }
 
@@ -1316,9 +1194,7 @@ pub(crate) mod exact {
 
         /// Ends the top frame of the current stack at `now`.
         fn finish_top(&mut self, now: u64) {
-            let Some(st) = self.stacks.get_mut(&self.cur) else {
-                return;
-            };
+            let Some(st) = self.stacks.get_mut(&self.cur) else { return };
             let Some(f) = st.frames.pop() else { return };
             let total = now.saturating_sub(f.start);
             let self_ = total.saturating_sub(f.child);
@@ -1339,21 +1215,13 @@ pub(crate) mod exact {
         /// Frames at `depth` or deeper whose return the hook never saw
         /// (errors unwound them): end them now.
         fn unwind_to(&mut self, depth: i32, now: u64) {
-            while self
-                .stacks
-                .get(&self.cur)
-                .and_then(|s| s.frames.last())
-                .is_some_and(|f| f.depth >= depth)
-            {
+            while self.stacks.get(&self.cur).and_then(|s| s.frames.last()).is_some_and(|f| f.depth >= depth) {
                 self.finish_top(now);
             }
         }
 
         fn top_node(&self) -> Option<u32> {
-            self.stacks
-                .get(&self.cur)
-                .and_then(|s| s.frames.last())
-                .map(|f| f.node)
+            self.stacks.get(&self.cur).and_then(|s| s.frames.last()).map(|f| f.node)
         }
 
         fn flush(&mut self) {
@@ -1387,21 +1255,8 @@ pub(crate) mod exact {
             }
             let new = |s: &mut State, func: u32, parent: u32| {
                 let id = s.xnodes.len() as u32;
-                let next = if parent == NONE {
-                    NONE
-                } else {
-                    s.xnodes[parent as usize].first_child
-                };
-                s.xnodes.push(XNode {
-                    func,
-                    parent,
-                    first_child: NONE,
-                    next,
-                    calls: 0,
-                    total_ns: 0,
-                    self_ns: 0,
-                    max_ns: 0,
-                });
+                let next = if parent == NONE { NONE } else { s.xnodes[parent as usize].first_child };
+                s.xnodes.push(XNode { func, parent, first_child: NONE, next, calls: 0, total_ns: 0, self_ns: 0, max_ns: 0 });
                 if parent != NONE {
                     s.xnodes[parent as usize].first_child = id;
                 }
@@ -1449,10 +1304,7 @@ pub(crate) mod exact {
         LOCAL.with(|l| {
             let mut l = l.borrow_mut();
             l.check_epoch();
-            let prev = Prev {
-                cur: l.cur,
-                pending_root: l.pending_root,
-            };
+            let prev = Prev { cur: l.cur, pending_root: l.pending_root };
             l.switch(th, now_ns());
             l.pending_root = script.map(|n| l.root(kind, n));
             prev
@@ -1479,20 +1331,8 @@ pub(crate) mod exact {
     }
 
     /// The function behind a hook event (cached by key and name pointer).
-    unsafe fn func(
-        l: &mut Local,
-        state: *mut ffi::lua_State,
-        event: c_int,
-        key: *const c_void,
-        name: *const c_char,
-    ) -> u32 {
-        let cstr = |p: *const c_char| {
-            if p.is_null() {
-                &b""[..]
-            } else {
-                std::ffi::CStr::from_ptr(p).to_bytes()
-            }
-        };
+    unsafe fn func(l: &mut Local, state: *mut ffi::lua_State, event: c_int, key: *const c_void, name: *const c_char) -> u32 {
+        let cstr = |p: *const c_char| if p.is_null() { &b""[..] } else { std::ffi::CStr::from_ptr(p).to_bytes() };
         // C names can come from a reused buffer and Rust callbacks share one
         // C trampoline: key C functions by their name's text.
         let k = if event == 2 {
@@ -1508,38 +1348,14 @@ pub(crate) mod exact {
         }
         let f = if event == 2 {
             let n = cstr(name);
-            sampler::intern_func(
-                &mut super::state(),
-                b"",
-                if n.is_empty() { b"?" } else { n },
-                0,
-                false,
-                true,
-                None,
-            )
+            sampler::intern_func(&mut super::state(), b"", if n.is_empty() { b"?" } else { n }, 0, false, true, None)
         } else {
             let mut ar: ffi::lua_Debug = std::mem::zeroed();
             if ffi::lua_getinfo(state, 0, c"snN".as_ptr(), &mut ar) == 0 {
-                return sampler::intern_func(
-                    &mut super::state(),
-                    b"?",
-                    b"?",
-                    0,
-                    false,
-                    false,
-                    None,
-                );
+                return sampler::intern_func(&mut super::state(), b"?", b"?", 0, false, false, None);
             }
             let native = ar.userdata as usize & 1 != 0;
-            sampler::intern_func(
-                &mut super::state(),
-                cstr(ar.source),
-                cstr(ar.name),
-                ar.linedefined.max(0) as u32,
-                native,
-                false,
-                None,
-            )
+            sampler::intern_func(&mut super::state(), cstr(ar.source), cstr(ar.name), ar.linedefined.max(0) as u32, native, false, None)
         };
         if l.funcs.len() > 1 << 16 {
             l.funcs.clear();
@@ -1548,21 +1364,14 @@ pub(crate) mod exact {
         f
     }
 
-    unsafe extern "C" fn hook(
-        state: *mut ffi::lua_State,
-        event: c_int,
-        key: *const c_void,
-        name: *const c_char,
-    ) {
+    unsafe extern "C" fn hook(state: *mut ffi::lua_State, event: c_int, key: *const c_void, name: *const c_char) {
         if FLAGS.load(Relaxed) & EXACT == 0 {
             return;
         }
         let now = now_ns();
         let depth = ffi::lua_stackdepth(state);
         let _ = LOCAL.try_with(|l| {
-            let Ok(mut l) = l.try_borrow_mut() else {
-                return;
-            };
+            let Ok(mut l) = l.try_borrow_mut() else { return };
             let l = &mut *l;
             l.check_epoch();
             let lp = state as usize;
@@ -1580,20 +1389,11 @@ pub(crate) mod exact {
                     let parent = l.top_node().or(hint).or(l.pending_root);
                     let Some(parent) = parent else { return };
                     let node = l.child(parent, f);
-                    l.stacks.entry(lp).or_default().frames.push(XFrame {
-                        node,
-                        start: now,
-                        child: 0,
-                        depth,
-                    });
+                    l.stacks.entry(lp).or_default().frames.push(XFrame { node, start: now, child: 0, depth });
                 }
                 _ => {
                     l.unwind_to(depth + 1, now);
-                    if l.stacks
-                        .get(&lp)
-                        .and_then(|s| s.frames.last())
-                        .is_some_and(|f| f.depth == depth)
-                    {
+                    if l.stacks.get(&lp).and_then(|s| s.frames.last()).is_some_and(|f| f.depth == depth) {
                         l.finish_top(now);
                     }
                     if l.stacks.get(&lp).is_some_and(|s| s.frames.is_empty()) {
@@ -1826,10 +1626,7 @@ pub fn snapshot() -> Snapshot {
         let g = state();
         let t0 = Instant::now();
         let copy = State {
-            names: Names {
-                list: g.names.list.clone(),
-                index: HashMap::new(),
-            },
+            names: Names { list: g.names.list.clone(), index: HashMap::new() },
             funcs: g.funcs.clone(),
             func_index: HashMap::new(),
             nodes: g.nodes.clone(),
@@ -1866,8 +1663,7 @@ fn snapshot_of(s: &State) -> Snapshot {
     let recorded = s.rec_elapsed + s.rec_started.map(|t| t.elapsed()).unwrap_or_default();
 
     // Exact self ns per (vm, script): scales the sampled tree.
-    let exact_self: HashMap<(VmKind, Name), u64> =
-        s.scripts.iter().map(|(k, v)| (*k, v.acc.self_ns)).collect();
+    let exact_self: HashMap<(VmKind, Name), u64> = s.scripts.iter().map(|(k, v)| (*k, v.acc.self_ns)).collect();
 
     let mut scripts: Vec<ScriptRow> = s
         .scripts
@@ -1875,11 +1671,7 @@ fn snapshot_of(s: &State) -> Snapshot {
         .map(|(&(vm, n), st)| {
             let (activity, rate) = st.window.last_second(sec);
             let frames = s.vms.get(&vm).map(|v| v.frames).unwrap_or(0).max(1);
-            let samples = s
-                .roots
-                .get(&(vm, n))
-                .map(|&r| s.nodes[r as usize].total_samples)
-                .unwrap_or(0);
+            let samples = s.roots.get(&(vm, n)).map(|&r| s.nodes[r as usize].total_samples).unwrap_or(0);
             let mut entries: Vec<EntryRow> = st
                 .entries
                 .iter()
@@ -1916,11 +1708,7 @@ fn snapshot_of(s: &State) -> Snapshot {
             }
         })
         .collect();
-    scripts.sort_by(|a, b| {
-        b.self_ms
-            .total_cmp(&a.self_ms)
-            .then(b.heap_bytes.cmp(&a.heap_bytes))
-    });
+    scripts.sort_by(|a, b| b.self_ms.total_cmp(&a.self_ms).then(b.heap_bytes.cmp(&a.heap_bytes)));
 
     // Trees, depth-first, children heaviest first; per-function totals
     // (a recursive function counts once per path in its total).
@@ -2106,9 +1894,7 @@ fn snapshot_of(s: &State) -> Snapshot {
         })
         .collect();
     functions.sort_by(|a, b| {
-        (b.self_ms + b.exact_self_ms)
-            .total_cmp(&(a.self_ms + a.exact_self_ms))
-            .then(b.self_samples.cmp(&a.self_samples))
+        (b.self_ms + b.exact_self_ms).total_cmp(&(a.self_ms + a.exact_self_ms)).then(b.self_samples.cmp(&a.self_samples))
     });
 
     let mut markers: Vec<MarkerRow> = s
@@ -2134,24 +1920,14 @@ fn snapshot_of(s: &State) -> Snapshot {
             frames: v.frames,
             heap_bytes: v.heap_total,
             heap_engine_bytes: v.heap_other,
-            script_ms: s
-                .scripts
-                .iter()
-                .filter(|(k, _)| k.0 == vm)
-                .map(|(_, st)| ms(st.acc.self_ns))
-                .sum(),
+            script_ms: s.scripts.iter().filter(|(k, _)| k.0 == vm).map(|(_, st)| ms(st.acc.self_ns)).sum(),
         })
         .collect();
     vms.sort_by_key(|v| v.vm);
 
     Snapshot {
         work_unit: PROFILE_WORK.load(Relaxed).then(|| {
-            if cfg!(windows) {
-                "cycles"
-            } else {
-                "instructions"
-            }
-            .to_owned()
+            if cfg!(windows) { "cycles" } else { "instructions" }.to_owned()
         }),
         live: live_stats(),
         recording: recording(),
@@ -2192,11 +1968,7 @@ impl Snapshot {
             } else if n.c {
                 format!("[C] {}", if n.name.is_empty() { "?" } else { &n.name })
             } else {
-                let name = if n.name.is_empty() {
-                    "<anonymous>"
-                } else {
-                    &n.name
-                };
+                let name = if n.name.is_empty() { "<anonymous>" } else { &n.name };
                 format!("{name} ({}:{})", n.script, n.line)
             };
             path.push(label.replace(';', ","));
@@ -2257,10 +2029,7 @@ pub fn bench_report() -> Option<serde_json::Value> {
 /// Writes `OUT.json` (snapshot) and `OUT.folded` (folded stacks).
 pub fn write_capture(out: &std::path::Path) -> std::io::Result<()> {
     let snap = snapshot();
-    std::fs::write(
-        out.with_extension("json"),
-        serde_json::to_string_pretty(&snap.to_json()).unwrap_or_default(),
-    )?;
+    std::fs::write(out.with_extension("json"), serde_json::to_string_pretty(&snap.to_json()).unwrap_or_default())?;
     std::fs::write(out.with_extension("folded"), snap.folded())?;
     if !snap.exact_tree.is_empty() {
         std::fs::write(out.with_extension("exact.folded"), snap.folded_exact())?;

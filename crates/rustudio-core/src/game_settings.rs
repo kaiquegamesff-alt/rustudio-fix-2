@@ -20,16 +20,11 @@ pub struct GameSettings {
 }
 
 fn path() -> std::path::PathBuf {
-    crate::paths::config()
-        .join("rustudio")
-        .join("game-settings.json")
+    crate::paths::config().join("rustudio").join("game-settings.json")
 }
 
 pub fn load() -> GameSettings {
-    std::fs::read_to_string(path())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
 /// Changes the saved settings (read, change, write back).
@@ -77,22 +72,12 @@ mod tests {
 
     #[test]
     fn round_trips_and_builds_the_client_lua() {
-        let s = GameSettings {
-            volume: Some(0.2),
-            sensitivity: Some(0.37),
-            inverted: Some(true),
-        };
+        let s = GameSettings { volume: Some(0.2), sensitivity: Some(0.37), inverted: Some(true) };
         let back: GameSettings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
         // Older / partial files load with the rest unset.
         let partial: GameSettings = serde_json::from_str(r#"{"volume":0.3}"#).unwrap();
-        assert_eq!(
-            partial,
-            GameSettings {
-                volume: Some(0.3),
-                ..Default::default()
-            }
-        );
+        assert_eq!(partial, GameSettings { volume: Some(0.3), ..Default::default() });
         let ugs = "UserSettings():GetService(\"UserGameSettings\")";
         assert_eq!(
             s.client_lua(),

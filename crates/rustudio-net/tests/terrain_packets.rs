@@ -121,11 +121,7 @@ fn apply_chunks(
         let scale = 1i32 << chunk.lod;
         let mut index = 0i32;
         for run in chunk.runs {
-            let water = if run.material > 1 && run.occupancy != 255 {
-                run.water
-            } else {
-                0
-            };
+            let water = if run.material > 1 && run.occupancy != 255 { run.water } else { 0 };
             for cell in index..index + i32::from(run.length) {
                 let bx = (cell % edge) * scale;
                 let by = (cell / (edge * edge)) * scale;
@@ -136,9 +132,7 @@ fn apply_chunks(
                             let local = [bx + dx, by + dy, bz + dz];
                             if chunk.boxes.is_empty()
                                 || chunk.boxes.iter().any(|(min, max)| {
-                                    (0..3).all(|a| {
-                                        (i32::from(min[a])..i32::from(max[a])).contains(&local[a])
-                                    })
+                                    (0..3).all(|a| (i32::from(min[a])..i32::from(max[a])).contains(&local[a]))
                                 })
                             {
                                 let pos = [
@@ -235,9 +229,7 @@ fn corpus_terrain_packets_decode_and_match_studio_counts() {
     };
     assert_eq!(id, 0x2f86);
     assert_eq!(chunks.len(), 2);
-    assert!(chunks
-        .iter()
-        .all(|c| c.mode == Some(2) && c.lod == 3 && c.runs.is_empty()));
+    assert!(chunks.iter().all(|c| c.mode == Some(2) && c.lod == 3 && c.runs.is_empty()));
     apply_chunks(&mut grid, &mut lods, chunks);
 
     let (counts_after, occ_after) = summarize_battery_region(&grid);
@@ -321,8 +313,6 @@ fn terrain_boxes_are_a_start_and_an_end() {
     dec.decode_frame(0x81, &[0, 0, 0, 0, 0, 0, 0]);
     let ops = dec.decode_frame(frame[0], &frame[1..]);
     assert!(dec.errors.is_empty(), "{:?}", dec.errors);
-    let [RepOp::Terrain { chunks, .. }] = ops.as_slice() else {
-        panic!("{ops:?}")
-    };
+    let [RepOp::Terrain { chunks, .. }] = ops.as_slice() else { panic!("{ops:?}") };
     assert_eq!(chunks[0].boxes, [([4, 0, 14], [8, 6, 16])]);
 }

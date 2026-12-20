@@ -306,18 +306,10 @@ impl UiTheme {
         apply_color("warn", &c.warn, &mut theme.warn);
         apply_color("error", &c.error, &mut theme.error);
         apply_color("success", &c.success, &mut theme.success);
-        apply_color(
-            "selection_text",
-            &c.selection_text,
-            &mut theme.selection_text,
-        );
+        apply_color("selection_text", &c.selection_text, &mut theme.selection_text);
         apply_color("on_accent", &c.on_accent, &mut theme.on_accent);
         apply_color("device_bar_bg", &c.device_bar_bg, &mut theme.device_bar_bg);
-        apply_color(
-            "device_pill_bg",
-            &c.device_pill_bg,
-            &mut theme.device_pill_bg,
-        );
+        apply_color("device_pill_bg", &c.device_pill_bg, &mut theme.device_pill_bg);
         apply_color(
             "device_pill_open_bg",
             &c.device_pill_open_bg,
@@ -343,11 +335,7 @@ impl UiTheme {
             &c.device_bezel_feature,
             &mut theme.device_bezel_feature,
         );
-        apply_color(
-            "device_chip_bg",
-            &c.device_chip_bg,
-            &mut theme.device_chip_bg,
-        );
+        apply_color("device_chip_bg", &c.device_chip_bg, &mut theme.device_chip_bg);
 
         // Derive floating toast defaults from the theme's own surface, text,
         // border, and highest-contrast interactive color unless overridden.
@@ -512,8 +500,7 @@ impl UiTheme {
             keys.sort();
             for key in keys {
                 let row = &self.studio_style_guide[key];
-                let items: Vec<String> =
-                    row.iter().map(|c| format!("\"{}\"", c.to_hex())).collect();
+                let items: Vec<String> = row.iter().map(|c| format!("\"{}\"", c.to_hex())).collect();
                 let _ = writeln!(out, "{} = [{}]", toml_key(key), items.join(", "));
             }
         }
@@ -679,10 +666,7 @@ mod tests {
     fn hex_parsing_formats() {
         assert_eq!(Rgba::parse_hex("#191a1f").unwrap(), Rgba::rgb(25, 26, 31));
         assert_eq!(Rgba::parse_hex("fff").unwrap(), Rgba::rgb(255, 255, 255));
-        assert_eq!(
-            Rgba::parse_hex("#0f8c").unwrap(),
-            Rgba::rgba(0, 255, 136, 204)
-        );
+        assert_eq!(Rgba::parse_hex("#0f8c").unwrap(), Rgba::rgba(0, 255, 136, 204));
         assert_eq!(
             Rgba::parse_hex("#11223344").unwrap(),
             Rgba::rgba(0x11, 0x22, 0x33, 0x44)

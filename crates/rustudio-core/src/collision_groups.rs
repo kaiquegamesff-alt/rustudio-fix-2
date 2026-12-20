@@ -53,10 +53,7 @@ pub fn shared() -> Shared {
 /// it has none), as Studio's Play starts from the place's groups.
 pub fn shared_from_place(doc: &crate::doc::Document) -> Shared {
     let mut groups = CollisionGroups::default();
-    if let Some(rbx_dom_weak::types::Variant::BinaryString(data)) = doc
-        .workspace()
-        .and_then(|w| doc.prop(w, "CollisionGroupData"))
-    {
+    if let Some(rbx_dom_weak::types::Variant::BinaryString(data)) = doc.workspace().and_then(|w| doc.prop(w, "CollisionGroupData")) {
         groups.load_data(data.as_ref());
     }
     Arc::new(Mutex::new(groups))
@@ -113,41 +110,25 @@ impl CollisionGroups {
     /// count, then per group its id, the byte size of its mask (4), the mask
     /// (u32 LE, bit i set: collides with group i), a name length byte and
     /// the name [verified: Studio 0.748 `CollisionGroups::decodeBinaryString`
-    /// @0x1002671ec; a game server's 13 groups decode so]. Unreadable data
+    /// ; a game server's 13 groups decode so]. Unreadable data
     /// leaves the table as it was.
     pub fn load_data(&mut self, data: &[u8]) -> bool {
-        let Some(&count) = data.get(1) else {
-            return false;
-        };
+        let Some(&count) = data.get(1) else { return false };
         let mut groups: Vec<(usize, u32, String)> = Vec::with_capacity(usize::from(count));
         let mut at = 2;
         for _ in 0..count {
-            let (Some(&id), Some(&mask_len)) = (data.get(at), data.get(at + 1)) else {
-                return false;
-            };
-            let mask = data
-                .get(at + 2..at + 6)
-                .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            let (Some(&id), Some(&mask_len)) = (data.get(at), data.get(at + 1)) else { return false };
+            let mask = data.get(at + 2..at + 6).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
             let name_at = at + 2 + usize::from(mask_len);
-            let Some(&name_len) = data.get(name_at) else {
-                return false;
-            };
-            let Some(name) = data.get(name_at + 1..name_at + 1 + usize::from(name_len)) else {
-                return false;
-            };
+            let Some(&name_len) = data.get(name_at) else { return false };
+            let Some(name) = data.get(name_at + 1..name_at + 1 + usize::from(name_len)) else { return false };
             if usize::from(id) >= MAX_GROUPS {
                 return false;
             }
-            groups.push((
-                usize::from(id),
-                mask,
-                String::from_utf8_lossy(name).into_owned(),
-            ));
+            groups.push((usize::from(id), mask, String::from_utf8_lossy(name).into_owned()));
             at = name_at + 1 + usize::from(name_len);
         }
-        let Some(top) = groups.iter().map(|g| g.0).max() else {
-            return false;
-        };
+        let Some(top) = groups.iter().map(|g| g.0).max() else { return false };
         // (an id no group holds keeps an empty name, which no script can use)
         let mut names = vec![String::new(); top + 1];
         for (id, _, name) in &groups {
@@ -239,11 +220,7 @@ impl CollisionGroups {
     /// (membership, filter) bits for a part in `group` (an unregistered
     /// name counts as Default, as Roblox treats it).
     pub fn bits(&self, group: &str) -> (u32, u32) {
-        let name = if self.is_registered(group) {
-            group
-        } else {
-            DEFAULT
-        };
+        let name = if self.is_registered(group) { group } else { DEFAULT };
         let me = self.id(name).unwrap_or(0);
         let mut filter = 0u32;
         for (i, other) in self.names.iter().enumerate() {
@@ -264,16 +241,11 @@ mod tests {
         let mut g = CollisionGroups::default();
         assert!(g.register("WeaponRay").is_ok());
         assert!(g.register("PlayerClip").is_ok());
-        assert!(g
-            .register("PlayerClip")
-            .unwrap_err()
-            .contains("already exists"));
+        assert!(g.register("PlayerClip").unwrap_err().contains("already exists"));
         assert!(g.register("Default").unwrap_err().contains("Default"));
         assert!(g.register("").is_err());
         assert!(g.register(&"x".repeat(101)).is_err());
-        assert!(g
-            .set_collidable_checked("WeaponRay", "Nope", false)
-            .is_err());
+        assert!(g.set_collidable_checked("WeaponRay", "Nope", false).is_err());
         g.set_collidable("WeaponRay", "PlayerClip", false);
         assert!(!g.collidable("PlayerClip", "WeaponRay"));
         assert!(g.collidable("WeaponRay", "Default"));
@@ -298,12 +270,7 @@ mod tests {
     #[test]
     fn workspace_collision_group_data_loads() {
         let mut data = vec![1, 4];
-        for (id, mask, name) in [
-            (0u8, 0xffffeff5u32, "Default"),
-            (1, 0xffffee6c, "Ignore"),
-            (5, 0xffffee2f, "Player"),
-            (6, 0xffffe20f, "Corpse"),
-        ] {
+        for (id, mask, name) in [(0u8, 0xffffeff5u32, "Default"), (1, 0xffffee6c, "Ignore"), (5, 0xffffee2f, "Player"), (6, 0xffffe20f, "Corpse")] {
             data.extend_from_slice(&[id, 4]);
             data.extend_from_slice(&mask.to_le_bytes());
             data.push(name.len() as u8);

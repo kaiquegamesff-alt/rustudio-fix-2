@@ -1,18 +1,11 @@
 //! State and input shared by Studio and the standalone player.
 
+use std::collections::HashMap;
 use egui::Key;
 use glam::Vec3;
-use rbx_dom_weak::{
-    types::{Ref, Variant},
-    InstanceBuilder,
-};
-use rustudio_core::{
-    doc::{self, Document},
-    log::{tee_log, Level, LogLine},
-    mech,
-};
+use rbx_dom_weak::{InstanceBuilder, types::{Ref, Variant}};
+use rustudio_core::{doc::{self, Document}, log::{Level, LogLine, tee_log}, mech};
 use rustudio_render::{camera::Camera, render::Renderer, scene::Scene};
-use std::collections::HashMap;
 
 /// A device without a keyboard or mouse that was given one (Device Simulator).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -78,6 +71,10 @@ pub struct Game {
     /// single-viewport hosts (`rustudio-player` and `--no-ui`).
     pub allow_multi_window: bool,
     pub game_cursor_hidden: bool,
+    /// Client ID that hid the main OS window cursor from an in-app `Tab::PlayClient`.
+    pub client_main_cursor_hidden: Option<u64>,
+    /// Cursor grab held on the main OS window by an in-app `Tab::PlayClient`.
+    pub client_main_grab: Option<(u64, crate::game_view::LookGrab)>,
     /// Cursor commands sent, newest last (the self-test checks them).
     pub cursor_log: Vec<String>,
     /// Test Here: the character's first spawn point (the camera's position).
@@ -98,6 +95,10 @@ pub struct Game {
     pub(crate) touch_gpe: HashMap<u32, bool>,
     /// Native multi-touch tracker for real touchscreens (mobile web / Android).
     pub multi_touch: crate::touch::MultiTouchTracker,
+    /// Which multi-window client (`ClientWindowState::client_id`) currently
+    /// owns active touches in `multi_touch` / `touch`, so switching focus
+    /// cancels held fingers on that client before clearing shared state.
+    pub(crate) touch_window_owner: Option<u64>,
     pub(crate) multi_touch_active_frame: bool,
     pub(crate) multi_touch_frame_events: Vec<(crate::touch::TouchEvent, bool)>,
     /// Native hotbar slot captured by an active touch finger (`touch_id -> (start_slot, cur_pos)`).
@@ -184,11 +185,7 @@ pub struct Game {
     pub terrain_tris: usize,
     /// The terrain as last drawn (document id, Terrain, voxels), so an edit
     /// re-meshes only the chunks it changed (round 21).
-    pub terrain_drawn: Option<(
-        u64,
-        rbx_dom_weak::types::Ref,
-        rustudio_core::terrain::Voxels,
-    )>,
+    pub terrain_drawn: Option<(u64, rbx_dom_weak::types::Ref, rustudio_core::terrain::Voxels)>,
     /// Length + FNV-1a hash of the last decoded `Terrain.SmoothGrid` bytes so
     /// Edit ↔ Play switches with identical terrain skip re-decoding `Voxels`.
     pub terrain_grid_sig: Option<(usize, u64)>,
@@ -226,7 +223,7 @@ pub struct Game {
     pub lighting: crate::game_view::LightingState,
     /// The 3D view rendered at this many pixels instead of its panel's
     /// (camera aspect from it; drawn scaled into the panel): self-test
-    /// steps that compare with a Studio capture at Studio's view size.
+    /// steps that compare with a Studio capture 's view size.
     pub view_render_size: Option<[u32; 2]>,
     /// Extra 3D adornments for this frame (Team Create collaborator camera gizmos).
     pub extra_adorn: Vec<rustudio_render::adorn::AdornDraw>,
@@ -307,9 +304,7 @@ impl Game {
             return true;
         }
         #[cfg(target_os = "android")]
-        if rustudio_core::android_ffi::is_chromeos()
-            && !rustudio_core::rustudio_settings::mobile_ui()
-        {
+        if rustudio_core::android_ffi::is_chromeos() && !rustudio_core::rustudio_settings::mobile_ui() {
             return false;
         }
         #[cfg(target_os = "ios")]
@@ -360,10 +355,7 @@ impl Game {
             }
             None => Default::default(),
         };
-        if (d.simulated || self.native_touch_mode())
-            && !(d.flags.keyboard && d.flags.mouse)
-            && self.input_flip != InputFlip::None
-        {
+        if (d.simulated || self.native_touch_mode()) && !(d.flags.keyboard && d.flags.mouse) && self.input_flip != InputFlip::None {
             d.flip = true;
             d.flags.keyboard = true;
             d.flags.mouse = true;
@@ -394,19 +386,29 @@ impl Game {
         d
     }
 
-    /// Touch mode: Play on a simulated touch device without a mouse (phones,
-    /// tablets, the TV), or natively on a real mobile touchscreen.
-    pub fn touch_mode(&self) -> bool {
+    /// Touch mode for a Client viewport (including multi-window `ClientWindowState`
+    /// viewports where `s.showing == Side::Server`).
+    pub fn client_touch_mode(&self) -> bool {
         let sim_touch = self
             .device
             .as_ref()
             .map(|v| v.device.flags())
             .is_some_and(|f| f.touch && !f.mouse);
         (sim_touch || self.native_touch_mode())
-            && self.play.as_ref().is_some_and(|s| {
-                s.mode == rustudio_engine::runtime::RunMode::Play
-                    && s.showing == rustudio_engine::runtime::Side::Client
-            })
+            && self
+                .play
+                .as_ref()
+                .is_some_and(|s| s.mode == rustudio_engine::runtime::RunMode::Play)
+    }
+
+    /// Touch mode: Play on a simulated touch device without a mouse (phones,
+    /// tablets, the TV), or natively on a real mobile touchscreen.
+    pub fn touch_mode(&self) -> bool {
+        self.client_touch_mode()
+            && self
+                .play
+                .as_ref()
+                .is_some_and(|s| s.showing == rustudio_engine::runtime::Side::Client)
     }
 
     /// The device screen's centre and extent in GUI coordinates (the
@@ -414,10 +416,7 @@ impl Game {
     pub fn touch_frame(&self) -> Option<(egui::Pos2, egui::Rect)> {
         if let Some(v) = self.device.as_ref() {
             let o = egui::vec2(-v.safe.left, -v.safe.top - mech::GUI_TOP_INSET);
-            let screen = egui::Rect::from_min_size(
-                egui::Pos2::ZERO + o,
-                egui::vec2(v.logical[0], v.logical[1]),
-            );
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO + o, egui::vec2(v.logical[0], v.logical[1]));
             Some((screen.center(), screen))
         } else if self.native_touch_mode() {
             let [l, t, _, _] = self.active_native_safe_insets(self.viewport_rect);
@@ -442,10 +441,7 @@ impl Game {
             }
             None => {
                 let [l, t, _, _] = self.active_native_safe_insets(self.viewport_rect);
-                [
-                    p.x - self.viewport_rect.min.x - l,
-                    p.y - self.viewport_rect.min.y - t,
-                ]
+                [p.x - self.viewport_rect.min.x - l, p.y - self.viewport_rect.min.y - t]
             }
         }
     }
@@ -458,16 +454,10 @@ impl Game {
             // before automatic_quality below takes its first level.
             let caps = rustudio_render::gpu_caps::GpuCaps::of_adapter(&rs.adapter, &rs.device);
             gpu_name = Some(caps.name.clone());
-            rustudio_core::rustudio_settings::set_weak_gpu(
-                rustudio_render::gpu_caps::decide_lowend(&caps),
-            );
+            rustudio_core::rustudio_settings::set_weak_gpu(rustudio_render::gpu_caps::decide_lowend(&caps));
             // The driver's pipeline cache from the last run, before the
             // first pipelines are made (pipeline_cache.rs).
-            rustudio_render::pipeline_cache::init(
-                &rs.device,
-                &rs.adapter.get_info(),
-                rustudio_core::assets::cache_dir(),
-            );
+            rustudio_render::pipeline_cache::init(&rs.device, &rs.adapter.get_info(), rustudio_core::assets::cache_dir());
             Renderer::with_caps_boxed(&rs.device, &rs.queue, &caps)
         });
         let automatic_quality = match gpu_name.as_deref() {
@@ -477,7 +467,7 @@ impl Game {
         Self {
             phys: Default::default(),
             fullscreen: false,
-            keep_game_settings: true,
+            keep_game_settings: !cfg!(test),
             default_player_scripts: true,
             log_cleared: false,
             log_drained: 0,
@@ -503,6 +493,8 @@ impl Game {
             play_shows_client: true,
             allow_multi_window: true,
             game_cursor_hidden: false,
+            client_main_cursor_hidden: None,
+            client_main_grab: None,
             cursor_log: Vec::new(),
             play_here: None,
             viewport_rect: egui::Rect::NOTHING,
@@ -512,6 +504,7 @@ impl Game {
             touch: Default::default(),
             touch_gpe: HashMap::new(),
             multi_touch: Default::default(),
+            touch_window_owner: None,
             multi_touch_active_frame: false,
             multi_touch_frame_events: Vec::new(),
             hotbar_touch_slot: std::collections::HashMap::new(),
@@ -600,13 +593,7 @@ fn timestamp() -> String {
         .map(|t| t.with_timezone(&chrono::Local).offset().local_minus_utc())
         .unwrap_or(0);
     let s = ((ms / 1000) as i64 + offset as i64).rem_euclid(86_400) as u64;
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
-        s / 3600,
-        (s / 60) % 60,
-        s % 60,
-        ms % 1000
-    )
+    format!("{:02}:{:02}:{:02}.{:03}", s / 3600, (s / 60) % 60, s % 60, ms % 1000)
 }
 
 impl Game {
@@ -653,20 +640,12 @@ impl Game {
     /// menu, and no editor shortcut (F5, Shift+F5, F8) comes first.
     pub fn game_keys(&mut self, ctx: &egui::Context, no_ui: bool) {
         if self.play_game_input() {
-            let core_scripts = self
-                .play
-                .as_ref()
-                .is_some_and(|s| s.game.core_scripts_active);
+            let core_scripts = self.play.as_ref().is_some_and(|s| s.game.core_scripts_active);
             let esc = ctx.input(|i| {
                 i.events.iter().any(|e| {
                     matches!(
                         e,
-                        egui::Event::Key {
-                            key: Key::Escape,
-                            pressed: true,
-                            repeat: false,
-                            ..
-                        }
+                        egui::Event::Key { key: Key::Escape, pressed: true, repeat: false, .. }
                     )
                 })
             });
@@ -697,9 +676,7 @@ impl Game {
                             pressed: true,
                             repeat: false,
                             ..
-                        } if (core_scripts && !textbox_focused && self.show_core_gui)
-                            || physical_key.unwrap_or(*key) != Key::Escape =>
-                        {
+                        } if (core_scripts && !textbox_focused && self.show_core_gui) || physical_key.unwrap_or(*key) != Key::Escape => {
                             Some(physical_key.unwrap_or(*key))
                         }
                         _ => None,
@@ -713,14 +690,9 @@ impl Game {
             // (The virtual controller takes every key while it's on.)
             let mods = ctx.input(|i| i.modifiers);
             let pressed = |on: bool, was: bool| on && !was;
-            let mod_down = pressed(mods.alt, self.mods_prev.alt)
-                || pressed(mods.shift, self.mods_prev.shift)
-                || pressed(mods.ctrl, self.mods_prev.ctrl);
+            let mod_down = pressed(mods.alt, self.mods_prev.alt) || pressed(mods.shift, self.mods_prev.shift) || pressed(mods.ctrl, self.mods_prev.ctrl);
             self.mods_prev = mods;
-            let can_flip = self
-                .device
-                .as_ref()
-                .is_some_and(|v| !v.device.flags().keyboard)
+            let can_flip = self.device.as_ref().is_some_and(|v| !v.device.flags().keyboard)
                 || self.native_touch_mode();
             if (!taps.is_empty() || mod_down) && !self.controller_on && can_flip {
                 self.input_flip = InputFlip::Key;
@@ -733,9 +705,7 @@ impl Game {
                     if !processed && !core_scripts && !self.controller_on {
                         s.game.hotbar_taps.extend(taps.iter().copied());
                     }
-                    s.game
-                        .key_taps
-                        .extend(taps.into_iter().map(|k| (k, processed)));
+                    s.game.key_taps.extend(taps.into_iter().map(|k| (k, processed)));
                 }
             }
             // No UI: the menu has Escape first, and UserInputService hears it
@@ -806,8 +776,7 @@ pub trait GameHost {
         &self,
         _old: &HashMap<Ref, rustudio_engine::gui::GuiBox>,
         _new: &mut HashMap<Ref, rustudio_engine::gui::GuiBox>,
-    ) {
-    }
+    ) {}
     fn end_test(&mut self, value: String, log: &[LogLine]) {
         rustudio_engine::runtime::domains::testing::report_test_run(&value, log);
     }
@@ -818,11 +787,7 @@ impl GameHost for () {}
 impl Game {
     pub fn poll_assets(&mut self) {
         for (err, m) in rustudio_core::studio_content::take_messages() {
-            if err {
-                self.error(m)
-            } else {
-                self.info(m)
-            }
+            if err { self.error(m) } else { self.info(m) }
         }
         self.assets.set_client(self.account.shared_client());
         // --fixed-dt: last frame's downloads land now, not whenever (crates/rustudio-core/src/sim_clock.rs).
@@ -858,6 +823,11 @@ impl Game {
             self.wrap_gen = wrap_gen;
             self.asset_gen += 1;
         }
+        let skin_gen = rustudio_render::skin::base_generation();
+        if skin_gen != self.skin_gen {
+            self.skin_gen = skin_gen;
+            self.asset_gen += 1;
+        }
         // Web Studio background packs (`studio-extra`, `studio-coreui`, CDN zips)
         // stream files into the in-memory VFS after frame 1.
         let vfs_gen = rustudio_core::studio_vfs::generation();
@@ -877,14 +847,9 @@ impl Game {
 
     pub fn play_step(&self, dt: f32) -> f32 {
         #[allow(unused_mut)]
-        let mut step = self
-            .fixed_dt
-            .unwrap_or_else(|| crate::run_harness::frame_grid(dt));
+        let mut step = self.fixed_dt.unwrap_or_else(|| crate::run_harness::frame_grid(dt));
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(fixed) = self
-            .fixed_dt
-            .filter(|_| std::env::var_os("RUSTUDIO_GAME_CLOCK").is_some())
-        {
+        if let Some(fixed) = self.fixed_dt.filter(|_| std::env::var_os("RUSTUDIO_GAME_CLOCK").is_some()) {
             step += rustudio_engine::runtime::take_game_clock_spent(1.0 / fixed);
         }
         step
@@ -933,9 +898,7 @@ impl Game {
         self.cam.focus = focus
             .filter(|f| f.is_finite())
             .unwrap_or(xf.pos + look * 20.0);
-        if let Some(fov) =
-            cam.and_then(|c| rustudio_core::doc::f32_of(self.doc.prop(c, "FieldOfView")))
-        {
+        if let Some(fov) = cam.and_then(|c| rustudio_core::doc::f32_of(self.doc.prop(c, "FieldOfView"))) {
             if fov.is_finite() && (1.0..=120.0).contains(&fov) {
                 self.cam.fov_deg = fov;
             }
@@ -994,10 +957,8 @@ impl Game {
                 .insert(rbx_dom_weak::ustr("CFrame"), Variant::CFrame(cf));
             set_camera_focus_position(inst, c.focus);
             if c.fov_deg.is_finite() && (1.0..=120.0).contains(&c.fov_deg) {
-                inst.properties.insert(
-                    rbx_dom_weak::ustr("FieldOfView"),
-                    Variant::Float32(c.fov_deg),
-                );
+                inst.properties
+                    .insert(rbx_dom_weak::ustr("FieldOfView"), Variant::Float32(c.fov_deg));
             }
         }
     }
@@ -1040,8 +1001,7 @@ impl Game {
     pub fn reset_place_caches(&mut self) {
         rustudio_render::render_thread::wait();
         if self.play.is_none() {
-            if let (Some(renderer), Some(rs)) = (self.renderer.as_mut(), self.render_state.as_ref())
-            {
+            if let (Some(renderer), Some(rs)) = (self.renderer.as_mut(), self.render_state.as_ref()) {
                 renderer.reset_for_new_place(rs);
             }
         }
@@ -1154,116 +1114,117 @@ impl Game {
 }
 
 pub fn build_demo_parts(doc: &mut Document) -> Ref {
-    let ws = doc.default_parent();
-    let parts: [(&str, u32, [f32; 3], [f32; 3], [u8; 3]); 6] = [
-        (
-            "Tower",
-            1,
-            [-14.0, 6.0, -10.0],
-            [6.0, 12.0, 6.0],
-            [196, 112, 70],
-        ),
-        (
-            "Ball",
-            0,
-            [-4.0, 2.0, -4.0],
-            [4.0, 4.0, 4.0],
-            [80, 160, 220],
-        ),
-        (
-            "Pipe",
-            2,
-            [8.0, 1.5, -8.0],
-            [10.0, 3.0, 3.0],
-            [110, 190, 120],
-        ),
-        ("Step", 1, [10.0, 0.5, 4.0], [8.0, 1.0, 8.0], [230, 200, 90]),
-        (
-            "Bridge",
-            1,
-            [-2.0, 8.0, -18.0],
-            [24.0, 1.0, 4.0],
-            [150, 150, 165],
-        ),
-        ("Lamp", 1, [3.0, 3.0, 6.0], [1.0, 6.0, 1.0], [250, 240, 220]),
-    ];
-    let mut last = Ref::none();
-    for (name, shape, p, s, c) in parts {
-        let r = doc.insert(
-            ws,
-            doc::new_part(name, shape, Vec3::from(p), Vec3::from(s), c),
-        );
-        last = if name == "Ball" { r } else { last };
-    }
-    let ramp = doc::new_part(
-        "Ramp",
-        1,
-        Vec3::new(-14.0, 2.0, 0.0),
-        Vec3::new(6.0, 4.0, 8.0),
-        [196, 112, 70],
-    )
-    .with_class("WedgePart");
-    doc.insert(ws, ramp);
-    let model = doc.insert(ws, InstanceBuilder::new("Model").with_name("Statue"));
-    doc.insert(
-        model,
-        InstanceBuilder::new("MeshPart")
-            .with_name("StatueMesh")
-            .with_property("Anchored", true)
-            .with_property("Size", rbx_dom_weak::types::Vector3::new(4.0, 7.0, 4.0))
-            .with_property(
-                "CFrame",
-                rbx_dom_weak::types::CFrame::new(
-                    rbx_dom_weak::types::Vector3::new(18.0, 4.5, -14.0),
-                    rbx_dom_weak::types::Matrix3::identity(),
-                ),
-            )
-            .with_property(
-                "Color",
-                rbx_dom_weak::types::Color3uint8::new(170, 140, 210),
+        let ws = doc.default_parent();
+        let parts: [(&str, u32, [f32; 3], [f32; 3], [u8; 3]); 6] = [
+            (
+                "Tower",
+                1,
+                [-14.0, 6.0, -10.0],
+                [6.0, 12.0, 6.0],
+                [196, 112, 70],
             ),
-    );
-    doc.insert(
-        model,
-        doc::new_part(
-            "Plinth",
+            (
+                "Ball",
+                0,
+                [-4.0, 2.0, -4.0],
+                [4.0, 4.0, 4.0],
+                [80, 160, 220],
+            ),
+            (
+                "Pipe",
+                2,
+                [8.0, 1.5, -8.0],
+                [10.0, 3.0, 3.0],
+                [110, 190, 120],
+            ),
+            ("Step", 1, [10.0, 0.5, 4.0], [8.0, 1.0, 8.0], [230, 200, 90]),
+            (
+                "Bridge",
+                1,
+                [-2.0, 8.0, -18.0],
+                [24.0, 1.0, 4.0],
+                [150, 150, 165],
+            ),
+            ("Lamp", 1, [3.0, 3.0, 6.0], [1.0, 6.0, 1.0], [250, 240, 220]),
+        ];
+        let mut last = Ref::none();
+        for (name, shape, p, s, c) in parts {
+            let r = doc.insert(
+                ws,
+                doc::new_part(name, shape, Vec3::from(p), Vec3::from(s), c),
+            );
+            last = if name == "Ball" { r } else { last };
+        }
+        let ramp = doc::new_part(
+            "Ramp",
             1,
-            Vec3::new(18.0, 0.5, -14.0),
-            Vec3::new(6.0, 1.0, 6.0),
-            [90, 90, 100],
-        ),
-    );
-    let glass = doc::new_part(
-        "Glass",
-        1,
-        Vec3::new(2.0, 3.0, -12.0),
-        Vec3::new(8.0, 6.0, 0.5),
-        [180, 220, 255],
-    )
-    .with_property("Transparency", 0.5f32);
-    doc.insert(ws, glass);
-    let neon = doc::new_part(
-        "NeonStrip",
-        1,
-        Vec3::new(3.0, 6.25, 6.0),
-        Vec3::new(2.0, 0.5, 2.0),
-        [255, 120, 60],
-    )
-    .with_property("Material", rbx_dom_weak::types::Enum::from_u32(288));
-    doc.insert(ws, neon);
-    let sp = doc.find_child(ws, "Script");
-    if sp.is_none() {
-        let sss = doc
-            .find_child(doc.dom.root_ref(), "ServerScriptService")
-            .unwrap_or(ws);
+            Vec3::new(-14.0, 2.0, 0.0),
+            Vec3::new(6.0, 4.0, 8.0),
+            [196, 112, 70],
+        )
+        .with_class("WedgePart");
+        doc.insert(ws, ramp);
+        let model = doc
+            .insert(ws, InstanceBuilder::new("Model").with_name("Statue"));
         doc.insert(
-            sss,
-            InstanceBuilder::new("Script")
-                .with_name("Main")
-                .with_property("Source", "print(\"Hello from rustudio\")\n".to_string()),
+            model,
+            InstanceBuilder::new("MeshPart")
+                .with_name("StatueMesh")
+                .with_property("Anchored", true)
+                .with_property("Size", rbx_dom_weak::types::Vector3::new(4.0, 7.0, 4.0))
+                .with_property(
+                    "CFrame",
+                    rbx_dom_weak::types::CFrame::new(
+                        rbx_dom_weak::types::Vector3::new(18.0, 4.5, -14.0),
+                        rbx_dom_weak::types::Matrix3::identity(),
+                    ),
+                )
+                .with_property(
+                    "Color",
+                    rbx_dom_weak::types::Color3uint8::new(170, 140, 210),
+                ),
         );
-    }
-    last
+        doc.insert(
+            model,
+            doc::new_part(
+                "Plinth",
+                1,
+                Vec3::new(18.0, 0.5, -14.0),
+                Vec3::new(6.0, 1.0, 6.0),
+                [90, 90, 100],
+            ),
+        );
+        let glass = doc::new_part(
+            "Glass",
+            1,
+            Vec3::new(2.0, 3.0, -12.0),
+            Vec3::new(8.0, 6.0, 0.5),
+            [180, 220, 255],
+        )
+        .with_property("Transparency", 0.5f32);
+        doc.insert(ws, glass);
+        let neon = doc::new_part(
+            "NeonStrip",
+            1,
+            Vec3::new(3.0, 6.25, 6.0),
+            Vec3::new(2.0, 0.5, 2.0),
+            [255, 120, 60],
+        )
+        .with_property("Material", rbx_dom_weak::types::Enum::from_u32(288));
+        doc.insert(ws, neon);
+        let sp = doc.find_child(ws, "Script");
+        if sp.is_none() {
+            let sss = doc
+                .find_child(doc.dom.root_ref(), "ServerScriptService")
+                .unwrap_or(ws);
+            doc.insert(
+                sss,
+                InstanceBuilder::new("Script")
+                    .with_name("Main")
+                    .with_property("Source", "print(\"Hello from rustudio\")\n".to_string()),
+            );
+        }
+        last
 }
 
 #[cfg(test)]
@@ -1409,9 +1370,6 @@ mod native_safe_inset_tests {
         let d1 = g.device_input();
         assert!(d1.flip);
         assert!(d1.flags.keyboard && d1.flags.mouse);
-        assert_eq!(
-            d1.flags.preferred,
-            rustudio_core::devices::Preferred::KeyboardAndMouse
-        );
+        assert_eq!(d1.flags.preferred, rustudio_core::devices::Preferred::KeyboardAndMouse);
     }
 }

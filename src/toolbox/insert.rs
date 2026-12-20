@@ -41,13 +41,7 @@ pub enum Target {
     Click,
     /// Dropped in the 3D view: the hit under the mouse (None: nothing under
     /// it, in front of the camera along the mouse ray), the part hit and its face.
-    Drop {
-        at: Option<Vec3>,
-        ray_origin: Vec3,
-        ray_dir: Vec3,
-        part: Option<Ref>,
-        face: Option<u32>,
-    },
+    Drop { at: Option<Vec3>, ray_origin: Vec3, ray_dir: Vec3, part: Option<Ref>, face: Option<u32> },
     /// Dropped on an Explorer row: parented there.
     Parent(Ref),
 }
@@ -112,75 +106,73 @@ pub struct Ready {
 }
 
 /// Progress stages shown on the insert line.
-pub const STAGES: [&str; 4] = [
-    "Getting details…",
-    "Downloading…",
-    "Reading the model…",
-    "Placing…",
-];
+pub const STAGES: [&str; 4] = ["Getting details…", "Downloading…", "Reading the model…", "Placing…"];
+
+fn classify_delivery_error(v: &serde_json::Value) -> (bool, Failure) {
+    let msg = v.pointer("/errors/0/message").and_then(|m| m.as_str()).unwrap_or("").to_string();
+    let code = v.pointer("/errors/0/code").and_then(|c| c.as_u64()).unwrap_or(0);
+    let lower = msg.to_ascii_lowercase();
+    let auth_required = code == 401 || lower.contains("authentication required");
+    let failure = match code {
+        401 => Failure::SignedOut,
+        403 | 409 => Failure::Forbidden(if msg.is_empty() { String::new() } else { msg }),
+        404 => Failure::NotFound,
+        _ if auth_required => Failure::SignedOut,
+        _ if lower.contains("not authorized") || lower.contains("permission") => {
+            Failure::Forbidden(if msg.is_empty() { String::new() } else { msg })
+        }
+        _ if lower.contains("moderat") => Failure::Moderated,
+        _ if msg.is_empty() => Failure::Other("Roblox gave no download for this asset.".into()),
+        _ => Failure::Other(msg),
+    };
+    (auth_required, failure)
+}
 
 /// The asset file over the session (asset delivery v2 with the place's
-/// context, then the CDN location without the cookie).
+/// context, then the CDN location without the cookie). Retries once after
+/// refreshing a rotated `.ROBLOSECURITY` cookie if asset delivery returns 401.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn download(h: &dyn Http, id: u64, cancel: &dyn Fn() -> bool) -> Result<Vec<u8>, Failure> {
-    let v = api::get_json(
-        h,
-        &format!("https://assetdelivery.roblox.com/v2/assetId/{id}"),
-        cancel,
-    );
-    let v = match v {
-        Ok(v) => v,
-        Err(Failure::Forbidden(_)) => {
-            return Err(Failure::Forbidden("You don't have permission to use this asset. It may be private or not shared with you.".into()))
+    let url = format!("https://assetdelivery.roblox.com/v2/assetId/{id}");
+    let mut refreshed = false;
+    let loc = loop {
+        let v = match api::get_json(h, &url, cancel) {
+            Ok(v) => v,
+            Err(Failure::Forbidden(_)) => {
+                return Err(Failure::Forbidden(
+                    "You don't have permission to use this asset. It may be private or not shared with you.".into(),
+                ));
+            }
+            Err(Failure::SignedOut) if !refreshed && h.refresh_cookie() => {
+                refreshed = true;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        if let Some(loc) = v.pointer("/locations/0/location").and_then(|l| l.as_str()).filter(|l| !l.is_empty()) {
+            break loc.to_string();
         }
-        Err(e) => return Err(e),
+        let (auth_required, failure) = classify_delivery_error(&v);
+        if auth_required && !refreshed && h.refresh_cookie() {
+            refreshed = true;
+            continue;
+        }
+        return Err(failure);
     };
-    let Some(loc) = v.pointer("/locations/0/location").and_then(|l| l.as_str()) else {
-        let msg = v
-            .pointer("/errors/0/message")
-            .and_then(|m| m.as_str())
-            .unwrap_or("")
-            .to_string();
-        let code = v
-            .pointer("/errors/0/code")
-            .and_then(|c| c.as_u64())
-            .unwrap_or(0);
-        return Err(match code {
-            403 => Failure::Forbidden(if msg.is_empty() { String::new() } else { msg }),
-            404 => Failure::NotFound,
-            _ if msg.to_ascii_lowercase().contains("moderat") => Failure::Moderated,
-            _ if msg.is_empty() => Failure::Other("Roblox gave no download for this asset.".into()),
-            _ => Failure::Other(msg),
-        });
-    };
-    api::get_bytes(h, loc, false, cancel)
+    api::get_bytes(h, &loc, false, cancel)
 }
 
 /// Worker side: details (if missing), the file, the decoded model.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn prepare(
-    h: &dyn Http,
-    job: u64,
-    mut asset: Asset,
-    target: Target,
-    cancel: &dyn Fn() -> bool,
-    stage: &dyn Fn(usize),
-) -> Result<Ready, Failure> {
+pub fn prepare(h: &dyn Http, job: u64, mut asset: Asset, target: Target, cancel: &dyn Fn() -> bool, stage: &dyn Fn(usize)) -> Result<Ready, Failure> {
     stage(0);
     if asset.type_id == 0 || asset.name.is_empty() {
-        if let Some(d) = api::fetch_details(h, &[asset.id], cancel)?
-            .into_iter()
-            .next()
-        {
+        if let Some(d) = api::fetch_details(h, &[asset.id], cancel)?.into_iter().next() {
             asset.merge(&d);
         }
     }
     let kind = Kind::from_asset_type(asset.type_id).unwrap_or(Kind::Model);
-    let kind = if kind == Kind::Model && asset.sub_types.iter().any(|s| s == "Package") {
-        Kind::Package
-    } else {
-        kind
-    };
+    let kind = if kind == Kind::Model && asset.sub_types.iter().any(|s| s == "Package") { Kind::Package } else { kind };
     let prepared = match kind {
         Kind::Audio => Prepared::Sound,
         Kind::Video => Prepared::Video,
@@ -190,10 +182,7 @@ pub fn prepare(
             stage(1);
             // Test seam: RUSTUDIO_TOOLBOX_INSERT_DELAY_MS holds the download
             // (cancellable) so a check can drag out while it is loading.
-            if let Some(ms) = std::env::var("RUSTUDIO_TOOLBOX_INSERT_DELAY_MS")
-                .ok()
-                .and_then(|v| v.parse::<u64>().ok())
-            {
+            if let Some(ms) = std::env::var("RUSTUDIO_TOOLBOX_INSERT_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
                 let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
                 while std::time::Instant::now() < until {
                     if cancel() {
@@ -207,8 +196,7 @@ pub fn prepare(
                 return Err(Failure::Cancelled);
             }
             stage(2);
-            let dom = rustudio_core::doc::Document::decode(&bytes)
-                .map_err(|e| Failure::Other(format!("The asset file can't be read: {e}")))?;
+            let dom = rustudio_core::doc::Document::decode(&bytes).map_err(|e| Failure::Other(format!("The asset file can't be read: {e}")))?;
             let scripts = dom
                 .descendants()
                 .filter(|i| matches!(i.class.as_str(), "Script" | "LocalScript" | "ModuleScript"))
@@ -216,13 +204,7 @@ pub fn prepare(
             Prepared::Model { dom, scripts }
         }
     };
-    Ok(Ready {
-        job,
-        asset,
-        kind,
-        target,
-        prepared,
-    })
+    Ok(Ready { job, asset, kind, target, prepared })
 }
 
 /// Browser (`wasm32`) async asset download over `/__rbx/`.
@@ -232,12 +214,7 @@ pub async fn download_async(
     id: u64,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<Vec<u8>, Failure> {
-    let v = api::get_json_async(
-        h,
-        &format!("https://assetdelivery.roblox.com/v2/assetId/{id}"),
-        cancel,
-    )
-    .await;
+    let v = api::get_json_async(h, &format!("https://assetdelivery.roblox.com/v2/assetId/{id}"), cancel).await;
     let v = match v {
         Ok(v) => v,
         Err(Failure::Forbidden(_)) => {
@@ -245,23 +222,8 @@ pub async fn download_async(
         }
         Err(e) => return Err(e),
     };
-    let Some(loc) = v.pointer("/locations/0/location").and_then(|l| l.as_str()) else {
-        let msg = v
-            .pointer("/errors/0/message")
-            .and_then(|m| m.as_str())
-            .unwrap_or("")
-            .to_string();
-        let code = v
-            .pointer("/errors/0/code")
-            .and_then(|c| c.as_u64())
-            .unwrap_or(0);
-        return Err(match code {
-            403 => Failure::Forbidden(if msg.is_empty() { String::new() } else { msg }),
-            404 => Failure::NotFound,
-            _ if msg.to_ascii_lowercase().contains("moderat") => Failure::Moderated,
-            _ if msg.is_empty() => Failure::Other("Roblox gave no download for this asset.".into()),
-            _ => Failure::Other(msg),
-        });
+    let Some(loc) = v.pointer("/locations/0/location").and_then(|l| l.as_str()).filter(|l| !l.is_empty()) else {
+        return Err(classify_delivery_error(&v).1);
     };
     api::get_bytes_async(h, loc, false, cancel).await
 }
@@ -279,20 +241,12 @@ pub async fn prepare_async(
     use std::sync::atomic::Ordering;
     stage.store(0, Ordering::Relaxed);
     if asset.type_id == 0 || asset.name.is_empty() {
-        if let Some(d) = api::fetch_details_async(h, &[asset.id], &cancel)
-            .await?
-            .into_iter()
-            .next()
-        {
+        if let Some(d) = api::fetch_details_async(h, &[asset.id], &cancel).await?.into_iter().next() {
             asset.merge(&d);
         }
     }
     let kind = Kind::from_asset_type(asset.type_id).unwrap_or(Kind::Model);
-    let kind = if kind == Kind::Model && asset.sub_types.iter().any(|s| s == "Package") {
-        Kind::Package
-    } else {
-        kind
-    };
+    let kind = if kind == Kind::Model && asset.sub_types.iter().any(|s| s == "Package") { Kind::Package } else { kind };
     let prepared = match kind {
         Kind::Audio => Prepared::Sound,
         Kind::Video => Prepared::Video,
@@ -305,8 +259,7 @@ pub async fn prepare_async(
                 return Err(Failure::Cancelled);
             }
             stage.store(2, Ordering::Relaxed);
-            let dom = rustudio_core::doc::Document::decode(&bytes)
-                .map_err(|e| Failure::Other(format!("The asset file can't be read: {e}")))?;
+            let dom = rustudio_core::doc::Document::decode(&bytes).map_err(|e| Failure::Other(format!("The asset file can't be read: {e}")))?;
             let scripts = dom
                 .descendants()
                 .filter(|i| matches!(i.class.as_str(), "Script" | "LocalScript" | "ModuleScript"))
@@ -314,22 +267,12 @@ pub async fn prepare_async(
             Prepared::Model { dom, scripts }
         }
     };
-    Ok(Ready {
-        job,
-        asset,
-        kind,
-        target,
-        prepared,
-    })
+    Ok(Ready { job, asset, kind, target, prepared })
 }
 
 /// Studio's insert waypoint name.
 pub fn waypoint(id: u64, kind: Kind) -> String {
-    if kind == Kind::Plugin {
-        format!("After attempt to install plugin {id}")
-    } else {
-        format!("After insert asset {id}")
-    }
+    if kind == Kind::Plugin { format!("After attempt to install plugin {id}") } else { format!("After insert asset {id}") }
 }
 
 // ------------------------------------------------------------- placement
@@ -351,17 +294,10 @@ pub fn aabb(dom: &WeakDom, roots: &[Ref]) -> Option<(Vec3, Vec3)> {
             if !is_part(i.class.as_str()) {
                 continue;
             }
-            let (Some(Variant::CFrame(cf)), Some(Variant::Vector3(sz))) = (
-                i.properties.get(&"CFrame".into()),
-                i.properties.get(&"Size".into()),
-            ) else {
-                continue;
-            };
+            let (Some(Variant::CFrame(cf)), Some(Variant::Vector3(sz))) = (i.properties.get(&"CFrame".into()), i.properties.get(&"Size".into())) else { continue };
             let xf = Xform::from_cframe(cf);
             let half = Vec3::new(sz.x, sz.y, sz.z) * 0.5;
-            let ext = xf.rot.x_axis.abs() * half.x
-                + xf.rot.y_axis.abs() * half.y
-                + xf.rot.z_axis.abs() * half.z;
+            let ext = xf.rot.x_axis.abs() * half.x + xf.rot.y_axis.abs() * half.y + xf.rot.z_axis.abs() * half.z;
             if !ext.is_finite() || !xf.pos.is_finite() {
                 continue;
             }
@@ -434,27 +370,15 @@ pub fn translate(dom: &mut WeakDom, roots: &[Ref], d: Vec3) {
     }
     let mut stack: Vec<Ref> = roots.to_vec();
     while let Some(x) = stack.pop() {
-        let Some(i) = dom.get_by_ref_mut(x) else {
-            continue;
-        };
+        let Some(i) = dom.get_by_ref_mut(x) else { continue };
         stack.extend_from_slice(i.children());
         for key in ["CFrame", "WorldPivotData", "WorldPivot"] {
             match i.properties.get_mut(&key.into()) {
-                Some(Variant::CFrame(cf))
-                    if key == "CFrame" && is_part(i.class.as_str()) || key != "CFrame" =>
-                {
-                    cf.position = Vector3::new(
-                        cf.position.x + d.x,
-                        cf.position.y + d.y,
-                        cf.position.z + d.z,
-                    );
+                Some(Variant::CFrame(cf)) if key == "CFrame" && is_part(i.class.as_str()) || key != "CFrame" => {
+                    cf.position = Vector3::new(cf.position.x + d.x, cf.position.y + d.y, cf.position.z + d.z);
                 }
                 Some(Variant::OptionalCFrame(Some(cf))) => {
-                    cf.position = Vector3::new(
-                        cf.position.x + d.x,
-                        cf.position.y + d.y,
-                        cf.position.z + d.z,
-                    );
+                    cf.position = Vector3::new(cf.position.x + d.x, cf.position.y + d.y, cf.position.z + d.z);
                 }
                 _ => {}
             }
@@ -469,19 +393,11 @@ pub fn move_to(lo: Vec3, hi: Vec3, to: Vec3, world: &[(Vec3, Vec3)]) -> Vec3 {
     let mut d = to - c;
     let half = (hi - lo) * 0.5;
     for _ in 0..64 {
-        let (blo, bhi) = (
-            to - half + Vec3::new(0.0, d.y - (to.y - c.y), 0.0),
-            to + half + Vec3::new(0.0, d.y - (to.y - c.y), 0.0),
-        );
+        let (blo, bhi) = (to - half + Vec3::new(0.0, d.y - (to.y - c.y), 0.0), to + half + Vec3::new(0.0, d.y - (to.y - c.y), 0.0));
         let eps = 1e-3;
         let mut top = None::<f32>;
         for (wl, wh) in world {
-            let overlap = blo.x < wh.x - eps
-                && bhi.x > wl.x + eps
-                && blo.y < wh.y - eps
-                && bhi.y > wl.y + eps
-                && blo.z < wh.z - eps
-                && bhi.z > wl.z + eps;
+            let overlap = blo.x < wh.x - eps && bhi.x > wl.x + eps && blo.y < wh.y - eps && bhi.y > wl.y + eps && blo.z < wh.z - eps && bhi.z > wl.z + eps;
             if overlap {
                 top = Some(top.map_or(wh.y, |t: f32| t.max(wh.y)));
             }
@@ -513,17 +429,9 @@ pub fn face_of(xf: &Xform, size: Vec3, p: Vec3) -> u32 {
     let n = l / (size * 0.5).max(Vec3::splat(1e-4));
     let a = n.abs();
     if a.x >= a.y && a.x >= a.z {
-        if n.x > 0.0 {
-            0
-        } else {
-            3
-        }
+        if n.x > 0.0 { 0 } else { 3 }
     } else if a.y >= a.z {
-        if n.y > 0.0 {
-            1
-        } else {
-            4
-        }
+        if n.y > 0.0 { 1 } else { 4 }
     } else if n.z > 0.0 {
         2
     } else {
@@ -647,13 +555,7 @@ pub fn route_roots(dom: &WeakDom, roots: &[Ref], sub_types: &[String]) -> Routed
             _ if !is_mat_pack
                 && matches!(cls, "Model" | "Folder" | "Lighting" | "Configuration") =>
             {
-                if !collect_lighting_pack_leaves(
-                    dom,
-                    r,
-                    sub_types,
-                    &mut out.lighting,
-                    &mut out.terrain,
-                ) {
+                if !collect_lighting_pack_leaves(dom, r, sub_types, &mut out.lighting, &mut out.terrain) {
                     out.world.push(r);
                 }
             }
@@ -680,13 +582,7 @@ mod tests {
         dom.insert(
             parent,
             InstanceBuilder::new("Part")
-                .with_property(
-                    "CFrame",
-                    CFrame::new(
-                        Vector3::new(pos.x, pos.y, pos.z),
-                        rbx_dom_weak::types::Matrix3::identity(),
-                    ),
-                )
+                .with_property("CFrame", CFrame::new(Vector3::new(pos.x, pos.y, pos.z), rbx_dom_weak::types::Matrix3::identity()))
                 .with_property("Size", Vector3::new(size.x, size.y, size.z)),
         )
     }
@@ -696,28 +592,12 @@ mod tests {
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
         let root = dom.root_ref();
         let m = dom.insert(root, InstanceBuilder::new("Model"));
-        part(
-            &mut dom,
-            m,
-            Vec3::new(100.0, 50.0, 0.0),
-            Vec3::new(4.0, 2.0, 4.0),
-        );
-        part(
-            &mut dom,
-            m,
-            Vec3::new(100.0, 53.0, 0.0),
-            Vec3::new(2.0, 4.0, 2.0),
-        );
+        part(&mut dom, m, Vec3::new(100.0, 50.0, 0.0), Vec3::new(4.0, 2.0, 4.0));
+        part(&mut dom, m, Vec3::new(100.0, 53.0, 0.0), Vec3::new(2.0, 4.0, 2.0));
         let (lo, hi) = aabb(&dom, &[m]).unwrap();
-        assert_eq!(
-            (lo, hi),
-            (Vec3::new(98.0, 49.0, -2.0), Vec3::new(102.0, 55.0, 2.0))
-        );
+        assert_eq!((lo, hi), (Vec3::new(98.0, 49.0, -2.0), Vec3::new(102.0, 55.0, 2.0)));
         // baseplate top at y = 0, hit at (0, 0, 0)
-        let base = [(
-            Vec3::new(-256.0, -8.0, -256.0),
-            Vec3::new(256.0, 0.0, 256.0),
-        )];
+        let base = [(Vec3::new(-256.0, -8.0, -256.0), Vec3::new(256.0, 0.0, 256.0))];
         let d = move_to(lo, hi, Vec3::ZERO, &base);
         translate(&mut dom, &[m], d);
         let (lo2, hi2) = aabb(&dom, &[m]).unwrap();
@@ -730,10 +610,7 @@ mod tests {
 
     #[test]
     fn faces_and_homes() {
-        let xf = Xform {
-            pos: Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        };
+        let xf = Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY };
         let s = Vec3::new(4.0, 2.0, 6.0);
         assert_eq!(face_of(&xf, s, Vec3::new(0.0, 1.0, 0.0)), 1);
         assert_eq!(face_of(&xf, s, Vec3::new(-2.0, 0.0, 0.0)), 3);
@@ -748,15 +625,9 @@ mod tests {
         assert_eq!(home_of("ColorGradingEffect", &[]), Home::Lighting);
         assert_eq!(home_of("Clouds", &[]), Home::Terrain);
         assert_eq!(home_of("Tool", &[]), Home::AskToolHome);
-        assert_eq!(
-            home_of("Model", &["MaterialPack".into()]),
-            Home::MaterialService
-        );
+        assert_eq!(home_of("Model", &["MaterialPack".into()]), Home::MaterialService);
         assert_eq!(home_of("Model", &[]), Home::World);
-        assert_eq!(
-            snap(Vec3::new(1.4, 2.2, -0.6), 1.0),
-            Vec3::new(1.0, 2.2, -1.0)
-        );
+        assert_eq!(snap(Vec3::new(1.4, 2.2, -0.6), 1.0), Vec3::new(1.0, 2.2, -1.0));
         assert_eq!(waypoint(5, Kind::Model), "After insert asset 5");
     }
 
@@ -808,46 +679,16 @@ mod tests {
         use rbx_dom_weak::InstanceBuilder;
         use rustudio_core::math::Xform;
 
-        let zero_cf = Xform {
-            pos: Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let hrp_cf = Xform {
-            pos: Vec3::new(0.0, 5.0, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let c0_head = Xform {
-            pos: Vec3::new(0.0, 1.5, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let c1_head = Xform {
-            pos: Vec3::new(0.0, -0.5, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let hair_c0 = Xform {
-            pos: Vec3::new(0.0, -0.3, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let hair_c1 = Xform {
-            pos: Vec3::new(0.0, 0.6, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
+        let zero_cf = Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY }.to_cframe();
+        let hrp_cf = Xform { pos: Vec3::new(0.0, 5.0, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
+        let c0_head = Xform { pos: Vec3::new(0.0, 1.5, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
+        let c1_head = Xform { pos: Vec3::new(0.0, -0.5, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
+        let hair_c0 = Xform { pos: Vec3::new(0.0, -0.3, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
+        let hair_c1 = Xform { pos: Vec3::new(0.0, 0.6, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
 
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
-        let model = dom.insert(
-            dom.root_ref(),
-            InstanceBuilder::new("Model").with_name("Bacon"),
-        );
-        dom.insert(
-            model,
-            InstanceBuilder::new("Humanoid").with_name("Humanoid"),
-        );
+        let model = dom.insert(dom.root_ref(), InstanceBuilder::new("Model").with_name("Bacon"));
+        dom.insert(model, InstanceBuilder::new("Humanoid").with_name("Humanoid"));
         let hrp = dom.insert(
             model,
             InstanceBuilder::new("Part")
@@ -871,10 +712,7 @@ mod tests {
                 .with_property("C0", c0_head)
                 .with_property("C1", c1_head),
         );
-        let acc = dom.insert(
-            model,
-            InstanceBuilder::new("Accessory").with_name("PalHair"),
-        );
+        let acc = dom.insert(model, InstanceBuilder::new("Accessory").with_name("PalHair"));
         let handle = dom.insert(
             acc,
             InstanceBuilder::new("Part")
@@ -898,16 +736,8 @@ mod tests {
             Some(Variant::CFrame(c)) => Vec3::new(c.position.x, c.position.y, c.position.z),
             _ => panic!("missing CFrame"),
         };
-        assert!(
-            (pos(head) - Vec3::new(0.0, 7.0, 0.0)).length() < 1e-4,
-            "head={:?}",
-            pos(head)
-        );
-        assert!(
-            (pos(handle) - Vec3::new(0.0, 7.9, 0.0)).length() < 1e-4,
-            "handle={:?}",
-            pos(handle)
-        );
+        assert!((pos(head) - Vec3::new(0.0, 7.0, 0.0)).length() < 1e-4, "head={:?}", pos(head));
+        assert!((pos(handle) - Vec3::new(0.0, 7.9, 0.0)).length() < 1e-4, "handle={:?}", pos(handle));
     }
 
     #[test]
@@ -915,37 +745,15 @@ mod tests {
         use rbx_dom_weak::InstanceBuilder;
         use rustudio_core::math::Xform;
 
-        let zero_cf = Xform {
-            pos: Vec3::ZERO,
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let root_cf = Xform {
-            pos: Vec3::new(0.0, 4.0, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let c0 = Xform {
-            pos: Vec3::new(0.0, 1.0, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
-        let c1 = Xform {
-            pos: Vec3::new(0.0, -0.5, 0.0),
-            rot: glam::Mat3::IDENTITY,
-        }
-        .to_cframe();
+        let zero_cf = Xform { pos: Vec3::ZERO, rot: glam::Mat3::IDENTITY }.to_cframe();
+        let root_cf = Xform { pos: Vec3::new(0.0, 4.0, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
+        let c0 = Xform { pos: Vec3::new(0.0, 1.0, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
+        let c1 = Xform { pos: Vec3::new(0.0, -0.5, 0.0), rot: glam::Mat3::IDENTITY }.to_cframe();
 
         // Rig with Torso fallback (no HumanoidRootPart, no PrimaryPart).
         let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
-        let model = dom.insert(
-            dom.root_ref(),
-            InstanceBuilder::new("Model").with_name("R6NoHrp"),
-        );
-        dom.insert(
-            model,
-            InstanceBuilder::new("Humanoid").with_name("Humanoid"),
-        );
+        let model = dom.insert(dom.root_ref(), InstanceBuilder::new("Model").with_name("R6NoHrp"));
+        dom.insert(model, InstanceBuilder::new("Humanoid").with_name("Humanoid"));
         let torso = dom.insert(
             model,
             InstanceBuilder::new("Part")
@@ -970,30 +778,16 @@ mod tests {
                 .with_property("C1", c1),
         );
         pose_rigs(&mut dom, &[model]);
-        let head_pos = match dom
-            .get_by_ref(head)
-            .unwrap()
-            .properties
-            .get(&"CFrame".into())
-        {
+        let head_pos = match dom.get_by_ref(head).unwrap().properties.get(&"CFrame".into()) {
             Some(Variant::CFrame(c)) => Vec3::new(c.position.x, c.position.y, c.position.z),
             _ => panic!("missing CFrame"),
         };
-        assert!(
-            (head_pos - Vec3::new(0.0, 5.5, 0.0)).length() < 1e-4,
-            "head={head_pos:?}"
-        );
+        assert!((head_pos - Vec3::new(0.0, 5.5, 0.0)).length() < 1e-4, "head={head_pos:?}");
 
         // Rig with PrimaryPart fallback (custom root name).
         let mut dom2 = WeakDom::new(InstanceBuilder::new("DataModel"));
-        let model2 = dom2.insert(
-            dom2.root_ref(),
-            InstanceBuilder::new("Model").with_name("CustomRig"),
-        );
-        dom2.insert(
-            model2,
-            InstanceBuilder::new("AnimationController").with_name("Anim"),
-        );
+        let model2 = dom2.insert(dom2.root_ref(), InstanceBuilder::new("Model").with_name("CustomRig"));
+        dom2.insert(model2, InstanceBuilder::new("AnimationController").with_name("Anim"));
         let pelvis = dom2.insert(
             model2,
             InstanceBuilder::new("Part")
@@ -1022,18 +816,51 @@ mod tests {
                 .with_property("C1", c1),
         );
         pose_rigs(&mut dom2, &[model2]);
-        let spine_pos = match dom2
-            .get_by_ref(spine)
-            .unwrap()
-            .properties
-            .get(&"CFrame".into())
-        {
+        let spine_pos = match dom2.get_by_ref(spine).unwrap().properties.get(&"CFrame".into()) {
             Some(Variant::CFrame(c)) => Vec3::new(c.position.x, c.position.y, c.position.z),
             _ => panic!("missing CFrame"),
         };
-        assert!(
-            (spine_pos - Vec3::new(0.0, 5.5, 0.0)).length() < 1e-4,
-            "spine={spine_pos:?}"
-        );
+        assert!((spine_pos - Vec3::new(0.0, 5.5, 0.0)).length() < 1e-4, "spine={spine_pos:?}");
+    }
+
+    #[test]
+    fn download_retries_after_cookie_rotation_and_classifies_409_forbidden() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        struct RotatingMock {
+            calls: AtomicUsize,
+            refreshed: AtomicBool,
+        }
+        impl api::Http for RotatingMock {
+            fn get(&self, url: &str, _cookie: bool) -> Result<(u16, Vec<u8>), String> {
+                if url.contains("cdn.rbxcdn.com") {
+                    return Ok((200, b"rbxm-bytes".to_vec()));
+                }
+                let n = self.calls.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    Ok((200, br#"{"errors":[{"code":401,"message":"Authentication required to access Asset."}]}"#.to_vec()))
+                } else {
+                    Ok((200, br#"{"locations":[{"location":"https://cdn.rbxcdn.com/asset"}]}"#.to_vec()))
+                }
+            }
+            fn post(&self, _: &str, _: &str, _: &[u8]) -> Result<(u16, String), String> {
+                Ok((404, String::new()))
+            }
+            fn user_id(&self) -> u64 { 1 }
+            fn signed_in(&self) -> bool { true }
+            fn refresh_cookie(&self) -> bool {
+                self.refreshed.store(true, Ordering::SeqCst);
+                true
+            }
+        }
+        let m = RotatingMock { calls: AtomicUsize::new(0), refreshed: AtomicBool::new(false) };
+        let bytes = download(&m, 42, &|| false).unwrap();
+        assert_eq!(bytes, b"rbxm-bytes");
+        assert!(m.refreshed.load(Ordering::SeqCst));
+        assert_eq!(m.calls.load(Ordering::SeqCst), 2);
+
+        let v409 = serde_json::json!({"errors":[{"code":409,"message":"User is not authorized to access Asset."}]});
+        let (auth_req, fail) = classify_delivery_error(&v409);
+        assert!(!auth_req);
+        assert!(matches!(fail, Failure::Forbidden(_)));
     }
 }

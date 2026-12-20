@@ -128,10 +128,7 @@ pub fn parse_user_arg(v: &Value, index: usize) -> mlua::Result<i64> {
             let bytes = s.as_bytes();
             let space = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r');
             let start = bytes.iter().position(|b| !space(b)).unwrap_or(bytes.len());
-            let end = bytes
-                .iter()
-                .rposition(|b| !space(b))
-                .map_or(start, |l| l + 1);
+            let end = bytes.iter().rposition(|b| !space(b)).map_or(start, |l| l + 1);
             let trimmed = &bytes[start..end];
             let digits = trimmed.strip_prefix(b"-").unwrap_or(trimmed);
             let whole = !digits.is_empty() && digits.iter().all(u8::is_ascii_digit);
@@ -142,11 +139,7 @@ pub fn parse_user_arg(v: &Value, index: usize) -> mlua::Result<i64> {
                 .ok_or_else(|| rt_err("Unable to cast string to User"));
         }
         Value::Table(t) => {
-            let kind = if t.raw_len() > 0 || t.is_empty() {
-                "Array"
-            } else {
-                "Dictionary"
-            };
+            let kind = if t.raw_len() > 0 || t.is_empty() { "Array" } else { "Dictionary" };
             return Err(rt_err(format!("Unable to cast {kind} to User")));
         }
         Value::Function(_) => return Err(rt_err("Unable to cast Function to User")),
@@ -175,11 +168,7 @@ pub fn parse_user_arg(v: &Value, index: usize) -> mlua::Result<i64> {
     }
     let rounded = number.round();
     let least = i64::MIN as f64;
-    Ok(if (least..-least).contains(&rounded) {
-        rounded as i64
-    } else {
-        i64::MIN
-    })
+    Ok(if (least..-least).contains(&rounded) { rounded as i64 } else { i64::MIN })
 }
 pub fn copy_user(lua: &Lua, u: &mlua::AnyUserData) -> mlua::Result<Value> {
     let val = *u.borrow::<DomainUser>()?;
@@ -351,11 +340,7 @@ fn private_user(lua: &Lua, (id, domain): (String, u64)) -> mlua::Result<mlua::An
         id: id as i64,
         kind: EXPERIENCE,
         domain: domain as i64,
-        user_id: if id <= LAST_USER_ID as u64 {
-            id as i64
-        } else {
-            0
-        },
+        user_id: if id <= LAST_USER_ID as u64 { id as i64 } else { 0 },
     })
 }
 

@@ -187,18 +187,13 @@ impl AceTheme {
             bright_text,
             accent,
             accent_text: ui::text_on(accent),
-            selection_box_fill: Color32::from_rgba_unmultiplied(
-                accent.r(),
-                accent.g(),
-                accent.b(),
-                51,
-            ),
+            selection_box_fill: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 51),
             selection_box_border: accent,
 
             track_shaded_bg: ui::faint_bg(), // matches egui faint_bg_color (30, 31, 37)
-            track_title_bg: ui::panel_dark(), // #202227 (32, 34, 39)
+            track_title_bg: ui::panel_dark(),                 // #202227 (32, 34, 39)
             track_primary_bg: ui::bg(),
-            track_selected_bg: ui::select_bg(), // (38, 62, 120)
+            track_selected_bg: ui::select_bg(),               // (38, 62, 120)
             track_text: main_text,
             track_selected_text: ui::selection_text(),
 
@@ -207,18 +202,8 @@ impl AceTheme {
             timeline_line: dimmed,
             timeline_text: dimmed,
             timeline_dimmed: dimmed.gamma_multiply(0.75),
-            timeline_grid_line: Color32::from_rgba_unmultiplied(
-                dimmed.r(),
-                dimmed.g(),
-                dimmed.b(),
-                38,
-            ),
-            timeline_grid_line_bright: Color32::from_rgba_unmultiplied(
-                dimmed.r(),
-                dimmed.g(),
-                dimmed.b(),
-                77,
-            ),
+            timeline_grid_line: Color32::from_rgba_unmultiplied(dimmed.r(), dimmed.g(), dimmed.b(), 38),
+            timeline_grid_line_bright: Color32::from_rgba_unmultiplied(dimmed.r(), dimmed.g(), dimmed.b(), 77),
 
             scrubber: accent,
             scale_controls_main: accent,
@@ -346,12 +331,7 @@ impl AceTheme {
             bright_text,
             accent,
             accent_text: ui::text_on(accent),
-            selection_box_fill: Color32::from_rgba_unmultiplied(
-                accent.r(),
-                accent.g(),
-                accent.b(),
-                51,
-            ),
+            selection_box_fill: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 51),
             selection_box_border: accent,
 
             track_shaded_bg: ui::faint_bg(),
@@ -366,18 +346,8 @@ impl AceTheme {
             timeline_line: dimmed,
             timeline_text: dimmed,
             timeline_dimmed: dimmed.gamma_multiply(0.85),
-            timeline_grid_line: Color32::from_rgba_unmultiplied(
-                dimmed.r(),
-                dimmed.g(),
-                dimmed.b(),
-                38,
-            ),
-            timeline_grid_line_bright: Color32::from_rgba_unmultiplied(
-                dimmed.r(),
-                dimmed.g(),
-                dimmed.b(),
-                77,
-            ),
+            timeline_grid_line: Color32::from_rgba_unmultiplied(dimmed.r(), dimmed.g(), dimmed.b(), 38),
+            timeline_grid_line_bright: Color32::from_rgba_unmultiplied(dimmed.r(), dimmed.g(), dimmed.b(), 77),
 
             scrubber: accent,
             scale_controls_main: accent,

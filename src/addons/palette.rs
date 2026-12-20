@@ -5,8 +5,8 @@
 //! keyboard-driven floating modal.
 
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontId, Key, Layout, Margin, Pos2, Rect, RichText, Sense,
-    Stroke, StrokeKind, Vec2,
+    Align, Align2, Color32, CornerRadius, FontId, Key, Layout, Margin, Pos2, Rect, RichText,
+    Sense, Stroke, StrokeKind, Vec2,
 };
 use rustudio_engine::{theme, ti};
 
@@ -338,8 +338,9 @@ pub fn build_palette_items(
     addon_commands: &[RegisteredCommand],
     addon_panels: &[RegisteredPanel],
 ) -> Vec<PaletteItem> {
-    let mut items =
-        Vec::with_capacity(addon_commands.len() + addon_panels.len() + BUILTIN_PALETTE_SPECS.len());
+    let mut items = Vec::with_capacity(
+        addon_commands.len() + addon_panels.len() + BUILTIN_PALETTE_SPECS.len(),
+    );
 
     // 1. Active addon-registered commands first so users immediately see installed extensions.
     for cmd in addon_commands {
@@ -408,7 +409,9 @@ pub fn score_item(query: &str, item: &PaletteItem) -> Option<i32> {
     }
     // 3. Contiguous substring match on title (word-boundary bonus).
     if let Some(pos) = title_l.find(&q) {
-        let boundary_bonus = if pos == 0 || !title_l.as_bytes()[pos - 1].is_ascii_alphanumeric() {
+        let boundary_bonus = if pos == 0
+            || !title_l.as_bytes()[pos - 1].is_ascii_alphanumeric()
+        {
             600
         } else {
             0
@@ -561,18 +564,14 @@ impl CommandPalette {
             return None;
         }
         if invoke_selected {
-            let chosen = ranked
-                .get(self.selected)
-                .map(|&idx| items[idx].action.clone());
+            let chosen = ranked.get(self.selected).map(|&idx| items[idx].action.clone());
             self.close();
             return chosen;
         }
 
         let screen = ctx.content_rect();
         let palette_w = (screen.width() - 32.0).clamp(320.0, 560.0);
-        let top_y = (screen.min.y + 56.0)
-            .min(screen.center().y - 120.0)
-            .max(screen.min.y + 16.0);
+        let top_y = (screen.min.y + 56.0).min(screen.center().y - 120.0).max(screen.min.y + 16.0);
         let anchor_pos = Pos2::new(screen.center().x - palette_w * 0.5, top_y);
 
         // Subtle backdrop click-to-dismiss layer behind the palette.
@@ -675,8 +674,7 @@ impl CommandPalette {
                                         );
 
                                         if resp.hovered() {
-                                            ui.ctx()
-                                                .set_cursor_icon(egui::CursorIcon::PointingHand);
+                                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                         }
                                         let bg = if is_sel {
                                             theme::select_bg()
@@ -697,8 +695,7 @@ impl CommandPalette {
                                         // Right-aligned shortcut badge (if bound).
                                         let mut right_x = rect.max.x - 8.0;
                                         if !item.shortcut.is_empty() {
-                                            let sc_text =
-                                                shortcut_label(&item.shortcut).into_owned();
+                                            let sc_text = shortcut_label(&item.shortcut).into_owned();
                                             let sc_font = FontId::monospace(10.5);
                                             let tw = ui.fonts_mut(|f| {
                                                 f.layout_no_wrap(
@@ -711,7 +708,10 @@ impl CommandPalette {
                                             });
                                             let badge_w = tw + 10.0;
                                             let badge_r = Rect::from_min_size(
-                                                Pos2::new(right_x - badge_w, rect.min.y + 6.0),
+                                                Pos2::new(
+                                                    right_x - badge_w,
+                                                    rect.min.y + 6.0,
+                                                ),
                                                 Vec2::new(badge_w, 18.0),
                                             );
                                             ui.painter().rect_filled(

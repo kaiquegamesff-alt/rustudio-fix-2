@@ -82,9 +82,7 @@ impl EditAudio {
     /// True while an Edit-mode Properties preview, detached `PlayLocalSound`,
     /// or pending asset load is active.
     pub fn has_active(&self) -> bool {
-        self.preview
-            .as_ref()
-            .is_some_and(|p| p.playing || p.pending.is_some())
+        self.preview.as_ref().is_some_and(|p| p.playing || p.pending.is_some())
             || !self.detached.is_empty()
             || !self.pending_loads.is_empty()
     }
@@ -224,10 +222,7 @@ fn sound_region(d: &Document, r: Ref) -> Region {
     };
     match d.class_of(r).as_deref() {
         Some("Sound") => {
-            if matches!(
-                d.prop(r, "PlaybackRegionsEnabled"),
-                Some(Variant::Bool(true))
-            ) {
+            if matches!(d.prop(r, "PlaybackRegionsEnabled"), Some(Variant::Bool(true))) {
                 Region {
                     play: range("PlaybackRegion"),
                     looped: range("LoopRegion"),
@@ -289,13 +284,10 @@ impl Game {
         }
         #[cfg(target_arch = "wasm32")]
         if id.starts_with("rbxasset://") || id.starts_with("rbxlocaltheme://") {
-            if rustudio_core::studio_vfs::is_bg_loading() || !rustudio_core::studio_vfs::is_loaded()
-            {
+            if rustudio_core::studio_vfs::is_bg_loading() || !rustudio_core::studio_vfs::is_loaded() {
                 return Fetch::Pending;
             }
-            if id.starts_with("rbxasset://sounds/")
-                && rustudio_core::studio_vfs::ensure_sounds_loading()
-            {
+            if id.starts_with("rbxasset://sounds/") && rustudio_core::studio_vfs::ensure_sounds_loading() {
                 return Fetch::Pending;
             }
             return Fetch::Unavailable(format!("{id}: not in loaded web Studio bundle"));
@@ -376,10 +368,7 @@ impl Game {
     /// (`Sound` or `AudioPlayer`): idle -> play, playing -> pause (keeping
     /// scrubber position), paused -> resume. Invisible to `Sound` scripts.
     pub fn edit_audio_preview_toggle(&mut self, r: Ref) {
-        if self.play.is_some()
-            || !in_dm(&self.doc, r)
-            || !is_audio_class(self.doc.class_of(r).as_deref())
-        {
+        if self.play.is_some() || !in_dm(&self.doc, r) || !is_audio_class(self.doc.class_of(r).as_deref()) {
             return;
         }
         let mut ev = EditAudioEvents::default();
@@ -434,18 +423,11 @@ impl Game {
     /// Seeks the Properties-panel Preview scrubber for `r` to `secs` seconds.
     /// Does not modify `Sound.TimePosition` or fire any signals.
     pub fn edit_audio_preview_seek(&mut self, r: Ref, secs: f64) {
-        if self.play.is_some()
-            || !in_dm(&self.doc, r)
-            || !is_audio_class(self.doc.class_of(r).as_deref())
-        {
+        if self.play.is_some() || !in_dm(&self.doc, r) || !is_audio_class(self.doc.class_of(r).as_deref()) {
             return;
         }
         let len = self.edit_audio.time_length(r);
-        let t = if secs.is_finite() {
-            secs.clamp(0.0, len.max(0.0))
-        } else {
-            0.0
-        };
+        let t = if secs.is_finite() { secs.clamp(0.0, len.max(0.0)) } else { 0.0 };
         self.edit_audio.last_selection = self.doc.selection.clone();
 
         if let Some(p) = self.edit_audio.preview.as_mut().filter(|p| p.r == r) {
@@ -496,13 +478,7 @@ impl Game {
             Fetch::Ready(bytes) => {
                 let len = Audio::length(&bytes);
                 let (groups, settings) = if is_sound {
-                    rustudio_engine::audio_scene::settings(
-                        &self.doc,
-                        r,
-                        self.cam.pos,
-                        self.cam.right(),
-                        None,
-                    )
+                    rustudio_engine::audio_scene::settings(&self.doc, r, self.cam.pos, self.cam.right(), None)
                 } else {
                     (Vec::new(), Default::default())
                 };
@@ -637,13 +613,7 @@ impl Game {
         for (r, cmd) in lua_cmds {
             if cmd == SoundCmd::PlayLocal && self.doc.exists(r) {
                 let key = next_track_key(&mut self.edit_audio, r);
-                self.edit_audio.detached.insert(
-                    key,
-                    DetachedTrack {
-                        sound: r,
-                        pending: None,
-                    },
-                );
+                self.edit_audio.detached.insert(key, DetachedTrack { sound: r, pending: None });
                 self.start_edit_detached_sound(key, listener);
             }
         }
@@ -775,12 +745,7 @@ impl Game {
                 }
             }
         }
-        if self
-            .edit_audio
-            .preview
-            .as_ref()
-            .is_some_and(|p| p.pending.is_some())
-        {
+        if self.edit_audio.preview.as_ref().is_some_and(|p| p.pending.is_some()) {
             self.start_edit_preview_track();
         }
         let pending_detached: Vec<u64> = self
@@ -806,12 +771,7 @@ impl Game {
             if self.edit_audio.detached.remove(&k).is_some() {
                 continue;
             }
-            if let Some(p) = self
-                .edit_audio
-                .preview
-                .as_mut()
-                .filter(|p| p.track_key == k)
-            {
+            if let Some(p) = self.edit_audio.preview.as_mut().filter(|p| p.track_key == k) {
                 // Non-looped preview ended: reset thumb to 0 and toggle back to ▶ (Studio 0.748).
                 p.playing = false;
                 p.started = false;
@@ -841,13 +801,7 @@ impl Game {
                     }
                 }
             }
-            if let Some(pos) = self
-                .edit_audio
-                .audio
-                .as_ref()
-                .filter(|a| a.is_playing(key))
-                .map(|a| a.position(key))
-            {
+            if let Some(pos) = self.edit_audio.audio.as_ref().filter(|a| a.is_playing(key)).map(|a| a.position(key)) {
                 if let Some(p) = self.edit_audio.preview.as_mut() {
                     p.pos = pos;
                 }
@@ -935,28 +889,16 @@ mod tests {
         assert!((g.edit_audio.time_length(s) - 0.30).abs() < 0.02);
 
         // Setting Playing=true via DOM (Properties panel / MCP) does NOT start audio in Edit (Studio 0.748).
-        g.doc.set_props(
-            "Set Playing",
-            vec![(s, ustr("Playing"), Variant::Bool(true))],
-            None,
-        );
+        g.doc
+            .set_props("Set Playing", vec![(s, ustr("Playing"), Variant::Bool(true))], None);
         g.edit_audio_tick(vec![], vec![], None);
         sleep(Duration::from_millis(80));
         g.edit_audio_tick(vec![], vec![], None);
-        assert_eq!(
-            g.edit_audio.starts, 0,
-            "Playing=true must not start Edit audio"
-        );
+        assert_eq!(g.edit_audio.starts, 0, "Playing=true must not start Edit audio");
         assert_eq!(g.edit_audio.playing_count(), 0);
         assert_eq!(g.doc.prop(s, "Playing"), Some(Variant::Bool(true)));
         assert_eq!(g.doc.prop(s, "TimePosition"), Some(Variant::Float64(0.0)));
-        assert!(!g
-            .doc
-            .dom
-            .get_by_ref(s)
-            .unwrap()
-            .properties
-            .contains_key(&ustr("TimePosition")));
+        assert!(!g.doc.dom.get_by_ref(s).unwrap().properties.contains_key(&ustr("TimePosition")));
     }
 
     #[test]
@@ -965,9 +907,7 @@ mod tests {
         let mut g = new_edit_game();
         let ws = g.doc.workspace().unwrap();
         let sg = g.doc.insert(
-            g.doc
-                .find_child(g.doc.dom.root_ref(), "SoundService")
-                .unwrap(),
+            g.doc.find_child(g.doc.dom.root_ref(), "SoundService").unwrap(),
             InstanceBuilder::new("SoundGroup").with_property("Volume", Variant::Float32(0.5)),
         );
         let s = g.doc.insert(
@@ -989,27 +929,10 @@ mod tests {
         sleep(Duration::from_millis(80));
         g.edit_audio_tick(vec![], vec![], None);
         let (playing, pos1, len) = g.edit_audio.preview_state(s);
-        assert!(
-            playing && pos1 > 0.02 && (len - 0.35).abs() < 0.02,
-            "playing={playing} pos1={pos1} len={len}"
-        );
-        assert_ne!(
-            g.doc.prop(s, "Playing"),
-            Some(Variant::Bool(true)),
-            "Preview must not set Sound.Playing"
-        );
-        assert_eq!(
-            g.doc.prop(s, "TimePosition"),
-            Some(Variant::Float64(0.0)),
-            "Preview must not mutate Sound.TimePosition"
-        );
-        assert!(!g
-            .doc
-            .dom
-            .get_by_ref(s)
-            .unwrap()
-            .properties
-            .contains_key(&ustr("TimePosition")));
+        assert!(playing && pos1 > 0.02 && (len - 0.35).abs() < 0.02, "playing={playing} pos1={pos1} len={len}");
+        assert_ne!(g.doc.prop(s, "Playing"), Some(Variant::Bool(true)), "Preview must not set Sound.Playing");
+        assert_eq!(g.doc.prop(s, "TimePosition"), Some(Variant::Float64(0.0)), "Preview must not mutate Sound.TimePosition");
+        assert!(!g.doc.dom.get_by_ref(s).unwrap().properties.contains_key(&ustr("TimePosition")));
 
         // 2. Click ⏸ -> pauses at current scrubber position; click ▶ -> resumes without restarting.
         g.edit_audio_preview_toggle(s);
@@ -1026,13 +949,7 @@ mod tests {
         g.edit_audio_preview_seek(s, 0.20);
         assert!((g.edit_audio.preview_state(s).1 - 0.20).abs() < 0.02);
         assert_eq!(g.doc.prop(s, "TimePosition"), Some(Variant::Float64(0.0)));
-        assert!(!g
-            .doc
-            .dom
-            .get_by_ref(s)
-            .unwrap()
-            .properties
-            .contains_key(&ustr("TimePosition")));
+        assert!(!g.doc.dom.get_by_ref(s).unwrap().properties.contains_key(&ustr("TimePosition")));
 
         // 4. Deselecting stops preview and resets thumb to 0 (Studio 0.748).
         g.doc.selection.clear();
@@ -1087,10 +1004,7 @@ mod tests {
         sleep(Duration::from_millis(80));
         g.edit_audio_tick(vec![], vec![], None);
         let (playing, pos, _) = g.edit_audio.preview_state(ap);
-        assert!(
-            playing && pos > 0.02,
-            "AudioPlayer preview should advance: playing={playing} pos={pos}"
-        );
+        assert!(playing && pos > 0.02, "AudioPlayer preview should advance: playing={playing} pos={pos}");
     }
 
     #[test]
@@ -1113,16 +1027,8 @@ mod tests {
         for _ in 0..5 {
             g.edit_audio_tick(vec![], vec![], None);
         }
-        assert_eq!(
-            g.edit_audio.loaded_count(),
-            0,
-            "Edit open must not scan/decode place sounds"
-        );
-        assert_eq!(
-            g.edit_audio.playing_count(),
-            0,
-            "Edit open must not autoplay saved sounds"
-        );
+        assert_eq!(g.edit_audio.loaded_count(), 0, "Edit open must not scan/decode place sounds");
+        assert_eq!(g.edit_audio.playing_count(), 0, "Edit open must not autoplay saved sounds");
     }
 
     #[test]

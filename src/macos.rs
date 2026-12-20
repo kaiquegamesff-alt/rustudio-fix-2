@@ -25,17 +25,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
-use objc2_foundation::{
-    NSAppleEventDescriptor, NSAppleEventManager, NSNotification, NSNotificationCenter, NSObject,
-    NSString,
-};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSNotification, NSNotificationCenter, NSObject, NSString};
 
 /// Replaces the menu bar's app menu. Call on the main thread once the app
 /// has finished launching (from the eframe app's constructor).
 pub fn install_menu() {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
+    let Some(mtm) = MainThreadMarker::new() else { return };
     let item = |title: &str, action: Option<Sel>, key: &str| -> Retained<NSMenuItem> {
         // SAFETY: standard NSResponder / NSApplication action selectors.
         unsafe {
@@ -50,8 +45,7 @@ pub fn install_menu() {
     let menu = NSMenu::new(mtm);
     menu.addItem(&item("Hide rustudio", Some(sel!(hide:)), "h"));
     let others = item("Hide Others", Some(sel!(hideOtherApplications:)), "h");
-    others
-        .setKeyEquivalentModifierMask(NSEventModifierFlags::Option | NSEventModifierFlags::Command);
+    others.setKeyEquivalentModifierMask(NSEventModifierFlags::Option | NSEventModifierFlags::Command);
     menu.addItem(&others);
     menu.addItem(&item("Show All", Some(sel!(unhideAllApplications:)), ""));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -78,10 +72,7 @@ static WAKE: OnceLock<egui::Context> = OnceLock::new();
 
 /// Files Finder asked to open since the last call.
 pub fn take_opened() -> Vec<PathBuf> {
-    OPENED
-        .lock()
-        .map(|mut v| std::mem::take(&mut *v))
-        .unwrap_or_default()
+    OPENED.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
 }
 
 /// The editor's context, to repaint (and so take the files) on arrival.
@@ -211,9 +202,7 @@ define_class!(
 /// Takes Finder's Open Documents events from launch on. Call on the main
 /// thread before the event loop starts.
 pub fn install_open_handler() {
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
+    let Some(mtm) = MainThreadMarker::new() else { return };
     // SAFETY: plain NSObject subclass init.
     let handler: Retained<OpenHandler> = unsafe { msg_send![OpenHandler::alloc(mtm), init] };
     // SAFETY: the handler answers willFinishLaunching:; it lives for the
@@ -223,9 +212,7 @@ pub fn install_open_handler() {
         NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
             &handler,
             sel!(willFinishLaunching:),
-            Some(&NSString::from_str(
-                "NSApplicationWillFinishLaunchingNotification",
-            )),
+            Some(&NSString::from_str("NSApplicationWillFinishLaunchingNotification")),
             None,
         );
     }

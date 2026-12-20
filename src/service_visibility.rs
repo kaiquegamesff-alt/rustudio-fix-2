@@ -105,10 +105,7 @@ impl PlaceLists {
             Some(Variant::String(s)) => decode_list(s.as_bytes()),
             _ => Vec::new(),
         };
-        PlaceLists {
-            visible: list("VisibleServices"),
-            hidden: list("HiddenServices"),
-        }
+        PlaceLists { visible: list("VisibleServices"), hidden: list("HiddenServices") }
     }
 }
 
@@ -116,10 +113,7 @@ impl PlaceLists {
 /// u32 count, then per item a type byte (2 = string), u32 length and the
 /// bytes. Anything else ends the list.
 pub fn decode_list(b: &[u8]) -> Vec<String> {
-    let u32_at = |o: usize| {
-        b.get(o..o + 4)
-            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
-    };
+    let u32_at = |o: usize| b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize);
     let mut out = Vec::new();
     let Some(n) = u32_at(0) else { return out };
     let mut o = 4;
@@ -128,9 +122,7 @@ pub fn decode_list(b: &[u8]) -> Vec<String> {
             break;
         }
         let Some(len) = u32_at(o + 1) else { break };
-        let Some(s) = b.get(o + 5..o + 5 + len) else {
-            break;
-        };
+        let Some(s) = b.get(o + 5..o + 5 + len) else { break };
         out.push(String::from_utf8_lossy(s).into_owned());
         o += 5 + len;
     }
@@ -206,10 +198,9 @@ pub fn visible(
 
 /// Studio's ReflectionMetadata and the API dump's superclasses.
 pub fn studio_meta(class: &str) -> Option<Meta> {
-    crate::studio_panels::class_meta().get(class).map(|m| Meta {
-        explorer_order: m.explorer_order,
-        service_visibility: m.service_visibility,
-    })
+    crate::studio_panels::class_meta()
+        .get(class)
+        .map(|m| Meta { explorer_order: m.explorer_order, service_visibility: m.service_visibility })
 }
 
 pub fn studio_superclass(class: &str) -> Option<String> {
@@ -227,23 +218,12 @@ pub fn studio_superclass(class: &str) -> Option<String> {
 /// Fallback ReflectionMetadata for Studio's default Explorer services while
 /// Studio's content pack (including ReflectionMetadata.xml) is still downloading.
 fn fallback_meta(class: &str) -> Option<Meta> {
-    let m = |o: i32, v: Option<i32>| {
-        Some(Meta {
-            explorer_order: Some(o),
-            service_visibility: v,
-        })
-    };
+    let m = |o: i32, v: Option<i32>| Some(Meta { explorer_order: Some(o), service_visibility: v });
     match class {
         "Workspace" => m(5, None),
         "Players" => m(20, None),
-        "Lighting"
-        | "MaterialService"
-        | "ReplicatedFirst"
-        | "ReplicatedStorage"
-        | "ServerScriptService"
-        | "ServerStorage"
-        | "StarterGui"
-        | "StarterPack"
+        "Lighting" | "MaterialService" | "ReplicatedFirst" | "ReplicatedStorage"
+        | "ServerScriptService" | "ServerStorage" | "StarterGui" | "StarterPack"
         | "StarterPlayer" => m(30, None),
         "Teams" => m(140, None),
         "SoundService" => m(500, None),
@@ -269,23 +249,9 @@ pub fn listed_root_children(doc: &Document, prefs: Prefs) -> Vec<Ref> {
         .filter_map(|r| doc.dom.get_by_ref(*r))
         .filter(|i| {
             if have_meta {
-                return visible(
-                    i.class.as_str(),
-                    !i.children().is_empty(),
-                    &lists,
-                    prefs,
-                    &studio_meta,
-                    &studio_superclass,
-                );
+                return visible(i.class.as_str(), !i.children().is_empty(), &lists, prefs, &studio_meta, &studio_superclass);
             }
-            visible(
-                i.class.as_str(),
-                !i.children().is_empty(),
-                &lists,
-                prefs,
-                &fallback_meta,
-                &|_| None,
-            )
+            visible(i.class.as_str(), !i.children().is_empty(), &lists, prefs, &fallback_meta, &|_| None)
         })
         .map(|i| i.referent())
         .collect()
@@ -298,10 +264,7 @@ mod tests {
 
     /// ReflectionMetadata for the classes below, as Studio ships it.
     fn meta_table() -> HashMap<&'static str, Meta> {
-        let m = |o: Option<i32>, v: Option<i32>| Meta {
-            explorer_order: o,
-            service_visibility: v,
-        };
+        let m = |o: Option<i32>, v: Option<i32>| Meta { explorer_order: o, service_visibility: v };
         HashMap::from([
             ("Instance", m(None, None)),
             ("Workspace", m(Some(5), None)),
@@ -344,91 +307,39 @@ mod tests {
     }
 
     const STUDIO_DEFAULT: &[&str] = &[
-        "Workspace",
-        "Players",
-        "Lighting",
-        "MaterialService",
-        "ReplicatedFirst",
-        "ReplicatedStorage",
-        "ServerScriptService",
-        "ServerStorage",
-        "StarterGui",
-        "StarterPack",
-        "StarterPlayer",
-        "Teams",
-        "SoundService",
-        "TextChatService",
+        "Workspace", "Players", "Lighting", "MaterialService", "ReplicatedFirst", "ReplicatedStorage",
+        "ServerScriptService", "ServerStorage", "StarterGui", "StarterPack", "StarterPlayer", "Teams",
+        "SoundService", "TextChatService",
     ];
 
     /// A test place's DataModel children in Studio (game:GetChildren(), 123
     /// with FilteredSelection) minus the ones listed: none of these show.
     const STUDIO_HIDDEN: &[&str] = &[
-        "AnalyticsService",
-        "AssetService",
-        "BadgeService",
-        "Chat",
-        "CollectionService",
-        "CoreGui",
-        "Debris",
-        "HttpService",
-        "InsertService",
-        "LocalizationService",
-        "MarketplaceService",
-        "Packages",
-        "PluginDebugService",
-        "PluginGuiService",
-        "ProximityPromptService",
-        "RunService",
-        "SafetyService",
-        "ScriptCommitService",
-        "ScriptProfilerService",
-        "ScriptScannerService",
-        "ServiceVisibilityService",
-        "SlimAnimationReplicationService",
-        "SlimReplicationService",
-        "SocialService",
-        "StudioData",
-        "TeamCreatePublishService",
-        "TeleportService",
-        "TestService",
-        "UGCAvatarService",
-        "VersionControlService",
-        "VideoService",
-        "VoiceChatService",
-        "VRService",
-        "Instance",
-        "CorePackages",
-        "InternalSyncService",
-        "RobloxPluginGuiService",
+        "AnalyticsService", "AssetService", "BadgeService", "Chat", "CollectionService", "CoreGui",
+        "Debris", "HttpService", "InsertService", "LocalizationService", "MarketplaceService", "Packages",
+        "PluginDebugService", "PluginGuiService", "ProximityPromptService", "RunService", "SafetyService",
+        "ScriptCommitService", "ScriptProfilerService", "ScriptScannerService", "ServiceVisibilityService",
+        "SlimAnimationReplicationService", "SlimReplicationService", "SocialService", "StudioData",
+        "TeamCreatePublishService", "TeleportService", "TestService", "UGCAvatarService",
+        "VersionControlService", "VideoService", "VoiceChatService", "VRService", "Instance",
+        "CorePackages", "InternalSyncService", "RobloxPluginGuiService",
     ];
 
     #[test]
     fn default_place_lists_studios_fourteen() {
         let none = PlaceLists::default();
         for c in STUDIO_DEFAULT {
-            assert!(
-                check(c, false, &none, Prefs::default()),
-                "{c} should be listed"
-            );
+            assert!(check(c, false, &none, Prefs::default()), "{c} should be listed");
         }
         for c in STUDIO_HIDDEN {
-            assert!(
-                !check(c, false, &none, Prefs::default()),
-                "{c} should not be listed"
-            );
+            assert!(!check(c, false, &none, Prefs::default()), "{c} should not be listed");
         }
     }
 
     #[test]
     fn with_children_services_show_once_they_have_children() {
         let none = PlaceLists::default();
-        for c in [
-            "Chat",
-            "TestService",
-            "VoiceChatService",
-            "LocalizationService",
-            "VRService",
-        ] {
+        for c in ["Chat", "TestService", "VoiceChatService", "LocalizationService", "VRService"] {
             assert!(!check(c, false, &none, Prefs::default()), "{c} empty");
             assert!(check(c, true, &none, Prefs::default()), "{c} with children");
         }
@@ -450,42 +361,27 @@ mod tests {
         assert!(check("Debris", false, &lists, Prefs::default()));
         assert!(!check("Teams", false, &lists, Prefs::default()));
         // Forced-off classes stay off even when the place lists them.
-        let core = PlaceLists {
-            visible: vec!["CoreGui".into()],
-            hidden: vec![],
-        };
+        let core = PlaceLists { visible: vec!["CoreGui".into()], hidden: vec![] };
         assert!(!check("CoreGui", false, &core, Prefs::default()));
     }
 
     #[test]
     fn explorer_settings() {
         let none = PlaceLists::default();
-        let hidden = Prefs {
-            show_hidden: true,
-            ..Prefs::default()
-        };
+        let hidden = Prefs { show_hidden: true, ..Prefs::default() };
         // Show Hidden Objects alone lists everything (CoreGui and the
         // plugin services included), except the internal-only two.
         for c in STUDIO_HIDDEN {
             let want = !matches!(*c, "CorePackages" | "InternalSyncService");
             assert_eq!(check(c, false, &none, hidden), want, "{c}");
         }
-        let gui = Prefs {
-            show_plugin_gui: true,
-            ..Prefs::default()
-        };
+        let gui = Prefs { show_plugin_gui: true, ..Prefs::default() };
         assert!(check("PluginGuiService", false, &none, gui));
         assert!(!check("PluginDebugService", false, &none, gui));
-        let core = Prefs {
-            show_core_gui: true,
-            ..Prefs::default()
-        };
+        let core = Prefs { show_core_gui: true, ..Prefs::default() };
         assert!(check("CoreGui", false, &none, core));
         // The place's HiddenServices still wins over Show Hidden Objects.
-        let lists = PlaceLists {
-            visible: vec![],
-            hidden: vec!["Teams".into()],
-        };
+        let lists = PlaceLists { visible: vec![], hidden: vec!["Teams".into()] };
         assert!(!check("Teams", false, &lists, hidden));
     }
 
@@ -496,17 +392,11 @@ mod tests {
     #[test]
     #[ignore]
     fn place_files_match_studio_and_round_trip() {
-        let Ok(paths) = std::env::var("RUSTUDIO_SVC_PLACES") else {
-            return;
-        };
+        let Ok(paths) = std::env::var("RUSTUDIO_SVC_PLACES") else { return };
         for p in paths.split(':') {
             let doc = Document::open(std::path::Path::new(p)).expect("open");
             let names = |d: &Document, refs: Vec<Ref>| {
-                let mut v: Vec<String> = refs
-                    .iter()
-                    .filter_map(|r| d.dom.get_by_ref(*r))
-                    .map(|i| i.class.to_string())
-                    .collect();
+                let mut v: Vec<String> = refs.iter().filter_map(|r| d.dom.get_by_ref(*r)).map(|i| i.class.to_string()).collect();
                 v.sort();
                 v
             };
@@ -528,35 +418,19 @@ mod tests {
                 v
             };
             let svs = |d: &Document| {
-                d.dom
-                    .root()
-                    .children()
-                    .iter()
-                    .filter_map(|r| d.dom.get_by_ref(*r))
-                    .find(|i| i.class == "ServiceVisibilityService")
-                    .map(|i| {
-                        let mut v: Vec<String> = i
-                            .properties
-                            .iter()
-                            .map(|(k, v)| format!("{k}={v:?}"))
-                            .collect();
+                d.dom.root().children().iter().filter_map(|r| d.dom.get_by_ref(*r)).find(|i| i.class == "ServiceVisibilityService").map(
+                    |i| {
+                        let mut v: Vec<String> = i.properties.iter().map(|(k, v)| format!("{k}={v:?}")).collect();
                         v.sort();
                         v
-                    })
+                    },
+                )
             };
             let bytes = doc.encode_all(false).expect("encode");
             let back = Document::from_place_bytes(&bytes, "round trip".into()).expect("reopen");
             assert_eq!(all(&doc), all(&back), "{p}: DataModel children after save");
-            assert_eq!(
-                svs(&doc),
-                svs(&back),
-                "{p}: ServiceVisibilityService after save"
-            );
-            assert_eq!(
-                names(&back, listed_root_children(&back, Prefs::default())),
-                want,
-                "{p} reopened"
-            );
+            assert_eq!(svs(&doc), svs(&back), "{p}: ServiceVisibilityService after save");
+            assert_eq!(names(&back, listed_root_children(&back, Prefs::default())), want, "{p} reopened");
         }
     }
 
@@ -567,14 +441,8 @@ mod tests {
         assert!(decode_list(&[]).is_empty());
         let b = encode_list(&["VideoService", "Debris"]);
         assert_eq!(&b[..10], &[2, 0, 0, 0, 2, 12, 0, 0, 0, b'V']);
-        assert_eq!(
-            decode_list(&b),
-            vec!["VideoService".to_string(), "Debris".to_string()]
-        );
+        assert_eq!(decode_list(&b), vec!["VideoService".to_string(), "Debris".to_string()]);
         // Truncated data keeps what parsed.
-        assert_eq!(
-            decode_list(&b[..b.len() - 2]),
-            vec!["VideoService".to_string()]
-        );
+        assert_eq!(decode_list(&b[..b.len() - 2]), vec!["VideoService".to_string()]);
     }
 }

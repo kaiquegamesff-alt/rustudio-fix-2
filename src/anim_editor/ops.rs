@@ -12,16 +12,16 @@ use crate::anim_editor::constants::{
 use crate::anim_editor::events::refresh_available_events;
 use crate::anim_editor::history::{add_waypoint, clear_history};
 use crate::anim_editor::model::{
-    clamp_tick, nearest_frame, unwrap_euler, AnimationData, KeyInterpolationMode, KeyframePatch,
-    KeyframeValue, RotationOrder, Tick, Track, TrackType,
+    clamp_tick, nearest_frame, unwrap_euler, AnimationData, KeyInterpolationMode,
+    KeyframePatch, KeyframeValue, RotationOrder, Tick, Track, TrackType,
 };
 use crate::anim_editor::selection::{
     clear_selection, collect_selected_leaf_ticks, prune_invalid_selection, rebuild_track_list,
 };
 use crate::anim_editor::state::{
     is_selection_empty, Clipboard, ClipboardKeyframeEntry, ClipboardType, DragContext, DragMode,
-    EditorMode, EditorState, HistoryWaypoint, RightClickContextInfo, SelectionNode, SnapMode,
-    TangentSide,
+    EditorMode, EditorState, HistoryWaypoint, RightClickContextInfo,
+    SelectionNode, SnapMode, TangentSide,
 };
 
 // ============================================================================
@@ -281,8 +281,7 @@ pub(super) fn insert_keys(
                     missing.insert(path.to_vec());
                 }
             });
-        } else if instance == "Root"
-            && path.len() == 1
+        } else if instance == "Root" && path.len() == 1
             && (state.rig_cache.joints_by_part.contains_key(&path[0])
                 || state.rig_cache.bone_map.contains_key(&path[0])
                 || state.rig_cache.root_part_name.as_ref() == path.first())
@@ -856,11 +855,7 @@ pub fn paste_keyframes(state: &mut EditorState, target_tick: Tick) {
                         for (orig_tick, kf) in entry.data {
                             let insert_tick = clamp_tick(target_tick + (orig_tick - earliest));
                             track.add_keyframe(insert_tick, kf);
-                            pasted_targets.push((
-                                inst_name.clone(),
-                                full_path.clone(),
-                                insert_tick,
-                            ));
+                            pasted_targets.push((inst_name.clone(), full_path.clone(), insert_tick));
                         }
                     } else {
                         paste_mismatch = true;

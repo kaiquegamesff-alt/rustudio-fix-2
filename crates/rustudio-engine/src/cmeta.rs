@@ -64,14 +64,8 @@ pub struct Spec {
     pub key_first: bool,
 }
 
-pub static INSTANCE: Spec = Spec {
-    self_types: &[c"Instance", c"Object"],
-    key_first: false,
-};
-pub static INSTANCE_NEWINDEX: Spec = Spec {
-    self_types: &[c"Instance", c"Object"],
-    key_first: false,
-};
+pub static INSTANCE: Spec = Spec { self_types: &[c"Instance", c"Object"], key_first: false };
+pub static INSTANCE_NEWINDEX: Spec = Spec { self_types: &[c"Instance", c"Object"], key_first: false };
 
 /// Luau's type name for a value, as its argument errors give it (`number`
 /// for every number, a userdata's `__type`).
@@ -190,9 +184,7 @@ unsafe fn fail_as(l: *mut ffi::lua_State, errtext: c_int, named: bool) -> ! {
         }
         let mut len = 0usize;
         let s = ffi::lua_tolstring(l, -1, &mut len);
-        if len == RAW_ERROR.len()
-            && std::slice::from_raw_parts(s as *const u8, len) == RAW_ERROR.as_bytes()
-        {
+        if len == RAW_ERROR.len() && std::slice::from_raw_parts(s as *const u8, len) == RAW_ERROR.as_bytes() {
             ffi::lua_pop(l, 1);
             ffi::lua_getfield(l, ffi::LUA_REGISTRYINDEX, c"__rs_raw_err".as_ptr());
             ffi::lua_pushnil(l);
@@ -221,9 +213,7 @@ unsafe fn fail_as(l: *mut ffi::lua_State, errtext: c_int, named: bool) -> ! {
 /// C function's name inserted; None when `body` is no such error, already
 /// names one, or the function has no name.
 unsafe fn with_function_name(l: *mut ffi::lua_State, body: &[u8]) -> Option<Vec<u8>> {
-    let rest = body
-        .strip_prefix(b"invalid argument #")
-        .or_else(|| body.strip_prefix(b"missing argument #"))?;
+    let rest = body.strip_prefix(b"invalid argument #").or_else(|| body.strip_prefix(b"missing argument #"))?;
     let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
     if digits == 0 || !rest[digits..].starts_with(b" (") {
         return None;
@@ -259,16 +249,13 @@ unsafe extern "C-unwind" fn meta_trampoline(l: *mut ffi::lua_State) -> c_int {
         // the protected call (`Fast`), or declines with -1. It checks self
         // itself (exactly the bridge's own userdata, which the checks below
         // would pass), so it goes first.
-        if ffi::lua_type(l, ffi::lua_upvalueindex(6)) == ffi::LUA_TLIGHTUSERDATA
-            && ffi::lua_type(l, 2) == ffi::LUA_TSTRING
-        {
+        if ffi::lua_type(l, ffi::lua_upvalueindex(6)) == ffi::LUA_TLIGHTUSERDATA && ffi::lua_type(l, 2) == ffi::LUA_TSTRING {
             let mut atom: c_int = -1;
             ffi::lua_tostringatom(l, 2, &mut atom);
             // (A key with no atom, a child's name, goes too: the fast path
             // reads the key itself or declines.)
             {
-                let fast: Fast =
-                    std::mem::transmute(ffi::lua_touserdata(l, ffi::lua_upvalueindex(6)));
+                let fast: Fast = std::mem::transmute(ffi::lua_touserdata(l, ffi::lua_upvalueindex(6)));
                 let r = fast(l, atom);
                 if r >= 0 {
                     return r;
@@ -355,18 +342,7 @@ pub fn wrap(lua: &Lua, inner: Function, checked: bool) -> mlua::Result<Function>
     let errtext = error_text(lua)?;
     unsafe {
         lua.exec_raw::<Function>(
-            (
-                inner,
-                errtext,
-                checked,
-                Value::Nil,
-                false,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-            ),
+            (inner, errtext, checked, Value::Nil, false, Value::Nil, Value::Nil, Value::Nil, Value::Nil, Value::Nil),
             |l| {
                 ffi::lua_pushcclosurek(l, meta_trampoline, std::ptr::null(), 10, None);
             },
@@ -382,28 +358,12 @@ pub fn wrap_named(lua: &Lua, name: &str, inner: Function) -> mlua::Result<Functi
 }
 
 /// `wrap_named`, with `wrap`'s `checked` convention for `inner`.
-pub fn wrap_named_with(
-    lua: &Lua,
-    name: &str,
-    inner: Function,
-    checked: bool,
-) -> mlua::Result<Function> {
+pub fn wrap_named_with(lua: &Lua, name: &str, inner: Function, checked: bool) -> mlua::Result<Function> {
     let errtext = error_text(lua)?;
     let cname = CString::new(name).unwrap_or_default();
     unsafe {
         lua.exec_raw::<Function>(
-            (
-                inner,
-                errtext,
-                checked,
-                Value::Nil,
-                false,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-            ),
+            (inner, errtext, checked, Value::Nil, false, Value::Nil, Value::Nil, Value::Nil, Value::Nil, Value::Nil),
             |l| {
                 ffi::lua_pushcclosurek(l, meta_trampoline, cname.as_ptr(), 10, None);
             },
@@ -412,12 +372,7 @@ pub fn wrap_named_with(
 }
 
 /// A metamethod: `wrap`, after `spec`'s argument checks.
-pub fn wrap_meta(
-    lua: &Lua,
-    inner: Function,
-    checked: bool,
-    spec: &'static Spec,
-) -> mlua::Result<Function> {
+pub fn wrap_meta(lua: &Lua, inner: Function, checked: bool, spec: &'static Spec) -> mlua::Result<Function> {
     wrap_meta_with(lua, inner, checked, spec, false, None)
 }
 
@@ -468,19 +423,13 @@ fn wrap_meta_with(
     let errtext = error_text(lua)?;
     let spec = mlua::LightUserData(spec as *const Spec as *mut std::ffi::c_void);
     let (fast, [d1, d2, d3, d4]) = match fast {
-        Some((f, data)) => (
-            Value::LightUserData(mlua::LightUserData(f as *mut std::ffi::c_void)),
-            data,
-        ),
+        Some((f, data)) => (Value::LightUserData(mlua::LightUserData(f as *mut std::ffi::c_void)), data),
         None => (Value::Nil, [Value::Nil, Value::Nil, Value::Nil, Value::Nil]),
     };
     unsafe {
-        lua.exec_raw::<Function>(
-            (inner, errtext, checked, spec, atom, fast, d1, d2, d3, d4),
-            |l| {
-                ffi::lua_pushcclosurek(l, meta_trampoline, std::ptr::null(), 10, None);
-            },
-        )
+        lua.exec_raw::<Function>((inner, errtext, checked, spec, atom, fast, d1, d2, d3, d4), |l| {
+            ffi::lua_pushcclosurek(l, meta_trampoline, std::ptr::null(), 10, None);
+        })
     }
 }
 
@@ -510,7 +459,9 @@ unsafe extern "C-unwind" fn call_cont(l: *mut ffi::lua_State, status: c_int) -> 
             // are preserved untouched.
             if ffi::lua_type(l, -1) == ffi::LUA_TUSERDATA {
                 let lua = Lua::get_or_init_from_ptr(l);
-                let converted = lua.with_current_state(l, || mlua_error_text(lua).ok());
+                let converted = lua.with_current_state(l, || {
+                    mlua_error_text(lua).ok()
+                });
                 if let Some(conv) = converted {
                     let _ = conv;
                 }
@@ -567,13 +518,9 @@ unsafe extern "C-unwind" fn namecall_fn(l: *mut ffi::lua_State) -> c_int {
         // results, answers through the dispatcher protocol (0), or
         // declines (-1). It checks self before either answer.
         let mut handled = false;
-        if !name.is_null()
-            && atom >= 0
-            && ffi::lua_type(l, ffi::lua_upvalueindex(3)) == ffi::LUA_TLIGHTUSERDATA
-        {
+        if !name.is_null() && atom >= 0 && ffi::lua_type(l, ffi::lua_upvalueindex(3)) == ffi::LUA_TLIGHTUSERDATA {
             ffi::luaL_checkstack(l, n + 4, std::ptr::null());
-            let fast: FastCall =
-                std::mem::transmute(ffi::lua_touserdata(l, ffi::lua_upvalueindex(3)));
+            let fast: FastCall = std::mem::transmute(ffi::lua_touserdata(l, ffi::lua_upvalueindex(3)));
             // Not yieldable while the fast path runs: this closure has a
             // continuation, so Luau would count a `lua_pcall` the fast
             // path makes (a Lua-written member, a signal handler) as a
@@ -643,20 +590,9 @@ pub type FastCall = unsafe fn(*mut ffi::lua_State, *const c_char, c_int, c_int) 
 pub fn namecall(lua: &Lua, dispatch: Function) -> mlua::Result<Function> {
     let errtext = error_text(lua)?;
     unsafe {
-        lua.exec_raw::<Function>(
-            (
-                dispatch,
-                errtext,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-                Value::Nil,
-            ),
-            |l| {
-                ffi::lua_pushcclosurek(l, namecall_fn, std::ptr::null(), 7, Some(call_cont));
-            },
-        )
+        lua.exec_raw::<Function>((dispatch, errtext, Value::Nil, Value::Nil, Value::Nil, Value::Nil, Value::Nil), |l| {
+            ffi::lua_pushcclosurek(l, namecall_fn, std::ptr::null(), 7, Some(call_cont));
+        })
     }
 }
 
@@ -678,12 +614,7 @@ pub fn swap_upvalue(lua: &Lua, f: &Function, idx: c_int, v: Value) -> mlua::Resu
 
 /// Gives the `namecall` function `f` its `FastCall` afterwards, with its
 /// data in upvalues 4 to 7 (as a `Fast`'s in 7 to 10).
-pub fn set_fast_call(
-    lua: &Lua,
-    f: &Function,
-    fast: FastCall,
-    data: [Value; 4],
-) -> mlua::Result<()> {
+pub fn set_fast_call(lua: &Lua, f: &Function, fast: FastCall, data: [Value; 4]) -> mlua::Result<()> {
     let [d1, d2, d3, d4] = data;
     let fast = Value::LightUserData(mlua::LightUserData(fast as *mut std::ffi::c_void));
     unsafe {
@@ -705,11 +636,7 @@ pub fn set_fast_call(
 unsafe extern "C-unwind" fn method_fn(l: *mut ffi::lua_State) -> c_int {
     unsafe {
         if ffi::lua_type(l, ffi::lua_upvalueindex(4)) == ffi::LUA_TSTRING {
-            let want = CStr::from_ptr(ffi::lua_tolstring(
-                l,
-                ffi::lua_upvalueindex(4),
-                std::ptr::null_mut(),
-            ));
+            let want = CStr::from_ptr(ffi::lua_tolstring(l, ffi::lua_upvalueindex(4), std::ptr::null_mut()));
             check_self(l, &[want]);
         }
         let n = ffi::lua_gettop(l);
@@ -765,12 +692,7 @@ pub fn method(
 /// `method` for an Instance method: `check`'s Luau argument errors name
 /// the method, as Studio's do when the function is called by value
 /// (`Root.QueryDescendants(Root, true)`); `__namecall` leaves them unnamed.
-pub fn instance_method(
-    lua: &Lua,
-    name: &str,
-    check: Option<Function>,
-    imp: Option<Function>,
-) -> mlua::Result<Function> {
+pub fn instance_method(lua: &Lua, name: &str, check: Option<Function>, imp: Option<Function>) -> mlua::Result<Function> {
     method_with(lua, name, check, imp, None, true)
 }
 

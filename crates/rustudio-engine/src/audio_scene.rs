@@ -1,12 +1,12 @@
 //! Resolve Roblox Sound/SoundGroup properties without coupling the mixer to the DOM.
 use crate::audio_dsp::{rolloff, Effect, Settings};
-use glam::{Mat3, Vec3};
-use rbx_dom_weak::types::{Ref, Variant};
 use rustudio_core::{
     doc::{self, Document},
     math::Xform,
 };
 use rustudio_render::scene::{self, xform_of};
+use glam::{Mat3, Vec3};
+use rbx_dom_weak::types::{Ref, Variant};
 fn number(d: &Document, r: Ref, k: &str, default: f32) -> f32 {
     match d.prop(r, k) {
         Some(Variant::Float32(x)) => x,
@@ -137,20 +137,13 @@ pub fn on_remove(
     if id.trim().is_empty() {
         return None;
     }
-    let camera = d
-        .workspace()
-        .and_then(|ws| match d.prop(ws, "CurrentCamera") {
-            Some(Variant::Ref(camera)) if camera.is_some() => xform_of(d, camera),
-            _ => d
-                .find_child(ws, "Camera")
-                .and_then(|camera| xform_of(d, camera)),
-        });
+    let camera = d.workspace().and_then(|ws| match d.prop(ws, "CurrentCamera") {
+        Some(Variant::Ref(camera)) if camera.is_some() => xform_of(d, camera),
+        _ => d.find_child(ws, "Camera").and_then(|camera| xform_of(d, camera)),
+    });
     let (cam, right) = camera.map_or((Vec3::ZERO, Vec3::X), |c| (c.pos, c.rot.x_axis));
     let (groups, settings) = settings(d, r, cam, right, listener);
-    let region = if matches!(
-        d.prop(r, "PlaybackRegionsEnabled"),
-        Some(Variant::Bool(true))
-    ) {
+    let region = if matches!(d.prop(r, "PlaybackRegionsEnabled"), Some(Variant::Bool(true))) {
         match d.prop(r, "PlaybackRegion") {
             Some(Variant::NumberRange(n)) => Some((n.min as f64, n.max as f64)),
             _ => None,
@@ -164,10 +157,7 @@ pub fn on_remove(
         volume: number(d, r, "Volume", 0.5),
         speed: number(d, r, "PlaybackSpeed", 1.0),
         position: number(d, r, "TimePosition", 0.0) as f64,
-        region: crate::audio::Region {
-            play: region,
-            looped: None,
-        },
+        region: crate::audio::Region { play: region, looped: None },
         groups,
         settings,
     })
@@ -226,9 +216,7 @@ pub fn settings(
     let service = d
         .find_child(d.dom.root_ref(), "SoundService")
         .unwrap_or_else(Ref::none);
-    if let Some(reverb) =
-        ambient_reverb_effect(scene::enum_u32(d.prop(service, "AmbientReverb")).unwrap_or(0))
-    {
+    if let Some(reverb) = ambient_reverb_effect(scene::enum_u32(d.prop(service, "AmbientReverb")).unwrap_or(0)) {
         // Shared master ambient reverb bus (SoundService.AmbientReverb) so all sounds
         // feed one stereo reverb tail instead of allocating per-voice reverbs.
         groups.insert(
@@ -280,7 +268,7 @@ const OCCLUSION_EQ_FX_ID: u64 = 0xA1B1_E27B_0000_0003;
 /// matching the standard FMOD reverb presets used by Roblox.
 pub fn ambient_reverb_effect(reverb_type: u32) -> Option<Effect> {
     let params: [f32; 5] = match reverb_type {
-        0 => return None,                   // NoReverb
+        0 => return None, // NoReverb
         1 => [1.5, 1.0, 1.0, -8.0, 0.0],    // GenericReverb
         2 => [0.17, 1.0, 1.0, -7.8, 0.0],   // PaddedCell
         3 => [0.17, 1.0, 1.0, -7.8, 0.0],   // Room
@@ -336,8 +324,20 @@ pub fn emitter_pos_and_part(d: &Document, r: Ref) -> Option<(Vec3, Ref)> {
 }
 
 /// Computes Roblox's 3D Doppler pitch multiplier for a sound from `SoundService.DopplerScale`
-/// and `SoundService.DistanceFactor` (default `3.33` studs/m, speed of sound `343 m/s`).
+/// and `SoundService.DistanceFactor` (default `3.33` studs/m, speed of sound `340 m/s`).
 pub fn doppler_factor(d: &Document, r: Ref, listener_pos: Vec3, listener_vel: Vec3) -> f32 {
+    doppler_factor_with_velocity(d, r, listener_pos, listener_vel, None)
+}
+
+/// Computes Roblox's 3D Doppler pitch multiplier using an explicit `emitter_vel` when supplied
+/// (falling back to DOM `AssemblyLinearVelocity` / `Velocity` when `None`).
+pub fn doppler_factor_with_velocity(
+    d: &Document,
+    r: Ref,
+    listener_pos: Vec3,
+    listener_vel: Vec3,
+    emitter_vel: Option<Vec3>,
+) -> f32 {
     let Some((emitter_pos, host_part)) = emitter_pos_and_part(d, r) else {
         return 1.0;
     };
@@ -348,15 +348,21 @@ pub fn doppler_factor(d: &Document, r: Ref, listener_pos: Vec3, listener_vel: Ve
     if doppler_scale <= 1e-4 {
         return 1.0;
     }
-    let emitter_vel = match d
-        .prop(host_part, "AssemblyLinearVelocity")
-        .or_else(|| d.prop(host_part, "Velocity"))
-    {
-        Some(Variant::Vector3(v)) if v.x.is_finite() && v.y.is_finite() && v.z.is_finite() => {
-            Vec3::new(v.x, v.y, v.z)
-        }
-        _ => Vec3::ZERO,
-    };
+    let emitter_vel = emitter_vel
+        .filter(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite())
+        .unwrap_or_else(|| {
+            match d
+                .prop(host_part, "AssemblyLinearVelocity")
+                .or_else(|| d.prop(host_part, "Velocity"))
+            {
+                Some(Variant::Vector3(v))
+                    if v.x.is_finite() && v.y.is_finite() && v.z.is_finite() =>
+                {
+                    Vec3::new(v.x, v.y, v.z)
+                }
+                _ => Vec3::ZERO,
+            }
+        });
     if listener_vel.length_squared() < 1e-4 && emitter_vel.length_squared() < 1e-4 {
         return 1.0;
     }
@@ -366,8 +372,8 @@ pub fn doppler_factor(d: &Document, r: Ref, listener_pos: Vec3, listener_vel: Ve
     }
     let dist_factor = number(d, service, "DistanceFactor", 3.33).max(0.1);
     let speed_of_sound = 340.0 * dist_factor;
-    // Positive radial velocity along listener -> emitter means moving away (lower pitch);
-    // negative means approaching (higher pitch).
+    // `dir` points from listener toward emitter:
+    // listener moving along `dir` approaches (higher pitch); emitter moving along `dir` recedes (lower pitch).
     let vl = listener_vel.dot(dir) * doppler_scale;
     let vs = emitter_vel.dot(dir) * doppler_scale;
     let num = (speed_of_sound + vl).max(speed_of_sound * 0.25);
@@ -475,11 +481,7 @@ mod tests {
         let root = d.dom.root_ref();
         let ws = d.workspace().unwrap();
         let ss = d.find_child(root, "SoundService").unwrap();
-        d.set_prop_live(
-            ss,
-            "AmbientReverb".into(),
-            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(9)),
-        ); // Cave
+        d.set_prop_live(ss, "AmbientReverb".into(), Variant::Enum(rbx_dom_weak::types::Enum::from_u32(9))); // Cave
         let car = d.dom.insert(
             ws,
             InstanceBuilder::new("Part")
@@ -497,18 +499,11 @@ mod tests {
         );
         let sound = d.dom.insert(car, InstanceBuilder::new("Sound"));
         let (groups, mut s) = settings(&d, sound, Vec3::ZERO, Vec3::X, None);
-        assert_eq!(
-            groups.len(),
-            1,
-            "AmbientReverb should inject shared master reverb bus"
-        );
+        assert_eq!(groups.len(), 1, "AmbientReverb should inject shared master reverb bus");
         assert_eq!(groups[0].1.effects[0].kind, "ReverbSoundEffect");
 
         let approach = doppler_factor(&d, sound, Vec3::ZERO, Vec3::ZERO);
-        assert!(
-            approach > 1.1,
-            "approaching emitter should pitch up: {approach}"
-        );
+        assert!(approach > 1.1, "approaching emitter should pitch up: {approach}");
         d.set_prop_live(
             car,
             "AssemblyLinearVelocity".into(),
@@ -521,5 +516,49 @@ mod tests {
         apply_occlusion(&mut s, 0.8);
         assert!(s.gain < g0 * 0.7, "occlusion should attenuate gain");
         assert!(s.effects.iter().any(|e| e.kind == "EqualizerSoundEffect"));
+    }
+
+    #[test]
+    fn doppler_with_matching_emitter_and_listener_velocity_is_unity() {
+        let mut d = Document::new_place();
+        let ws = d.workspace().unwrap();
+        // Character root with no DOM AssemblyLinearVelocity written (as in live physics).
+        let root = d.dom.insert(
+            ws,
+            InstanceBuilder::new("Part").with_property(
+                "CFrame",
+                rbx_dom_weak::types::CFrame::new(
+                    rbx_dom_weak::types::Vector3::new(0.0, 5.0, 20.0),
+                    rbx_dom_weak::types::Matrix3::identity(),
+                ),
+            ),
+        );
+        let sound = d.dom.insert(root, InstanceBuilder::new("Sound"));
+        let cam_pos = Vec3::new(0.0, 8.0, 32.0);
+        let run_vel = Vec3::new(0.0, 0.0, -45.0);
+
+        let factor = doppler_factor_with_velocity(&d, sound, cam_pos, run_vel, Some(run_vel));
+        assert!(
+            (factor - 1.0).abs() < 1e-6,
+            "camera following moving character sound must stay at unity pitch: {factor}"
+        );
+
+        let approach = doppler_factor_with_velocity(
+            &d,
+            sound,
+            cam_pos,
+            Vec3::ZERO,
+            Some(Vec3::new(0.0, 0.0, 120.0)),
+        );
+        assert!(approach > 1.05, "approaching explicit emitter velocity should pitch up: {approach}");
+
+        let recede = doppler_factor_with_velocity(
+            &d,
+            sound,
+            cam_pos,
+            Vec3::ZERO,
+            Some(Vec3::new(0.0, 0.0, -120.0)),
+        );
+        assert!(recede < 0.95, "receding explicit emitter velocity should pitch down: {recede}");
     }
 }

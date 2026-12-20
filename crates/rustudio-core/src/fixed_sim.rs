@@ -26,8 +26,17 @@ impl FixedSim {
     /// Whole simulation frames due after `dt` seconds of wall time, at most
     /// mech::SIM_MAX_FRAMES_PER_TICK; time past the cap is dropped.
     pub fn advance(&mut self, dt: f64) -> u32 {
+        self.advance_scaled(dt, 1.0)
+    }
+
+    /// Like `advance`, scaling wall time by `rate` (e.g. smooth client–server
+    /// clock convergence in Server Authority / FixedSimulation).
+    pub fn advance_scaled(&mut self, dt: f64, rate: f64) -> u32 {
         let step = 1.0 / mech::SIM_HZ;
-        self.acc += dt.max(0.0);
+        if rate <= 0.0 {
+            return 0;
+        }
+        self.acc += dt.max(0.0) * rate;
         let whole = ((self.acc + EPSILON) / step).floor();
         let n = (whole as u64).min(u64::from(mech::SIM_MAX_FRAMES_PER_TICK)) as u32;
         if whole as u64 > u64::from(n) {
@@ -38,6 +47,13 @@ impl FixedSim {
         }
         self.frame += u64::from(n);
         n
+    }
+
+    /// Sets the simulation frame directly and clears fractional remainder
+    /// (client join sync or large hitch recovery).
+    pub fn set_frame(&mut self, frame: u64) {
+        self.frame = frame;
+        self.acc = 0.0;
     }
 
     /// Simulation frames run so far.
@@ -66,10 +82,7 @@ impl FixedSim {
     /// `frequency`: 1, 2, 4, 6, 12, 60 (an unknown value runs as Hz30, the
     /// default).
     pub fn period_frames(frequency: u8) -> u32 {
-        mech::SIM_STEP_FRAMES
-            .get(usize::from(frequency))
-            .copied()
-            .unwrap_or(mech::SIM_STEP_FRAMES[1])
+        mech::SIM_STEP_FRAMES.get(usize::from(frequency)).copied().unwrap_or(mech::SIM_STEP_FRAMES[1])
     }
 }
 
@@ -85,10 +98,7 @@ mod tests {
         let mut s = FixedSim::default();
         assert_eq!((0..30).map(|_| s.advance(1.0 / 30.0)).sum::<u32>(), 60);
         let mut s = FixedSim::default();
-        assert_eq!(
-            (0..60).map(|_| s.advance(1.0 / 60.0)).collect::<Vec<_>>(),
-            vec![1; 60]
-        );
+        assert_eq!((0..60).map(|_| s.advance(1.0 / 60.0)).collect::<Vec<_>>(), vec![1; 60]);
     }
 
     #[test]
@@ -115,9 +125,6 @@ mod tests {
         assert_eq!((0..60u64).filter(|f| FixedSim::due(*f, 1)).count(), 30); // Hz30
         assert_eq!((0..60u64).filter(|f| FixedSim::due(*f, 5)).count(), 1); // Hz1
         assert_eq!(FixedSim::period_frames(3), 6); // Hz10
-        assert_eq!(
-            [0, 1, 2, 3, 4, 5].map(FixedSim::period_frames),
-            [1, 2, 4, 6, 12, 60]
-        );
+        assert_eq!([0, 1, 2, 3, 4, 5].map(FixedSim::period_frames), [1, 2, 4, 6, 12, 60]);
     }
 }

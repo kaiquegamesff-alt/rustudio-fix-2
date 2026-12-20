@@ -48,16 +48,8 @@ pub enum FinishOp {
 pub enum HistoryEvent {
     Undo(String),
     Redo(String),
-    RecordingStarted {
-        name: String,
-        display: Option<String>,
-    },
-    RecordingFinished {
-        name: String,
-        display: String,
-        id: String,
-        op: FinishOp,
-    },
+    RecordingStarted { name: String, display: Option<String> },
+    RecordingFinished { name: String, display: String, id: String, op: FinishOp },
 }
 
 #[derive(Debug, Clone)]
@@ -127,9 +119,7 @@ fn coalesce(changes: &mut Vec<Change>) {
     if entered.is_empty() {
         return;
     }
-    changes.retain(
-        |c| !matches!(c, Change::Prop { r, .. } | Change::Name { r, .. } if entered.contains(r)),
-    );
+    changes.retain(|c| !matches!(c, Change::Prop { r, .. } | Change::Name { r, .. } if entered.contains(r)));
 }
 
 impl Document {
@@ -146,9 +136,7 @@ impl Document {
         }
         let mut cur = r;
         loop {
-            let Some(i) = self.dom.get_by_ref(cur) else {
-                return false;
-            };
+            let Some(i) = self.dom.get_by_ref(cur) else { return false };
             let p = i.parent();
             if p.is_none() {
                 return false;
@@ -158,11 +146,9 @@ impl Document {
             }
             if cur == r && i.class == "Camera" && self.workspace().is_some_and(|ws| ws == p) {
                 // Workspace.CurrentCamera: the editor's own view.
-                let cam = self.dom.get_by_ref(p).and_then(|w| {
-                    match w.properties.get(&rbx_dom_weak::ustr("CurrentCamera")) {
-                        Some(rbx_dom_weak::types::Variant::Ref(c)) => Some(*c),
-                        _ => None,
-                    }
+                let cam = self.dom.get_by_ref(p).and_then(|w| match w.properties.get(&rbx_dom_weak::ustr("CurrentCamera")) {
+                    Some(rbx_dom_weak::types::Variant::Ref(c)) => Some(*c),
+                    _ => None,
                 });
                 if cam.is_none_or(|c| c == r) {
                     return false;
@@ -191,9 +177,7 @@ impl Document {
             Some(rec) => &mut rec.changes,
             None => &mut self.history.pending,
         };
-        if let Some(c) = list.iter_mut().rev().find(
-            |c| matches!(c, Change::Parent { r: x, .. } | Change::Enter { r: x, .. } if *x == r),
-        ) {
+        if let Some(c) = list.iter_mut().rev().find(|c| matches!(c, Change::Parent { r: x, .. } | Change::Enter { r: x, .. } if *x == r)) {
             *c = Change::Destroy { r };
         }
     }
@@ -240,24 +224,11 @@ impl Document {
     /// place (`retract_rewrite_foreign`). No OnUndo / OnRedo (none is fired
     /// for this in rustudio; Studio's behaviour there is unmeasured). False
     /// when none of `roots` came from a recorded insert or still exists.
-    pub fn retract_inserted(
-        &mut self,
-        roots: &[Ref],
-        made: &std::collections::HashSet<Ref>,
-    ) -> bool {
-        let is_root_create =
-            |c: &Change| matches!(c, Change::Create { r, .. } if roots.contains(r));
-        let at = self
-            .undo
-            .iter()
-            .rposition(|c| c.changes.iter().any(is_root_create));
-        let in_redo = self
-            .redo
-            .iter()
-            .any(|c| c.changes.iter().any(is_root_create));
-        let alive = roots
-            .iter()
-            .any(|r| self.dom.get_by_ref(*r).is_some() || self.limbo.get_by_ref(*r).is_some());
+    pub fn retract_inserted(&mut self, roots: &[Ref], made: &std::collections::HashSet<Ref>) -> bool {
+        let is_root_create = |c: &Change| matches!(c, Change::Create { r, .. } if roots.contains(r));
+        let at = self.undo.iter().rposition(|c| c.changes.iter().any(is_root_create));
+        let in_redo = self.redo.iter().any(|c| c.changes.iter().any(is_root_create));
+        let alive = roots.iter().any(|r| self.dom.get_by_ref(*r).is_some() || self.limbo.get_by_ref(*r).is_some());
         if at.is_none() && !in_redo && !alive {
             return false;
         }
@@ -271,23 +242,12 @@ impl Document {
         let back = self.retract_rewrite_foreign(made);
         let mut foreign = Vec::new();
         for &r in made {
-            let Some(inst) = self.dom.get_by_ref(r) else {
-                continue;
-            };
-            foreign.extend(
-                inst.children()
-                    .iter()
-                    .copied()
-                    .filter(|c| !made.contains(c)),
-            );
+            let Some(inst) = self.dom.get_by_ref(r) else { continue };
+            foreign.extend(inst.children().iter().copied().filter(|c| !made.contains(c)));
         }
         let fallback = self.default_parent();
         for x in foreign {
-            let mut to = back
-                .get(&x)
-                .copied()
-                .filter(|p| self.exists(*p))
-                .unwrap_or(fallback);
+            let mut to = back.get(&x).copied().filter(|p| self.exists(*p)).unwrap_or(fallback);
             if to == x || self.is_ancestor(x, to) || made.contains(&to) {
                 to = fallback;
             }
@@ -302,11 +262,7 @@ impl Document {
         let tops: Vec<Ref> = made
             .iter()
             .copied()
-            .filter(|r| {
-                self.dom
-                    .get_by_ref(*r)
-                    .is_some_and(|i| i.parent().is_some() && !made.contains(&i.parent()))
-            })
+            .filter(|r| self.dom.get_by_ref(*r).is_some_and(|i| i.parent().is_some() && !made.contains(&i.parent())))
             .collect();
         for r in tops {
             if r == self.dom.root_ref() {
@@ -354,18 +310,13 @@ impl Document {
     /// replaced by the place the instance had before it went under one, and
     /// moves that become no move are dropped. Returns that place for each
     /// foreign instance as of now.
-    fn retract_rewrite_foreign(
-        &mut self,
-        made: &std::collections::HashSet<Ref>,
-    ) -> std::collections::HashMap<Ref, Ref> {
+    fn retract_rewrite_foreign(&mut self, made: &std::collections::HashSet<Ref>) -> std::collections::HashMap<Ref, Ref> {
         use std::collections::HashMap;
         let fallback = self.default_parent();
         let valid = |p: Ref, d: &Document| p.is_some() && !made.contains(&p) && d.exists(p);
         let fix = |c: &mut Change, at: &mut HashMap<Ref, Ref>, d: &Document| -> bool {
             match c {
-                Change::Parent { r, old, new } | Change::Enter { r, old, new }
-                    if !made.contains(r) =>
-                {
+                Change::Parent { r, old, new } | Change::Enter { r, old, new } if !made.contains(r) => {
                     if !made.contains(old) && !made.contains(new) {
                         return true;
                     }
@@ -379,9 +330,7 @@ impl Document {
                     }
                     old != new
                 }
-                Change::Create { r, parent } | Change::Remove { r, parent }
-                    if !made.contains(r) && made.contains(parent) =>
-                {
+                Change::Create { r, parent } | Change::Remove { r, parent } if !made.contains(r) && made.contains(parent) => {
                     *parent = at.get(r).copied().unwrap_or(fallback);
                     true
                 }
@@ -396,11 +345,7 @@ impl Document {
         let mut at_redo = at.clone();
         let mut pending = std::mem::take(&mut self.history.pending);
         pending.retain_mut(|c| fix(c, &mut at, self));
-        let mut rec_changes = self
-            .history
-            .recording
-            .as_mut()
-            .map(|rec| std::mem::take(&mut rec.changes));
+        let mut rec_changes = self.history.recording.as_mut().map(|rec| std::mem::take(&mut rec.changes));
         if let Some(list) = &mut rec_changes {
             list.retain_mut(|c| fix(c, &mut at, self));
         }
@@ -450,16 +395,8 @@ impl Document {
 
     pub(super) fn history_after(&mut self, undo: bool, cmd: &Command) {
         let name = studio_step_name(&cmd.label).to_string();
-        self.history.push_event(if undo {
-            HistoryEvent::Undo(name)
-        } else {
-            HistoryEvent::Redo(name)
-        });
-        self.history.applied = if undo {
-            cmd.changes.iter().rev().cloned().collect()
-        } else {
-            cmd.changes.clone()
-        };
+        self.history.push_event(if undo { HistoryEvent::Undo(name) } else { HistoryEvent::Redo(name) });
+        self.history.applied = if undo { cmd.changes.iter().rev().cloned().collect() } else { cmd.changes.clone() };
     }
 
     /// The changes the last undo / redo applied (`forward`: redo), once.
@@ -469,12 +406,7 @@ impl Document {
 
     /// Pushes an already-applied step (no journal marks: the changes were
     /// marked when made). Returns whether a non-empty step was pushed.
-    fn push_step(
-        &mut self,
-        label: String,
-        display: Option<String>,
-        mut changes: Vec<Change>,
-    ) -> bool {
+    fn push_step(&mut self, label: String, display: Option<String>, mut changes: Vec<Change>) -> bool {
         coalesce(&mut changes);
         if changes.is_empty() {
             return false;
@@ -520,15 +452,11 @@ impl Document {
 
     /// GetCanUndo: the last step's name.
     pub fn chs_can_undo(&self) -> Option<String> {
-        self.undo
-            .last()
-            .map(|c| studio_step_name(&c.label).to_string())
+        self.undo.last().map(|c| studio_step_name(&c.label).to_string())
     }
 
     pub fn chs_can_redo(&self) -> Option<String> {
-        self.redo
-            .last()
-            .map(|c| studio_step_name(&c.label).to_string())
+        self.redo.last().map(|c| studio_step_name(&c.label).to_string())
     }
 
     pub fn chs_reset(&mut self) {
@@ -590,18 +518,12 @@ impl Document {
 
     /// FinishRecording. Cancel reverts the recording's changes now and
     /// returns them (applied, in order) for the runtime's signals.
-    pub fn chs_finish_recording(
-        &mut self,
-        id: &str,
-        op: FinishOp,
-    ) -> Result<Vec<Change>, &'static str> {
+    pub fn chs_finish_recording(&mut self, id: &str, op: FinishOp) -> Result<Vec<Change>, &'static str> {
         // (Cancel ends the open recording whatever id it is given: Studio,
         // captures/misc2.txt `finish.wrongid.cancel`.)
         match &self.history.recording {
             None => return Err("No recording in progress."),
-            Some(r) if r.id != id && op != FinishOp::Cancel => {
-                return Err("Invalid recording identifier.")
-            }
+            Some(r) if r.id != id && op != FinishOp::Cancel => return Err("Invalid recording identifier."),
             _ => {}
         }
         let rec = self.history.recording.take().expect("recording");
@@ -665,8 +587,6 @@ impl Document {
 
     /// The step label the editor shows (a recording's display name).
     pub fn undo_display(&self) -> Option<&str> {
-        self.undo
-            .last()
-            .map(|c| c.display.as_deref().unwrap_or(&c.label))
+        self.undo.last().map(|c| c.display.as_deref().unwrap_or(&c.label))
     }
 }

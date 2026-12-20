@@ -16,6 +16,7 @@ pub struct Feature {
     pub requires_restart: bool,
     /// Serialized classes that cannot ship to live servers during this beta.
     pub publish_restricted_classes: &'static [&'static str],
+    pub luau_flags: &'static [&'static str]
 }
 
 pub const UI_BLUR: Feature = Feature {
@@ -26,8 +27,22 @@ pub const UI_BLUR: Feature = Feature {
     default_enabled: false,
     publish_restricted_classes: &["UIBlur"],
     requires_restart: !cfg!(target_arch = "wasm32"),
+    luau_flags: &[]
 };
-pub static REGISTRY: &[Feature] = &[UI_BLUR];
+
+pub const LUAU_EXPORT_CYCLIC: Feature = Feature {
+    id: "luau_export_cyclic",
+    title: "Luau Export Requires",
+    description: "Enables Luau scripting support for exporting values from modules and cyclic requires",
+    docs_url: "https://devforum.roblox.com/t/studio-beta-luau-modularity-export-values-and-cyclic-requires/4988432",
+    default_enabled: false,
+    publish_restricted_classes: &[],
+    requires_restart: true,
+    luau_flags: &["LuauExportValueSyntax", "LuauCyclicRequireShortCircuit"]
+};
+
+pub static REGISTRY: &[Feature] = &[UI_BLUR, LUAU_EXPORT_CYCLIC];
+pub static LUAU_REGISTRY: &[Feature] = &[LUAU_EXPORT_CYCLIC];
 
 #[derive(Default, Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
@@ -55,15 +70,15 @@ impl BetaFeatures {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn path() -> io::Result<std::path::PathBuf> {
-        Ok(dirs::config_dir()
-            .ok_or_else(|| io::Error::other("No configuration directory"))?
-            .join("rustudio/beta_features.json"))
+    fn path() -> std::path::PathBuf {
+        crate::paths::config()
+            .join("rustudio")
+            .join("beta_features.json")
     }
 
     fn load() -> Self {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(data) = Self::path().ok().and_then(|path| std::fs::read(path).ok()) {
+        if let Ok(data) = std::fs::read(Self::path()) {
             return serde_json::from_slice(&data).unwrap_or_default();
         }
         Self::default()
@@ -77,8 +92,10 @@ impl BetaFeatures {
         let mut state = STATE.write().unwrap();
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let path = Self::path()?;
-            std::fs::create_dir_all(path.parent().unwrap())?;
+            let path = Self::path();
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
             let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
             std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
             std::fs::rename(tmp, path)?;
@@ -113,17 +130,13 @@ pub fn check_publish(doc: &crate::doc::Document) -> Result<(), String> {
     for root in doc.save_roots() {
         for instance in doc.dom.descendants_of(root) {
             let class = instance.class.as_str();
-            if !REGISTRY
-                .iter()
-                .any(|feature| feature.publish_restricted_classes.contains(&class))
-            {
+            if !REGISTRY.iter().any(|feature| feature.publish_restricted_classes.contains(&class)) {
                 continue;
             }
             count += 1;
             if examples.len() < 5 {
                 let path = doc.dom.full_path_of(instance.referent(), ".");
-                let mut short: String =
-                    path.chars().filter(|c| !c.is_control()).take(100).collect();
+                let mut short: String = path.chars().filter(|c| !c.is_control()).take(100).collect();
                 if short.len() < path.len() {
                     short.push('…');
                 }
@@ -153,9 +166,7 @@ mod tests {
         let root = doc.dom.root_ref();
         let core = doc.dom.insert(root, InstanceBuilder::new("CoreGui"));
         doc.dom.insert(core, InstanceBuilder::new("UIBlur"));
-        let folder = doc
-            .dom
-            .insert(root, InstanceBuilder::new("Folder").with_name("UIBlur"));
+        let folder = doc.dom.insert(root, InstanceBuilder::new("Folder").with_name("UIBlur"));
         assert!(check_publish(&doc).is_ok());
         for _ in 0..7 {
             doc.dom.insert(folder, InstanceBuilder::new("UIBlur"));

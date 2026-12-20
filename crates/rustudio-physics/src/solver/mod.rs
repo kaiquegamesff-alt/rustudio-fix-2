@@ -4,9 +4,9 @@
 //! Two Studio solvers share this module (Studio observations 2026-11-13):
 //! * `studio`: the legacy solver Studio 0.747 runs by default
 //!   (workspace.NextGenerationPhysicsSolver = Default): "Solve Batch" Studio,
-//!   dual LDL + PGS, rows from connector vtbl[10] (dual.rs; lanes DUAL, DUALROWS,
+//!  dual LDL + PGS, rows from connector dispatch (dual.rs; lanes DUAL, DUALROWS,
 //!   JOINT slot 10). This is the port's first target.
-//! * `studio-nextgen`: the primal solver being rolled out (rows from vtbl[11],
+//! * `studio-nextgen`: the primal solver being rolled out (rows from dispatch,
 //!   LINSYS assembly + sparse LDL, ITER Newton loop; lanes CONTACT, LINSYS, ITER).
 //! Shared: bodies, contact state (feature-id keyed connectors), joints, islands,
 //! external forces, integration and sleep (STEP).
@@ -37,9 +37,9 @@
 //!  9 sleep        step::sleep (STEP)
 //! ```
 //!
-//! Every solver decision that the reverse-engineering lanes have not specified yet
+//! Every solver decision that the specification have not specified yet
 //! is a `todo_spec!("LANE §n …")` hook naming the spec section it waits for
-//! (checks/humanoid-physics/solver/<LANE>.md). `RUSTUDIO_SOLVER_STRICT=1` makes the
+//! . `RUSTUDIO_SOLVER_STRICT=1` makes the
 //! first hook reached panic; otherwise each hook site prints `SOLVER-TODO` once.
 //! `grep -rn todo_spec src/solver` lists what is left. See solver/IMPLEMENT.md.
 
@@ -110,12 +110,12 @@ macro_rules! todo_spec {
     }};
 }
 
-/// Constants of the solver, one field per spec value (live flag or .rdata).
+/// Constants of the solver, one field per spec value (live flag or constant).
 /// The legacy path's per-batch config (cfg, Studio rescaled by
 /// Studio for the batch's level) is `dual::LevelCfg`.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// World tick (s): Studio's 1/240 (Studio -> .rdata Studio = 0.0041666669).
+    /// World tick (s): Studio's 1/240 (Studio -> ).
     pub h: f32,
     /// Largest number of contact connectors per pair: FeaturePoly keeps up to 8
     /// (CONTACT §2.1 / §2.2 step 9).
@@ -178,8 +178,7 @@ pub struct Census {
     contacts: contact::ContactStore,
     joints: joints::JointList,
     islands: island::Islands,
-    no_names:
-        rustc_hash::FxHashMap<rapier3d::prelude::ImpulseJointHandle, rbx_dom_weak::types::Ref>,
+    no_names: rustc_hash::FxHashMap<rapier3d::prelude::ImpulseJointHandle, rbx_dom_weak::types::Ref>,
     steps: u64,
     sum: [f64; 8],
     hist: [u64; 12],
@@ -208,35 +207,18 @@ impl Census {
         ["ph_step_w0", "ph_step_w1", "ph_step_w2", "ph_step_w3"][self.id.min(3)]
     }
 
-    pub fn observe(
-        &mut self,
-        world: &rapier3d::prelude::PhysicsWorld,
-        studio: Option<&body::BodySet>,
-    ) {
+    pub fn observe(&mut self, world: &rapier3d::prelude::PhysicsWorld, studio: Option<&body::BodySet>) {
         self.bodies.gather(&world.bodies, None);
-        self.contacts.update(
-            &self.bodies,
-            &world.bodies,
-            &world.colliders,
-            &world.narrow_phase,
-            &Default::default(),
-        );
-        self.joints
-            .gather(&world.impulse_joints, &self.bodies, &self.no_names);
-        self.islands
-            .build(&mut self.bodies, &self.contacts.list, &self.joints);
+        self.contacts.update(&self.bodies, &world.bodies, &world.colliders, &world.narrow_phase, &Default::default());
+        self.joints.gather(&world.impulse_joints, &self.bodies, &self.no_names);
+        self.islands.build(&mut self.bodies, &self.contacts.list, &self.joints);
         let both = body::flag::AWAKE | body::flag::DYNAMIC;
         let awake = match studio {
             // the Studio solver's own slots: AWAKE = taking part in its last solve (sleep.rs)
             Some(b) => (0..b.len()).filter(|&s| b.flags[s] & both == both).count(),
-            None => (0..self.bodies.len())
-                .filter(|&s| self.bodies.flags[s] & both == both)
-                .count(),
+            None => (0..self.bodies.len()).filter(|&s| self.bodies.flags[s] & both == both).count(),
         };
-        let largest = (0..self.islands.len())
-            .map(|i| self.islands.start[i + 1] - self.islands.start[i])
-            .max()
-            .unwrap_or(0);
+        let largest = (0..self.islands.len()).map(|i| self.islands.start[i + 1] - self.islands.start[i]).max().unwrap_or(0);
         let v = [
             self.bodies.len() as f64,
             awake as f64,
@@ -257,11 +239,7 @@ impl Census {
         if self.steps % 240 == 0 {
             let n = self.steps as f64;
             let a: Vec<String> = self.sum.iter().map(|x| format!("{:.1}", x / n)).collect();
-            let h: Vec<String> = self
-                .hist
-                .iter()
-                .map(|x| format!("{:.1}", *x as f64 / n))
-                .collect();
+            let h: Vec<String> = self.hist.iter().map(|x| format!("{:.1}", *x as f64 / n)).collect();
             eprintln!(
                 "SOLVERSTATS w{} steps {} bodies {} awake {} pairs {} manifolds {} points {} joints {} islands {} largest {} hist {}",
                 self.id, self.steps, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], h.join(",")

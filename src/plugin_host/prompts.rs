@@ -92,17 +92,8 @@ pub fn open(kind: PromptKind) -> u64 {
     let (id, queued) = with(|s| {
         s.next += 1;
         let id = s.next;
-        s.open.push(Open {
-            id,
-            kind: kind.clone(),
-            shown: false,
-            owner: me,
-        });
-        let q = s
-            .queued
-            .iter()
-            .position(|(t, _)| *t == me)
-            .map(|i| s.queued.remove(i).1);
+        s.open.push(Open { id, kind: kind.clone(), shown: false, owner: me });
+        let q = s.queued.iter().position(|(t, _)| *t == me).map(|i| s.queued.remove(i).1);
         (id, q)
     });
     if let Some(text) = queued {
@@ -150,12 +141,7 @@ pub fn any_open() -> bool {
 /// The oldest prompt this thread's plugins opened.
 fn oldest() -> Option<(u64, PromptKind)> {
     let me = me();
-    with(|s| {
-        s.open
-            .iter()
-            .find(|p| p.owner == me)
-            .map(|p| (p.id, p.kind.clone()))
-    })
+    with(|s| s.open.iter().find(|p| p.owner == me).map(|p| (p.id, p.kind.clone())))
 }
 
 /// The harness's `plugin-prompt:<answer>`: answers the oldest prompt this
@@ -184,12 +170,7 @@ pub fn answer_oldest(text: &str) {
         }
         return;
     };
-    let a = answer_for(
-        &open
-            .map(|p| p.1)
-            .unwrap_or(PromptKind::Import3d { rig: false }),
-        text,
-    );
+    let a = answer_for(&open.map(|p| p.1).unwrap_or(PromptKind::Import3d { rig: false }), text);
     answer(id, a);
 }
 
@@ -201,15 +182,9 @@ fn answer_for(kind: &PromptKind, text: &str) -> Answer {
     match kind {
         // (SaveToRoblox: the harness never uploads; any answer but
         // cancel is "save" with the request built and logged by the host.)
-        PromptKind::ImportFile { .. }
-        | PromptKind::Import3d { .. }
-        | PromptKind::SaveSelection { .. }
-        | PromptKind::Export { .. } => Answer::Paths(
-            text.split('|')
-                .filter(|p| !p.is_empty())
-                .map(PathBuf::from)
-                .collect(),
-        ),
+        PromptKind::ImportFile { .. } | PromptKind::Import3d { .. } | PromptKind::SaveSelection { .. } | PromptKind::Export { .. } => {
+            Answer::Paths(text.split('|').filter(|p| !p.is_empty()).map(PathBuf::from).collect())
+        }
         _ => Answer::Text(text.to_string()),
     }
 }
@@ -231,21 +206,13 @@ mod tests {
 
     #[test]
     fn prompts_answer_in_order() {
-        let a = open(PromptKind::ExistingAssetId {
-            asset_type: "Animation".into(),
-        });
-        let b = open(PromptKind::ImportFile {
-            filters: vec![],
-            multi: false,
-        });
+        let a = open(PromptKind::ExistingAssetId { asset_type: "Animation".into() });
+        let b = open(PromptKind::ImportFile { filters: vec![], multi: false });
         assert!(poll(a).is_none());
         answer_oldest("123");
         assert_eq!(poll(a), Some(Answer::Text("123".into())));
         answer_oldest("C:/x.png|C:/y.txt");
-        assert_eq!(
-            poll(b),
-            Some(Answer::Paths(vec!["C:/x.png".into(), "C:/y.txt".into()]))
-        );
+        assert_eq!(poll(b), Some(Answer::Paths(vec!["C:/x.png".into(), "C:/y.txt".into()])));
         assert!(poll(b).is_none());
     }
 }
@@ -277,11 +244,7 @@ pub fn open_url_later(url: String) {
 /// The upload SaveSelectedToRoblox's Save makes (the Toolbox's asset upload
 /// over the session, as Publish as Plugin's, with assetType Model): the
 /// method, URL and `request` JSON. Kept off sale (expectedPrice 0).
-pub fn model_upload(
-    title: &str,
-    description: &str,
-    user_id: u64,
-) -> (&'static str, String, serde_json::Value) {
+pub fn model_upload(title: &str, description: &str, user_id: u64) -> (&'static str, String, serde_json::Value) {
     (
         "POST",
         rustudio_account::plugins::USER_AUTH_ASSETS_URL.to_string(),
@@ -304,10 +267,7 @@ fn asset_config_ui(ctx: &egui::Context, _doc: &rustudio_core::doc::Document) {
                 close.push(cfg.id);
                 continue;
             }
-            match cfg
-                .dlg
-                .show(ctx, egui::Id::new(("plugin_asset_config", cfg.id)))
-            {
+            match cfg.dlg.show(ctx, egui::Id::new(("plugin_asset_config", cfg.id))) {
                 crate::save_to_roblox::DialogEvent::Submitted => {
                     if !cfg.answered {
                         cfg.answered = true;
@@ -343,13 +303,7 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
                     let f: Vec<&str> = filters.iter().map(String::as_str).collect();
                     d = d.add_filter("Files", &f);
                 }
-                spawn(
-                    ctx,
-                    id,
-                    d,
-                    if multi { Pick::Files } else { Pick::File },
-                    None,
-                );
+                spawn(ctx, id, d, if multi { Pick::Files } else { Pick::File }, None);
             }
             PromptKind::Import3d { .. } => {
                 let d = rfd::AsyncFileDialog::new()
@@ -360,11 +314,7 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
             PromptKind::SaveSelection { name } => {
                 #[cfg(target_arch = "wasm32")]
                 {
-                    let base = if name.trim().is_empty() {
-                        "model"
-                    } else {
-                        name.trim()
-                    };
+                    let base = if name.trim().is_empty() { "model" } else { name.trim() };
                     let filename = if base.ends_with(".rbxm") || base.ends_with(".rbxmx") {
                         base.to_string()
                     } else {
@@ -385,9 +335,7 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    let mut d = rfd::AsyncFileDialog::new()
-                        .set_title("Save As")
-                        .add_filter("Roblox Model", &["rbxm", "rbxmx"]);
+                    let mut d = rfd::AsyncFileDialog::new().set_title("Save As").add_filter("Roblox Model", &["rbxm", "rbxmx"]);
                     if !name.is_empty() {
                         d = d.set_file_name(format!("{name}.rbxm"));
                     }
@@ -395,14 +343,8 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
                 }
             }
             PromptKind::Export { selection } => {
-                let title = if selection {
-                    "Export Selection"
-                } else {
-                    "Export Place"
-                };
-                let d = rfd::AsyncFileDialog::new()
-                    .set_title(title)
-                    .add_filter("OBJ", &["obj"]);
+                let title = if selection { "Export Selection" } else { "Export Place" };
+                let d = rfd::AsyncFileDialog::new().set_title(title).add_filter("OBJ", &["obj"]);
                 let refs = if selection {
                     doc.selection.clone()
                 } else {
@@ -411,16 +353,10 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
                 let job = ObjJob(obj_text(doc, &refs));
                 spawn(ctx, id, d, Pick::Save, Some(job));
             }
-            PromptKind::ExistingAssetId { asset_type } => {
-                PICKERS.with(|p| p.borrow_mut().push((id, asset_type, String::new())))
-            }
+            PromptKind::ExistingAssetId { asset_type } => PICKERS.with(|p| p.borrow_mut().push((id, asset_type, String::new()))),
             PromptKind::SaveToRoblox { name, kind, bytes } => CONFIGS.with(|c| {
                 let dlg = crate::save_to_roblox::SaveToRobloxDialog::open(kind, name, bytes);
-                c.borrow_mut().push(AssetConfig {
-                    id,
-                    answered: false,
-                    dlg,
-                });
+                c.borrow_mut().push(AssetConfig { id, answered: false, dlg });
             }),
         }
     }
@@ -445,9 +381,7 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
                         if ui.button("Import").clicked() {
                             done.push((*id, Answer::Text(text.trim().to_string())));
                         }
-                        if ui.button("Cancel").clicked()
-                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                        {
+                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             done.push((*id, Answer::Cancel));
                         }
                     });
@@ -458,8 +392,7 @@ pub fn ui(ctx: &egui::Context, doc: &rustudio_core::doc::Document) {
             answer(id, a);
         }
         // (Answered by the harness meanwhile: the window goes.)
-        p.borrow_mut()
-            .retain(|x| with(|s| s.open.iter().any(|o| o.id == x.0)));
+        p.borrow_mut().retain(|x| with(|s| s.open.iter().any(|o| o.id == x.0)));
     });
 }
 
@@ -499,14 +432,7 @@ fn spawn(ctx: &egui::Context, id: u64, d: rfd::AsyncFileDialog, pick: Pick, job:
                             crate::plugin_store::web_fs::write(&p, bytes, false);
                             paths.push(p);
                         }
-                        answer(
-                            id,
-                            if paths.is_empty() {
-                                Answer::Cancel
-                            } else {
-                                Answer::Paths(paths)
-                            },
-                        );
+                        answer(id, if paths.is_empty() { Answer::Cancel } else { Answer::Paths(paths) });
                     } else {
                         answer(id, Answer::Cancel);
                     }
@@ -527,43 +453,21 @@ fn spawn(ctx: &egui::Context, id: u64, d: rfd::AsyncFileDialog, pick: Pick, job:
     {
         type Fut = std::pin::Pin<Box<dyn std::future::Future<Output = Vec<PathBuf>> + Send>>;
         let fut: Fut = match pick {
-            Pick::File => Box::pin(async move {
-                d.pick_file()
-                    .await
-                    .map(|h| vec![h.path().to_path_buf()])
-                    .unwrap_or_default()
-            }),
+            Pick::File => Box::pin(async move { d.pick_file().await.map(|h| vec![h.path().to_path_buf()]).unwrap_or_default() }),
             Pick::Files => Box::pin(async move {
-                d.pick_files()
-                    .await
-                    .map(|v| v.iter().map(|h| h.path().to_path_buf()).collect())
-                    .unwrap_or_default()
+                d.pick_files().await.map(|v| v.iter().map(|h| h.path().to_path_buf()).collect()).unwrap_or_default()
             }),
-            Pick::Save => Box::pin(async move {
-                d.save_file()
-                    .await
-                    .map(|h| vec![h.path().to_path_buf()])
-                    .unwrap_or_default()
-            }),
+            Pick::Save => Box::pin(async move { d.save_file().await.map(|h| vec![h.path().to_path_buf()]).unwrap_or_default() }),
         };
         let ctx = ctx.clone();
-        let _ = std::thread::Builder::new()
-            .name("plugin-dialog".into())
-            .spawn(move || {
-                let paths = pollster::block_on(fut);
-                if let (Some(ObjJob(text)), Some(p)) = (&job, paths.first()) {
-                    let _ = std::fs::write(p, text);
-                }
-                answer(
-                    id,
-                    if paths.is_empty() {
-                        Answer::Cancel
-                    } else {
-                        Answer::Paths(paths)
-                    },
-                );
-                ctx.request_repaint();
-            });
+        let _ = std::thread::Builder::new().name("plugin-dialog".into()).spawn(move || {
+            let paths = pollster::block_on(fut);
+            if let (Some(ObjJob(text)), Some(p)) = (&job, paths.first()) {
+                let _ = std::fs::write(p, text);
+            }
+            answer(id, if paths.is_empty() { Answer::Cancel } else { Answer::Paths(paths) });
+            ctx.request_repaint();
+        });
     }
 }
 
@@ -576,14 +480,12 @@ pub fn obj_text(doc: &rustudio_core::doc::Document, refs: &[rbx_dom_weak::types:
     let mut seen = std::collections::HashSet::new();
     for r in refs {
         for i in doc.dom.descendants_of(*r) {
-            if !seen.insert(i.referent()) || !rustudio_core::doc::is_a(i.class.as_str(), "BasePart")
-            {
+            if !seen.insert(i.referent()) || !rustudio_core::doc::is_a(i.class.as_str(), "BasePart") {
                 continue;
             }
-            let (Some(Variant::CFrame(cf)), Some(Variant::Vector3(size))) = (
-                doc.prop(i.referent(), "CFrame"),
-                doc.prop(i.referent(), "Size"),
-            ) else {
+            let (Some(Variant::CFrame(cf)), Some(Variant::Vector3(size))) =
+                (doc.prop(i.referent(), "CFrame"), doc.prop(i.referent(), "Size"))
+            else {
                 continue;
             };
             out.push_str(&format!("o {}\n", i.name));
@@ -602,21 +504,8 @@ pub fn obj_text(doc: &rustudio_core::doc::Document, refs: &[rbx_dom_weak::types:
                 ];
                 out.push_str(&format!("v {} {} {}\n", w[0], w[1], w[2]));
             }
-            for f in [
-                [0, 2, 3, 1],
-                [4, 5, 7, 6],
-                [0, 1, 5, 4],
-                [2, 6, 7, 3],
-                [0, 4, 6, 2],
-                [1, 3, 7, 5],
-            ] {
-                out.push_str(&format!(
-                    "f {} {} {} {}\n",
-                    base + f[0],
-                    base + f[1],
-                    base + f[2],
-                    base + f[3]
-                ));
+            for f in [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] {
+                out.push_str(&format!("f {} {} {} {}\n", base + f[0], base + f[1], base + f[2], base + f[3]));
             }
             base += 8;
         }

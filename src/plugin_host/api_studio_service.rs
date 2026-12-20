@@ -41,19 +41,11 @@ const ICONS: &str = include_str!("studio_class_icons.txt");
 fn has_icon(class: &str) -> bool {
     use std::sync::OnceLock;
     static SET: OnceLock<std::collections::HashSet<&'static str>> = OnceLock::new();
-    SET.get_or_init(|| {
-        ICONS
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect()
-    })
-    .contains(class)
+    SET.get_or_init(|| ICONS.lines().map(str::trim).filter(|l| !l.is_empty()).collect()).contains(class)
 }
 
 fn is_class(name: &str) -> bool {
-    rustudio_core::doc::db().classes.contains_key(name)
-        || rustudio_core::api::get().is_some_and(|a| a.classes.contains_key(name))
+    rustudio_core::doc::db().classes.contains_key(name) || rustudio_core::api::get().is_some_and(|a| a.classes.contains_key(name))
 }
 
 /// Files PromptImportFile handed out: File instance → its path.
@@ -68,18 +60,10 @@ fn files(lua: &Lua) -> mlua::AppDataRefMut<'_, Files> {
 }
 
 fn vector2(lua: &Lua, x: f32, y: f32) -> mlua::Result<Value> {
-    Ok(Value::UserData(lua.create_userdata(
-        rustudio_engine::ltypes::LVector2(glam::Vec2::new(x, y)),
-    )?))
+    Ok(Value::UserData(lua.create_userdata(rustudio_engine::ltypes::LVector2(glam::Vec2::new(x, y)))?))
 }
 
-pub fn call(
-    lua: &Lua,
-    class: &str,
-    name: &str,
-    this: Ref,
-    args: &MultiValue,
-) -> Option<mlua::Result<MultiValue>> {
+pub fn call(lua: &Lua, class: &str, name: &str, this: Ref, args: &MultiValue) -> Option<mlua::Result<MultiValue>> {
     let r = match (class, name) {
         ("StudioService", "GetClassIcon") => (|| {
             let c = arg_string(args, 1)?;
@@ -106,21 +90,12 @@ pub fn call(
             ret1(Value::Nil)
         })(),
         ("File", "GetBinaryContents") => (|| {
-            let path = files(lua)
-                .0
-                .get(&this)
-                .cloned()
-                .ok_or_else(|| rt_err("File is no longer available"))?;
-            let bytes = read_file_bytes(&path)
-                .map_err(|e| rt_err(format!("Could not read {}: {e}", path.display())))?;
+            let path = files(lua).0.get(&this).cloned().ok_or_else(|| rt_err("File is no longer available"))?;
+            let bytes = read_file_bytes(&path).map_err(|e| rt_err(format!("Could not read {}: {e}", path.display())))?;
             ret1(Value::String(lua.create_string(&bytes)?))
         })(),
         ("File", "GetTemporaryId") => (|| {
-            let path = files(lua)
-                .0
-                .get(&this)
-                .cloned()
-                .ok_or_else(|| rt_err("File is no longer available"))?;
+            let path = files(lua).0.get(&this).cloned().ok_or_else(|| rt_err("File is no longer available"))?;
             // The file's bytes are served under the temporary id (images
             // and meshes a plugin previews with it).
             let id = format!("rbxtemp://{}", this_id(this));
@@ -132,10 +107,7 @@ pub fn call(
         // A new, parentless Plugin object (Studio: ClassName Plugin, Name
         // "Instance", not the calling plugin; captures/misc2.txt).
         ("PluginManagerInterface" | "PluginManager", "CreatePlugin") => (|| {
-            let r = world(lua)?.dm().dom.insert(
-                Ref::none(),
-                InstanceBuilder::new("Plugin").with_name("Instance"),
-            );
+            let r = world(lua)?.dm().dom.insert(Ref::none(), InstanceBuilder::new("Plugin").with_name("Instance"));
             ret1(inst_value(lua, r)?)
         })(),
         // Studio returns at once and opens its Asset Configuration window
@@ -145,20 +117,14 @@ pub fn call(
                 let w = world(lua)?;
                 let d = w.d();
                 let root = d.dom.root_ref();
-                let sel: Vec<Ref> = d
-                    .selection
-                    .iter()
-                    .copied()
-                    .filter(|r| d.is_ancestor(root, *r))
-                    .collect();
+                let sel: Vec<Ref> = d.selection.iter().copied().filter(|r| d.is_ancestor(root, *r)).collect();
                 sel.first()
                     .and_then(|r| d.dom.get_by_ref(*r).map(|i| i.name.clone()))
                     .map(|name| {
                         let kind = crate::save_to_roblox::infer_kind(d, &sel);
-                        let bytes =
-                            crate::save_to_roblox::encode_selection_for_upload(d, &sel, kind)
-                                .map(|(b, _)| b)
-                                .unwrap_or_default();
+                        let bytes = crate::save_to_roblox::encode_selection_for_upload(d, &sel, kind)
+                            .map(|(b, _)| b)
+                            .unwrap_or_default();
                         (name, kind, bytes)
                     })
             };
@@ -168,12 +134,9 @@ pub fn call(
             ret0()
         })(),
         ("PluginManagerInterface" | "PluginManager", "ExportPlace" | "ExportSelection") => (|| {
-            prompts::open(PromptKind::Export {
-                selection: name == "ExportSelection",
-            });
+            prompts::open(PromptKind::Export { selection: name == "ExportSelection" });
             ret0()
-        })(
-        ),
+        })(),
         _ => return None,
     };
     Some(r)
@@ -189,10 +152,10 @@ pub fn plugin_manager(lua: &Lua) -> mlua::Result<Value> {
     if let Some(r) = have.filter(|r| world(lua).is_ok_and(|w| w.d().exists(*r))) {
         return inst_value(lua, r);
     }
-    let r = world(lua)?.dm().dom.insert(
-        Ref::none(),
-        InstanceBuilder::new("PluginManagerInterface").with_name("PluginManagerInterface"),
-    );
+    let r = world(lua)?
+        .dm()
+        .dom
+        .insert(Ref::none(), InstanceBuilder::new("PluginManagerInterface").with_name("PluginManagerInterface"));
     lua.set_app_data(Pm(Some(r)));
     inst_value(lua, r)
 }
@@ -238,14 +201,8 @@ pub fn prop_get(lua: &Lua, r: Ref, class: &str, key: &str) -> mlua::Result<Optio
 
 /// A File instance for a picked path (Name = the file name, as Studio's).
 fn make_file(lua: &Lua, path: PathBuf) -> mlua::Result<Value> {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let r = world(lua)?
-        .dm()
-        .dom
-        .insert(Ref::none(), InstanceBuilder::new("File").with_name(name));
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let r = world(lua)?.dm().dom.insert(Ref::none(), InstanceBuilder::new("File").with_name(name));
     files(lua).0.insert(r, path);
     inst_value(lua, r)
 }
@@ -257,18 +214,8 @@ fn filters(v: &Value) -> mlua::Result<Vec<String>> {
             let mut out = Vec::new();
             for x in t.sequence_values::<Value>() {
                 match x? {
-                    Value::String(s) => out.push(
-                        s.to_string_lossy()
-                            .trim_start_matches("*.")
-                            .trim_start_matches('.')
-                            .to_string(),
-                    ),
-                    v => {
-                        return Err(rt_err(format!(
-                            "Unable to cast {} to string",
-                            v.type_name()
-                        )))
-                    }
+                    Value::String(s) => out.push(s.to_string_lossy().trim_start_matches("*.").trim_start_matches('.').to_string()),
+                    v => return Err(rt_err(format!("Unable to cast {} to string", v.type_name()))),
                 }
             }
             Ok(out)
@@ -279,10 +226,7 @@ fn filters(v: &Value) -> mlua::Result<Vec<String>> {
 
 /// `__svc_prompt_open(kind, ...)` → prompt id, or nil and the call's
 /// immediate error (raised by the Luau side without a position, as Studio's).
-fn prompt_open(
-    lua: &Lua,
-    (kind, a, b): (String, Value, Value),
-) -> mlua::Result<(Option<u64>, Option<String>)> {
+fn prompt_open(lua: &Lua, (kind, a, b): (String, Value, Value)) -> mlua::Result<(Option<u64>, Option<String>)> {
     match prompt_open_inner(lua, (kind, a, b)) {
         Ok(id) => Ok((Some(id), None)),
         Err(e) => Ok((None, Some(rustudio_engine::runtime::describe_error(&e)))),
@@ -291,10 +235,7 @@ fn prompt_open(
 
 fn prompt_open_inner(_lua: &Lua, (kind, a, b): (String, Value, Value)) -> mlua::Result<u64> {
     let k = match kind.as_str() {
-        "ImportFile" | "ImportFiles" => PromptKind::ImportFile {
-            filters: filters(&a)?,
-            multi: kind == "ImportFiles",
-        },
+        "ImportFile" | "ImportFiles" => PromptKind::ImportFile { filters: filters(&a)?, multi: kind == "ImportFiles" },
         "FbxRig" => PromptKind::Import3d { rig: true },
         "FbxAnimation" => {
             if opt_inst(&a).is_none() {
@@ -306,12 +247,7 @@ fn prompt_open_inner(_lua: &Lua, (kind, a, b): (String, Value, Value)) -> mlua::
             let t = match &a {
                 Value::Nil => return Err(rt_err("Argument 1 missing or nil")),
                 Value::String(s) => s.to_string_lossy(),
-                v => {
-                    return Err(rt_err(format!(
-                        "Unable to cast {} to string",
-                        v.type_name()
-                    )))
-                }
+                v => return Err(rt_err(format!("Unable to cast {} to string", v.type_name()))),
             };
             if rustudio_engine::ltypes::LEnumItem::from_name("AssetType", &t).is_none() {
                 return Err(rt_err("Requested asset type is not supported."));
@@ -332,13 +268,8 @@ fn prompt_open_inner(_lua: &Lua, (kind, a, b): (String, Value, Value)) -> mlua::
 
 /// `__svc_prompt_poll(id, kind, a, b)` → (done, results…): the call's
 /// return values once the dialog closed (`a`, `b`: the call's arguments).
-fn prompt_poll(
-    lua: &Lua,
-    (id, kind, a_arg, extra): (u64, String, Value, Value),
-) -> mlua::Result<MultiValue> {
-    let Some(a) = prompts::poll(id) else {
-        return Ok(MultiValue::from_iter([Value::Boolean(false)]));
-    };
+fn prompt_poll(lua: &Lua, (id, kind, a_arg, extra): (u64, String, Value, Value)) -> mlua::Result<MultiValue> {
+    let Some(a) = prompts::poll(id) else { return Ok(MultiValue::from_iter([Value::Boolean(false)])) };
     let done = Value::Boolean(true);
     let paths = match &a {
         Answer::Paths(p) => p.clone(),
@@ -359,17 +290,9 @@ fn prompt_poll(
         }
         "FbxRig" | "FbxAnimation" => {
             let Some(p) = paths.into_iter().next() else {
-                return Ok(MultiValue::from_iter([
-                    done,
-                    Value::Nil,
-                    lstr(lua, "No file selected")?,
-                ]));
+                return Ok(MultiValue::from_iter([done, Value::Nil, lstr(lua, "No file selected")?]));
             };
-            let res = if kind == "FbxRig" {
-                import_3d(lua, &p, true, &extra)
-            } else {
-                import_anim(lua, &p, &a_arg, &extra)
-            };
+            let res = if kind == "FbxRig" { import_3d(lua, &p, true, &extra) } else { import_anim(lua, &p, &a_arg, &extra) };
             match res {
                 Ok(v) => vec![v],
                 Err(e) => return Ok(MultiValue::from_iter([done, Value::Nil, lstr(lua, &e)?])),
@@ -387,10 +310,7 @@ fn prompt_poll(
             if let Some(p) = paths.into_iter().next() {
                 let sel: Vec<Ref> = world(lua)?.d().selection.clone();
                 if let Err(e) = world(lua)?.d().save_selection_to(&sel, &p) {
-                    world(lua)?.output.push((
-                        rustudio_core::log::Level::Error,
-                        format!("Save failed: {e}"),
-                    ));
+                    world(lua)?.output.push((rustudio_core::log::Level::Error, format!("Save failed: {e}")));
                 }
             }
             #[cfg(target_arch = "wasm32")]
@@ -410,30 +330,16 @@ fn prompt_poll(
 /// Workspace (crates/rustudio-core/src/fbx_anim.rs, api_fbx_anim.rs). After the pick, a rig
 /// that isn't a Model is refused (Studio, measured with a Part); any file
 /// Studio can't read gives "Import failed".
-fn import_anim(
-    lua: &Lua,
-    path: &std::path::Path,
-    rig: &Value,
-    is_r15: &Value,
-) -> Result<Value, String> {
+fn import_anim(lua: &Lua, path: &std::path::Path, rig: &Value, is_r15: &Value) -> Result<Value, String> {
     let rig = opt_inst(rig).ok_or("Argument 1 missing or nil")?;
-    let is_model = world(lua)
-        .map_err(|e| e.to_string())?
-        .dm()
-        .dom
-        .get_by_ref(rig)
-        .is_some_and(|i| i.class == "Model");
+    let is_model = world(lua).map_err(|e| e.to_string())?.dm().dom.get_by_ref(rig).is_some_and(|i| i.class == "Model");
     if !is_model {
         return Err("A Model rig must be passed as the first argument".into());
     }
     let r15 = !matches!(is_r15, Value::Boolean(false));
-    let bytes =
-        read_file_bytes(path).map_err(|_| rustudio_core::fbx_anim::IMPORT_FAILED.to_string())?;
+    let bytes = read_file_bytes(path).map_err(|_| rustudio_core::fbx_anim::IMPORT_FAILED.to_string())?;
     let clip = rustudio_core::fbx_anim::read(&bytes, r15)?;
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let r = super::fbx_anim::build(lua, &clip, &stem, r15)?;
     let v = inst_value(lua, r).map_err(|e| e.to_string())?;
     // Into Workspace the way a plugin script's own write goes (no waypoint).
@@ -448,14 +354,8 @@ fn import_anim(
 
 /// ImportFbxRig: the file's meshes as a parentless Model (rustudio's FBX
 /// importer, crates/rustudio-core/src/fbx.rs).
-fn import_3d(
-    lua: &Lua,
-    path: &std::path::Path,
-    rig: bool,
-    _extra: &Value,
-) -> Result<Value, String> {
-    let bytes =
-        read_file_bytes(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+fn import_3d(lua: &Lua, path: &std::path::Path, rig: bool, _extra: &Value) -> Result<Value, String> {
+    let bytes = read_file_bytes(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
     if !rustudio_core::fbx::is_fbx(&bytes) {
         return Err("Unsupported file format".into());
     }
@@ -470,10 +370,7 @@ fn import_3d(
     };
     let r = rustudio_engine::runtime::ext::load_fbx(lua, id, &bytes).map_err(|e| e.to_string())?;
     if let Ok(mut w) = world(lua) {
-        let name = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_default();
+        let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         if let Some(i) = w.dm().dom.get_by_ref_mut(r) {
             i.name = name;
         }
@@ -516,7 +413,5 @@ M.PromptSaveSelectionAsync = M.PromptSaveSelection
 pub fn install(lua: &Lua) -> mlua::Result<()> {
     let open = lua.create_function(prompt_open)?;
     let poll = lua.create_function(prompt_poll)?;
-    lua.load(LUA_CODE)
-        .set_name("=rustudio.plugin.prompts")
-        .call::<()>((open, poll))
+    lua.load(LUA_CODE).set_name("=rustudio.plugin.prompts").call::<()>((open, poll))
 }

@@ -33,15 +33,7 @@ impl DeviceView {
     /// Lays the device out in `panel`. `bezel` is the frame drawn around the
     /// screen (landscape, device points), `dpi` the calibrated screen density
     /// (Physical size) and `ppp` the window's pixels per point.
-    pub fn layout(
-        panel: Rect,
-        device: &Device,
-        o: Orientation,
-        scaling: Scaling,
-        bezel: Insets,
-        dpi: f32,
-        ppp: f32,
-    ) -> Self {
+    pub fn layout(panel: Rect, device: &Device, o: Orientation, scaling: Scaling, bezel: Insets, dpi: f32, ppp: f32) -> Self {
         let pts = device.points(o);
         let [w, h] = [pts[0] as f32, pts[1] as f32];
         let bezel = match o {
@@ -59,13 +51,8 @@ impl DeviceView {
             Scaling::FitToWindow => {
                 // (a frameless device fills the panel: Studio's Xbox One is
                 // 1080 high in a 718 px panel, measured 1919x1080)
-                let pad = if device.frame.is_some() {
-                    mech::DEVICE_FIT_PADDING_PX
-                } else {
-                    0.0
-                };
-                ((whole(panel.width()) - 2.0 * pad) / outer_w)
-                    .min((whole(panel.height()) - 2.0 * pad) / outer_h)
+                let pad = if device.frame.is_some() { mech::DEVICE_FIT_PADDING_PX } else { 0.0 };
+                ((whole(panel.width()) - 2.0 * pad) / outer_w).min((whole(panel.height()) - 2.0 * pad) / outer_h)
             }
             Scaling::ActualResolution => 1.0,
             Scaling::PhysicalSize => device.resolution_scale / device.ppi.max(1.0) * dpi / ppp,
@@ -73,16 +60,10 @@ impl DeviceView {
         .max(0.01);
         // (the floored screen, centred with its frame)
         let logical = logical_size(pts, f64::from(k) * f64::from(ppp));
-        let outer = vec2(
-            logical[0] + bezel.left + bezel.right,
-            logical[1] + bezel.top + bezel.bottom,
-        ) * k;
+        let outer = vec2(logical[0] + bezel.left + bezel.right, logical[1] + bezel.top + bezel.bottom) * k;
         let outer_min = panel.center() - outer / 2.0;
         let snap = |v: f32| (v * ppp).round() / ppp;
-        let min = pos2(
-            snap(outer_min.x + bezel.left * k),
-            snap(outer_min.y + bezel.top * k),
-        );
+        let min = pos2(snap(outer_min.x + bezel.left * k), snap(outer_min.y + bezel.top * k));
         Self {
             device: device.clone(),
             orientation: o,
@@ -94,10 +75,7 @@ impl DeviceView {
     }
 
     pub fn to_device(&self, p: Pos2) -> Pos2 {
-        pos2(
-            (p.x - self.screen_win.min.x) / self.k,
-            (p.y - self.screen_win.min.y) / self.k,
-        )
+        pos2((p.x - self.screen_win.min.x) / self.k, (p.y - self.screen_win.min.y) / self.k)
     }
 
     pub fn to_window(&self, p: Pos2) -> Pos2 {
@@ -120,10 +98,7 @@ impl DeviceView {
 
     pub fn safe_rect_dev(&self) -> Rect {
         let s = self.safe;
-        Rect::from_min_max(
-            pos2(s.left, s.top),
-            pos2(self.logical[0] - s.right, self.logical[1] - s.bottom),
-        )
+        Rect::from_min_max(pos2(s.left, s.top), pos2(self.logical[0] - s.right, self.logical[1] - s.bottom))
     }
 
     /// The safe area in window points.
@@ -167,15 +142,7 @@ mod tests {
     use rustudio_core::devices::preset;
 
     fn iphone(panel: Rect, o: Orientation) -> DeviceView {
-        DeviceView::layout(
-            panel,
-            preset("iphone_14").unwrap(),
-            o,
-            Scaling::FitToWindow,
-            Insets::default(),
-            96.0,
-            1.0,
-        )
+        DeviceView::layout(panel, preset("iphone_14").unwrap(), o, Scaling::FitToWindow, Insets::default(), 96.0, 1.0)
     }
 
     #[test]
@@ -193,25 +160,14 @@ mod tests {
     fn a_frameless_device_fills_the_panel() {
         // measured, Studio's Xbox One in a 1914x718 panel: 1919 x 1080
         let panel = Rect::from_min_size(pos2(0.0, 0.0), vec2(1914.0, 718.0));
-        let v = DeviceView::layout(
-            panel,
-            preset("xbox").unwrap(),
-            Orientation::Landscape,
-            Scaling::FitToWindow,
-            Insets::default(),
-            96.0,
-            1.0,
-        );
+        let v = DeviceView::layout(panel, preset("xbox").unwrap(), Orientation::Landscape, Scaling::FitToWindow, Insets::default(), 96.0, 1.0);
         assert_eq!(v.logical, [1919.0, 1080.0]);
         assert_eq!(v.safe_size(), [1919.0, 1080.0]);
     }
 
     #[test]
     fn device_and_window_points_round_trip() {
-        let v = iphone(
-            Rect::from_min_size(pos2(100.0, 50.0), vec2(1914.0, 718.0)),
-            Orientation::Landscape,
-        );
+        let v = iphone(Rect::from_min_size(pos2(100.0, 50.0), vec2(1914.0, 718.0)), Orientation::Landscape);
         let q = pos2(123.25, 45.5);
         assert!((v.to_device(v.to_window(q)) - q).length() < 1e-3);
         assert_eq!(v.to_window(pos2(0.0, 0.0)), v.screen_win.min);
@@ -221,23 +177,14 @@ mod tests {
 
     #[test]
     fn view_size_is_stable_under_subpixel_panel_changes() {
-        let a = iphone(
-            Rect::from_min_size(Pos2::ZERO, vec2(1914.0, 718.0)),
-            Orientation::Landscape,
-        );
-        let b = iphone(
-            Rect::from_min_size(Pos2::ZERO, vec2(1914.3, 718.2)),
-            Orientation::Landscape,
-        );
+        let a = iphone(Rect::from_min_size(Pos2::ZERO, vec2(1914.0, 718.0)), Orientation::Landscape);
+        let b = iphone(Rect::from_min_size(Pos2::ZERO, vec2(1914.3, 718.2)), Orientation::Landscape);
         assert_eq!(a.safe_size(), b.safe_size());
     }
 
     #[test]
     fn portrait_swaps_the_screen() {
-        let v = iphone(
-            Rect::from_min_size(Pos2::ZERO, vec2(1914.0, 718.0)),
-            Orientation::Portrait,
-        );
+        let v = iphone(Rect::from_min_size(Pos2::ZERO, vec2(1914.0, 718.0)), Orientation::Portrait);
         assert!(v.logical[0] < v.logical[1]);
         assert_eq!(v.safe_size(), [v.logical[0], v.logical[1] - 47.0 - 34.0]);
         assert!(v.input().portrait);
@@ -245,29 +192,13 @@ mod tests {
 
     #[test]
     fn actual_resolution_is_one_point_per_point() {
-        let v = DeviceView::layout(
-            Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)),
-            preset("iphone_14").unwrap(),
-            Orientation::Landscape,
-            Scaling::ActualResolution,
-            Insets::default(),
-            96.0,
-            1.0,
-        );
+        let v = DeviceView::layout(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)), preset("iphone_14").unwrap(), Orientation::Landscape, Scaling::ActualResolution, Insets::default(), 96.0, 1.0);
         assert_eq!((v.k, v.logical), (1.0, [844.0, 390.0]));
     }
 
     #[test]
     fn physical_size_uses_the_calibrated_dpi() {
-        let v = DeviceView::layout(
-            Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)),
-            preset("iphone_14").unwrap(),
-            Orientation::Landscape,
-            Scaling::PhysicalSize,
-            Insets::default(),
-            96.0,
-            1.0,
-        );
+        let v = DeviceView::layout(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)), preset("iphone_14").unwrap(), Orientation::Landscape, Scaling::PhysicalSize, Insets::default(), 96.0, 1.0);
         assert!((v.k - 3.0 / 460.0 * 96.0).abs() < 1e-4);
     }
 }

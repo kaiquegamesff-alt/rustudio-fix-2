@@ -110,16 +110,20 @@ struct In {
     @location(5) size: vec4<f32>,
 };
 
+struct MaskOut {
+    // Match `PartOut.clip` (`@invariant`) so the depth-tested visible mask
+    // pass computes identical clip positions to the main scene depth pass.
+    @builtin(position) @invariant clip: vec4<f32>,
+};
+
 @vertex
-fn vs_mask(v: In) -> @builtin(position) vec4<f32> {
-    // (as the part shader: camera-relative position, then the same depth nudge,
-    // so the adornee's own surfaces pass the depth test against the scene)
+fn vs_mask(v: In) -> MaskOut {
+    // (as the part shader: camera-relative position, so the adornee's own
+    // surfaces pass the GreaterEqual depth test against the scene)
     let l = v.pos * v.size.xyz;
     let origin = vec3<f32>(v.r0.w, v.r1.w, v.r2.w);
     let rel = (origin - p.cam_pos.xyz) + (v.r0.xyz * l.x + v.r1.xyz * l.y + v.r2.xyz * l.z);
-    var c = p.view_proj * vec4<f32>(rel, 1.0);
-    c.z = c.z * (1.0 + v.size.w);
-    return c;
+    return MaskOut(p.view_proj * vec4<f32>(rel, 1.0));
 }
 
 @fragment
@@ -346,20 +350,12 @@ impl HighlightPass {
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
-                multisample: wgpu::MultisampleState {
-                    count,
-                    mask: !0,
-                    alpha_to_coverage_enabled: false,
-                },
+                multisample: wgpu::MultisampleState { count, mask: !0, alpha_to_coverage_enabled: false },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
                     entry_point: Some("fs_mask"),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: MASK_FORMAT,
-                        blend: None,
-                        write_mask: writes,
-                    })],
+                    targets: &[Some(wgpu::ColorTargetState { format: MASK_FORMAT, blend: None, write_mask: writes })],
                 }),
                 multiview_mask: None,
                 cache: crate::pipeline_cache::current(),
@@ -371,21 +367,11 @@ impl HighlightPass {
         } else {
             mask_pipe("highlight mask 1x", wgpu::ColorWrites::RED, false, 1)
         };
-        let visible = mask_pipe(
-            "highlight visible mask",
-            wgpu::ColorWrites::GREEN,
-            true,
-            samples,
-        );
+        let visible = mask_pipe("highlight visible mask", wgpu::ColorWrites::GREEN, true, samples);
         let dist_h = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("highlight dist h"),
             layout: Some(&dist_h_pl),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_full"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
+            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
             multisample: Default::default(),
@@ -410,12 +396,7 @@ impl HighlightPass {
         let comp = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("highlight composite"),
             layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_full"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
+            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
             multisample: Default::default(),
@@ -425,10 +406,7 @@ impl HighlightPass {
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: display,
-                    blend: Some(wgpu::BlendState {
-                        color: premul,
-                        alpha: premul,
-                    }),
+                    blend: Some(wgpu::BlendState { color: premul, alpha: premul }),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -469,11 +447,7 @@ impl HighlightPass {
         })
     }
 
-    fn make_params_bg(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        params: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
+    fn make_params_bg(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, params: &wgpu::Buffer) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("highlight params"),
             layout,
@@ -540,11 +514,7 @@ impl HighlightPass {
                 device
                     .create_texture(&wgpu::TextureDescriptor {
                         label: Some(label),
-                        size: wgpu::Extent3d {
-                            width: size[0],
-                            height: size[1],
-                            depth_or_array_layers: 1,
-                        },
+                        size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
                         mip_level_count: 1,
                         sample_count: n,
                         dimension: wgpu::TextureDimension::D2,
@@ -554,25 +524,9 @@ impl HighlightPass {
                     })
                     .create_view(&Default::default())
             };
-            let one = tex(
-                "highlight mask",
-                1,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            );
-            let ms = if samples == 1 {
-                one.clone()
-            } else {
-                tex(
-                    "highlight mask msaa",
-                    samples,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT,
-                )
-            };
-            let mask_h = tex(
-                "highlight dist h",
-                1,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            );
+            let one = tex("highlight mask", 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+            let ms = if samples == 1 { one.clone() } else { tex("highlight mask msaa", samples, wgpu::TextureUsages::RENDER_ATTACHMENT) };
+            let mask_h = tex("highlight dist h", 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
             let params_binding = wgpu::BindGroupEntry {
                 binding: 0,
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
@@ -586,10 +540,7 @@ impl HighlightPass {
                 layout: &self.dist_h_layout,
                 entries: &[
                     params_binding.clone(),
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&one),
-                    },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&one) },
                 ],
             });
             let comp_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -597,14 +548,8 @@ impl HighlightPass {
                 layout: &self.layout,
                 entries: &[
                     params_binding,
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&one),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&mask_h),
-                    },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&one) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&mask_h) },
                 ],
             });
             let val_err = crate::gpu_caps::pop_error_scope(val);
@@ -617,14 +562,7 @@ impl HighlightPass {
                 log::warn!(target: "rustudio::gpu", "highlight mask creation failed: {err}");
                 return;
             }
-            self.target = Some(HighlightTarget {
-                size,
-                ms,
-                one,
-                mask_h,
-                dist_h_bg,
-                comp_bg,
-            });
+            self.target = Some(HighlightTarget { size, ms, one, mask_h, dist_h_bg, comp_bg });
         }
         let n_inst = self.scratch_insts.len();
         if self.inst_cursor + n_inst > self.inst_cap {
@@ -635,11 +573,7 @@ impl HighlightPass {
         let inst_base = self.inst_cursor;
         if n_inst > 0 {
             let byte_off = (inst_base * std::mem::size_of::<Inst>()) as u64;
-            queue.write_buffer(
-                &self.insts,
-                byte_off,
-                bytemuck::cast_slice(&self.scratch_insts),
-            );
+            queue.write_buffer(&self.insts, byte_off, bytemuck::cast_slice(&self.scratch_insts));
             self.inst_cursor += n_inst;
         }
         let param_base = self.param_cursor;
@@ -649,73 +583,51 @@ impl HighlightPass {
                 view_proj: view_proj.to_cols_array_2d(),
                 fill: h.fill,
                 outline: h.outline,
-                mode: [
-                    if h.on_top { 1.0 } else { 0.0 },
-                    h.outline_px.max(0.0),
-                    0.0,
-                    0.0,
-                ],
+                mode: [if h.on_top { 1.0 } else { 0.0 }, h.outline_px.max(0.0), 0.0, 0.0],
                 cam_pos: [cam_pos.x, cam_pos.y, cam_pos.z, 0.0],
                 _pad: [0.0; 32],
             };
-            queue.write_buffer(
-                &self.params,
-                (param_base + i) as u64 * PARAMS_STRIDE,
-                bytemuck::bytes_of(&p),
-            );
+            queue.write_buffer(&self.params, (param_base + i) as u64 * PARAMS_STRIDE, bytemuck::bytes_of(&p));
         }
         self.param_cursor += n_draws;
-        let Some(tgt) = self.target.as_ref() else {
-            return;
-        };
+        let Some(tgt) = self.target.as_ref() else { return };
         // Project the precomputed world AABB (8 corners, O(1)) to a tight
         // screen-space scissor rect; fall back to full screen if a box crosses
         // behind the camera or any mesh is skinned (`world_bounds` is `None`).
-        let rect_of =
-            |world_bounds: Option<(glam::Vec3, glam::Vec3)>, outline_px: f32| -> [u32; 4] {
-                let full = [0, 0, size[0], size[1]];
-                let Some((wlo, whi)) = world_bounds else {
-                    return full;
-                };
-                if !(wlo.is_finite() && whi.is_finite()) {
-                    return full;
-                }
-                let (mut lo, mut hi) = (
-                    glam::Vec2::splat(f32::INFINITY),
-                    glam::Vec2::splat(f32::NEG_INFINITY),
+        let rect_of = |world_bounds: Option<(glam::Vec3, glam::Vec3)>, outline_px: f32| -> [u32; 4] {
+            let full = [0, 0, size[0], size[1]];
+            let Some((wlo, whi)) = world_bounds else { return full };
+            if !(wlo.is_finite() && whi.is_finite()) {
+                return full;
+            }
+            let (mut lo, mut hi) = (glam::Vec2::splat(f32::INFINITY), glam::Vec2::splat(f32::NEG_INFINITY));
+            for c in 0..8 {
+                let world = glam::Vec3::new(
+                    if c & 1 == 0 { wlo.x } else { whi.x },
+                    if c & 2 == 0 { wlo.y } else { whi.y },
+                    if c & 4 == 0 { wlo.z } else { whi.z },
                 );
-                for c in 0..8 {
-                    let world = glam::Vec3::new(
-                        if c & 1 == 0 { wlo.x } else { whi.x },
-                        if c & 2 == 0 { wlo.y } else { whi.y },
-                        if c & 4 == 0 { wlo.z } else { whi.z },
-                    );
-                    let clip = view_proj * (world - cam_pos).extend(1.0);
-                    if clip.w <= 1e-3 {
-                        return full;
-                    }
-                    let ndc = glam::Vec2::new(clip.x, clip.y) / clip.w;
-                    let px = glam::Vec2::new(
-                        (ndc.x + 1.0) * 0.5 * size[0] as f32,
-                        (1.0 - ndc.y) * 0.5 * size[1] as f32,
-                    );
-                    lo = lo.min(px);
-                    hi = hi.max(px);
+                let clip = view_proj * (world - cam_pos).extend(1.0);
+                if clip.w <= 1e-3 {
+                    return full;
                 }
-                let margin = if outline_px > 0.0 {
-                    (outline_px * 0.5).ceil() + 4.0
-                } else {
-                    4.0
-                };
-                let x0 = (lo.x.floor() - margin).clamp(0.0, size[0] as f32) as u32;
-                let y0 = (lo.y.floor() - margin).clamp(0.0, size[1] as f32) as u32;
-                let x1 = (hi.x.ceil() + margin).clamp(0.0, size[0] as f32) as u32;
-                let y1 = (hi.y.ceil() + margin).clamp(0.0, size[1] as f32) as u32;
-                [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
+                let ndc = glam::Vec2::new(clip.x, clip.y) / clip.w;
+                let px = glam::Vec2::new((ndc.x + 1.0) * 0.5 * size[0] as f32, (1.0 - ndc.y) * 0.5 * size[1] as f32);
+                lo = lo.min(px);
+                hi = hi.max(px);
+            }
+            let margin = if outline_px > 0.0 {
+                (outline_px * 0.5).ceil() + 4.0
+            } else {
+                4.0
             };
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("highlights"),
-        });
+            let x0 = (lo.x.floor() - margin).clamp(0.0, size[0] as f32) as u32;
+            let y0 = (lo.y.floor() - margin).clamp(0.0, size[1] as f32) as u32;
+            let x1 = (hi.x.ceil() + margin).clamp(0.0, size[0] as f32) as u32;
+            let y1 = (hi.y.ceil() + margin).clamp(0.0, size[1] as f32) as u32;
+            [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
+        };
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("highlights") });
         let inst_stride = std::mem::size_of::<Inst>() as u64;
         let base = inst_base as u32;
         for (i, item) in list.iter().take(n_draws).enumerate() {
@@ -762,10 +674,7 @@ impl HighlightPass {
                         view: &tgt.one,
                         depth_slice: None,
                         resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
                     })],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
@@ -782,10 +691,7 @@ impl HighlightPass {
                             view: &tgt.ms,
                             depth_slice: None,
                             resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                                store: wgpu::StoreOp::Store,
-                            },
+                            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
                         })],
                         depth_stencil_attachment: None,
                         timestamp_writes: None,
@@ -802,17 +708,11 @@ impl HighlightPass {
                             view: &tgt.ms,
                             depth_slice: None,
                             resolve_target: (samples > 1).then_some(&tgt.one),
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
-                                store: wgpu::StoreOp::Store,
-                            },
+                            ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                         })],
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                             view: depth,
-                            depth_ops: Some(wgpu::Operations {
-                                load: wgpu::LoadOp::Load,
-                                store: wgpu::StoreOp::Store,
-                            }),
+                            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
                             stencil_ops: None,
                         }),
                         timestamp_writes: None,
@@ -835,10 +735,7 @@ impl HighlightPass {
                         view: &tgt.mask_h,
                         depth_slice: None,
                         resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        },
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                     })],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
@@ -857,10 +754,7 @@ impl HighlightPass {
                         view: display,
                         depth_slice: None,
                         resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        },
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                     })],
                     depth_stencil_attachment: None,
                     timestamp_writes: None,
@@ -874,5 +768,107 @@ impl HighlightPass {
             }
         }
         crate::gpu_timing::submit(device, queue, "gpu: highlight", [encoder]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SHADER;
+    use egui_wgpu::wgpu::naga;
+
+    #[test]
+    fn vs_mask_position_output_is_invariant() {
+        let module = naga::front::wgsl::parse_str(SHADER)
+            .unwrap_or_else(|e| panic!("highlight WGSL parse failed: {}", e.emit_to_string(SHADER)));
+        let _info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("highlight WGSL must validate");
+
+        let ep = module
+            .entry_points
+            .iter()
+            .find(|e| e.name == "vs_mask" && e.stage == naga::ShaderStage::Vertex)
+            .expect("vs_mask vertex entry point");
+        let res = ep.function.result.as_ref().expect("vs_mask result");
+        let invariant = match &res.binding {
+            Some(naga::Binding::BuiltIn(naga::BuiltIn::Position { invariant })) => *invariant,
+            None => match &module.types[res.ty].inner {
+                naga::TypeInner::Struct { members, .. } => members.iter().any(|m| {
+                    matches!(
+                        m.binding,
+                        Some(naga::Binding::BuiltIn(naga::BuiltIn::Position { invariant: true }))
+                    )
+                }),
+                other => panic!("unexpected vs_mask return type: {other:?}"),
+            },
+            other => panic!("unexpected vs_mask binding: {other:?}"),
+        };
+        assert!(
+            invariant,
+            "vs_mask @builtin(position) must be @invariant to match PartOut.clip"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn highlight_shader_compiles_for_gles_without_fragment_invariant() {
+        let module = naga::front::wgsl::parse_str(SHADER)
+            .unwrap_or_else(|e| panic!("highlight WGSL parse failed: {}", e.emit_to_string(SHADER)));
+        let info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("highlight WGSL must validate");
+
+        for gles_ver in [300u16, 320u16] {
+            for (stage, entry) in [
+                (naga::ShaderStage::Vertex, "vs_mask"),
+                (naga::ShaderStage::Fragment, "fs_mask"),
+                (naga::ShaderStage::Vertex, "vs_full"),
+                (naga::ShaderStage::Fragment, "fs_dist_h"),
+                (naga::ShaderStage::Fragment, "fs_comp"),
+            ] {
+                let mut glsl = String::new();
+                let opts = naga::back::glsl::Options {
+                    version: naga::back::glsl::Version::new_gles(gles_ver),
+                    ..Default::default()
+                };
+                let pipe = naga::back::glsl::PipelineOptions {
+                    shader_stage: stage,
+                    entry_point: entry.to_string(),
+                    multiview: None,
+                };
+                let mut writer = naga::back::glsl::Writer::new(
+                    &mut glsl,
+                    &module,
+                    &info,
+                    &opts,
+                    &pipe,
+                    naga::proc::BoundsCheckPolicies::default(),
+                )
+                .unwrap_or_else(|e| panic!("GLSL ES {gles_ver} init failed for {entry}: {e:?}"));
+                writer
+                    .write()
+                    .unwrap_or_else(|e| panic!("GLSL ES {gles_ver} write failed for {entry}: {e:?}"));
+                if stage == naga::ShaderStage::Vertex && entry == "vs_mask" {
+                    assert!(
+                        glsl.contains("invariant gl_Position;"),
+                        "vs_mask GLSL ES {gles_ver} should mark gl_Position invariant:\n{glsl}"
+                    );
+                }
+                if stage == naga::ShaderStage::Fragment {
+                    for line in glsl.lines() {
+                        assert!(
+                            !line.trim().starts_with("invariant "),
+                            "fragment shader {entry} emitted illegal GLES invariant qualifier: {line}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

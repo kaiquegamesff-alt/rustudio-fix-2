@@ -125,8 +125,7 @@ impl Editor {
                 interactive,
                 requests: &mut reqs,
             };
-            self.plugins
-                .sync_native_builtins(self.builtin_tools, Some(&mut ctx));
+            self.plugins.sync_native_builtins(self.builtin_tools, Some(&mut ctx));
         }
         self.apply_native_plugin_requests(None, reqs);
         if !self.native_tool_loaded(builtin_suite::TOOLBOX_ID) {
@@ -134,40 +133,26 @@ impl Editor {
         }
         if !self.native_tool_loaded(builtin_suite::TERRAIN_EDITOR_ID) {
             self.terrain_ed.tool = None;
-            self.ui
-                .panel_requests
-                .push((Tab::TerrainEditor, Some(false)));
+            self.ui.panel_requests.push((Tab::TerrainEditor, Some(false)));
         }
         if !self.native_tool_loaded(builtin_suite::ASSET_MANAGER_ID) {
-            self.ui
-                .panel_requests
-                .push((Tab::AssetManager, Some(false)));
+            self.ui.panel_requests.push((Tab::AssetManager, Some(false)));
         }
         if !self.native_tool_loaded(builtin_suite::RIG_BUILDER_ID) {
             self.chars.open = false;
         }
         if !self.native_tool_loaded(builtin_suite::DRAGGERS_ID) {
-            if matches!(
-                self.tool,
-                Tool::Select | Tool::Move | Tool::Scale | Tool::Rotate
-            ) {
+            if matches!(self.tool, Tool::Select | Tool::Move | Tool::Scale | Tool::Rotate) {
                 self.tool = Tool::None;
             }
-        } else if !draggers_was_loaded
-            && self.tool == Tool::None
-            && self.plugins.active_plugin().is_none()
-        {
+        } else if !draggers_was_loaded && self.tool == Tool::None && self.plugins.active_plugin().is_none() {
             self.tool = Tool::Select;
         }
         self.sync_native_plugin_widgets();
     }
 
     /// Applies side-effect requests emitted by a modular native plugin.
-    fn apply_native_plugin_requests(
-        &mut self,
-        plugin_id: Option<&str>,
-        reqs: Vec<NativePluginRequest>,
-    ) {
+    fn apply_native_plugin_requests(&mut self, plugin_id: Option<&str>, reqs: Vec<NativePluginRequest>) {
         for req in reqs {
             match req {
                 NativePluginRequest::Log(level, msg) => self.push_log(level, msg),
@@ -216,10 +201,7 @@ impl Editor {
         }
     }
 
-    pub(crate) fn run_animation_fragment(
-        &mut self,
-        hit: crate::anim_editor::event_preview::Invocation,
-    ) {
+    pub(crate) fn run_animation_fragment(&mut self, hit: crate::anim_editor::event_preview::Invocation) {
         use rustudio_player::luau_eval;
         if self.game.is_playing() || self.place_loading() || !self.game.doc.exists(hit.rig) {
             return;
@@ -276,14 +258,10 @@ impl Editor {
                 if let Some(message) = value.get("error").and_then(|v| v.as_str()) {
                     self.push_log(Level::Error, message.to_owned());
                 }
-                self.game
-                    .doc
-                    .commit_pending_script_changes("Clip Editor+ event");
+                self.game.doc.commit_pending_script_changes("Clip Editor+ event");
             }
             Ok(Ok(None)) => self.command_evals.push((None, id)),
-            Ok(Err(e)) | Err(e) => {
-                self.push_log(Level::Error, format!("Clip Editor+ [{}] {e}", hit.name))
-            }
+            Ok(Err(e)) | Err(e) => self.push_log(Level::Error, format!("Clip Editor+ [{}] {e}",hit.name)),
         }
     }
 
@@ -295,12 +273,11 @@ impl Editor {
         if trimmed.is_empty() {
             return;
         }
-        let preview = trimmed.lines().next().unwrap_or(trimmed);
-        let suffix = if trimmed.lines().count() > 1 {
-            " …"
-        } else {
-            ""
-        };
+        let preview = trimmed
+            .lines()
+            .next()
+            .unwrap_or(trimmed);
+        let suffix = if trimmed.lines().count() > 1 { " …" } else { "" };
         self.push_log(Level::System, format!("> {preview}{suffix}"));
 
         // Studio's Command Bar Run checks byte zero *after* echoing the
@@ -380,12 +357,8 @@ impl Editor {
                         Some(serde_json::json!({ "ok": true }))
                     } else {
                         self.plugins
-                            .with_edit_vm(&mut self.game.doc, |rt| {
-                                rustudio_player::luau_eval::poll(&rt.lua, id)
-                            })
-                            .unwrap_or_else(|e| {
-                                Some(serde_json::json!({ "ok": false, "error": e }))
-                            })
+                            .with_edit_vm(&mut self.game.doc, |rt| rustudio_player::luau_eval::poll(&rt.lua, id))
+                            .unwrap_or_else(|e| Some(serde_json::json!({ "ok": false, "error": e })))
                     }
                 }
                 Some(s) => self.game.mcp_eval_poll(s, id),
@@ -482,11 +455,7 @@ impl Editor {
             };
             #[cfg(not(target_arch = "wasm32"))]
             if hosted.widget_open && hosted.meta.id == crate::bee_animate::PLUGIN_ID {
-                if let Some(bee) = hosted
-                    .plugin
-                    .as_any_mut()
-                    .downcast_mut::<crate::bee_animate::BeeAnimatePlugin>()
-                {
+                if let Some(bee) = hosted.plugin.as_any_mut().downcast_mut::<crate::bee_animate::BeeAnimatePlugin>() {
                     let file = self.project.as_ref().map(|p| &p.file);
                     if bee.project_file.as_ref() != file {
                         bee.project_file = file.cloned();
@@ -591,14 +560,8 @@ impl Editor {
                         &p.extras.props,
                     );
                     for actor in &p.project.actors {
-                        crate::anim_editor::rig::reset_rig_pose(
-                            &mut self.game.doc,
-                            &actor.editor.state.rig_cache,
-                        );
-                        crate::bee_animate::extras::reset_animated_props(
-                            &mut self.game.doc,
-                            &actor.props,
-                        );
+                        crate::anim_editor::rig::reset_rig_pose(&mut self.game.doc, &actor.editor.state.rig_cache);
+                        crate::bee_animate::extras::reset_animated_props(&mut self.game.doc, &actor.props);
                     }
                     had_bee_rig = true;
                 }
@@ -662,6 +625,43 @@ impl Editor {
         self.apply_native_plugin_requests(Some(native_id), reqs);
     }
 
+    /// Advances Animation Editor / Clip Editor+ playback while its mobile UI
+    /// drawer is hidden by the eye button for clean showcase viewing.
+    pub(crate) fn step_hidden_anim_playback(&mut self, native_id: &str, dt: f32) -> bool {
+        let mut reqs = Vec::new();
+        let is_playing = self.game.is_playing();
+        let play_side = self.native_play_side_label();
+        let interactive = self.harness.plain();
+        let mut active = false;
+        if let Some(hosted) = self.plugins.native_mut().find_mut(native_id) {
+            if let Some(anim) = hosted
+                .plugin
+                .as_any_mut()
+                .downcast_mut::<crate::anim_editor::host::AnimationEditorPlugin>()
+            {
+                active = anim.advance_headless_playback(&mut self.game.doc, dt);
+            } else if let Some(bee) = hosted
+                .plugin
+                .as_any_mut()
+                .downcast_mut::<crate::bee_animate::host::BeeAnimatePlugin>()
+            {
+                let mut ctx = NativeHostCtx {
+                    doc: &mut self.game.doc,
+                    cam: &mut self.game.cam,
+                    is_playing,
+                    play_side,
+                    interactive,
+                    requests: &mut reqs,
+                };
+                active = bee.advance_headless_playback(&mut ctx, dt);
+            }
+        }
+        if !reqs.is_empty() {
+            self.apply_native_plugin_requests(Some(native_id), reqs);
+        }
+        active
+    }
+
     /// Routes a completed file dialog back to the modular native plugin that
     /// requested it.
     pub fn native_plugin_handle_file(&mut self, plugin_id: &str, tag: &str, path: PathBuf) {
@@ -705,9 +705,7 @@ impl Editor {
                 interactive,
                 requests: &mut reqs,
             };
-            hosted
-                .plugin
-                .on_file_dialog_bytes(tag, name, bytes, &mut ctx);
+            hosted.plugin.on_file_dialog_bytes(tag, name, bytes, &mut ctx);
         }
         self.apply_native_plugin_requests(Some(plugin_id), reqs);
     }
@@ -721,9 +719,7 @@ impl Editor {
     /// True if any loaded native plugin suppresses Studio's whole-model
     /// selection outline because it draws its own selection adornments.
     pub fn native_plugins_suppress_selection(&self) -> bool {
-        self.plugins
-            .native()
-            .suppress_selection_outline(self.game.is_playing())
+        self.plugins.native().suppress_selection_outline(self.game.is_playing())
     }
 
     /// Appends 3D world-space lines (e.g. Animation Editor FloorGrid) from
@@ -789,10 +785,7 @@ impl Editor {
             }
         }
         if let Some(hosted) = self.plugins.native().find_by_capability(cap) {
-            return (
-                true,
-                Some(hosted.plugin.is_capability_active(hosted.widget_open)),
-            );
+            return (true, Some(hosted.plugin.is_capability_active(hosted.widget_open)));
         }
         (false, Some(false))
     }
@@ -851,29 +844,19 @@ impl Editor {
             // first, as Play's start does (at most 10 s).
             #[cfg(not(target_arch = "wasm32"))]
             if self.harness.run.no_ui {
-                for (level, text) in self
-                    .game
-                    .account
-                    .settle_for_play(std::time::Duration::from_secs(10), false)
-                {
+                for (level, text) in self.game.account.settle_for_play(std::time::Duration::from_secs(10), false) {
                     self.push_log(level, text);
                 }
             }
             if self.harness.no_plugins {
                 self.plugins.set_enabled(false);
             } else {
-                self.builtin_tools =
-                    rustudio_core::rustudio_settings::BuiltinToolChoices::from_settings();
+                self.builtin_tools = rustudio_core::rustudio_settings::BuiltinToolChoices::from_settings();
                 self.sync_native_builtins();
-                if self
-                    .builtin_tools
-                    .use_roblox(rustudio_core::rustudio_settings::BuiltinTool::Draggers)
+                if self.builtin_tools.use_roblox(rustudio_core::rustudio_settings::BuiltinTool::Draggers)
                     && matches!(
                         self.tool,
-                        crate::app::Tool::Select
-                            | crate::app::Tool::Move
-                            | crate::app::Tool::Scale
-                            | crate::app::Tool::Rotate
+                        crate::app::Tool::Select | crate::app::Tool::Move | crate::app::Tool::Scale | crate::app::Tool::Rotate
                     )
                 {
                     self.tool = crate::app::Tool::None;
@@ -881,10 +864,7 @@ impl Editor {
                 let _ = self.plugins.load_bundled_suite();
                 if self.builtin_tools.plugins_enabled {
                     let _ = self.plugins.load_builtins_with_choices(self.builtin_tools);
-                    if self
-                        .builtin_tools
-                        .use_roblox(rustudio_core::rustudio_settings::BuiltinTool::ViewSelector)
-                    {
+                    if self.builtin_tools.use_roblox(rustudio_core::rustudio_settings::BuiltinTool::ViewSelector) {
                         self.plugins.wake_plugin_by_name("ViewSelector");
                     }
                 }
@@ -892,9 +872,7 @@ impl Editor {
                     let _ = self.plugins.load_dir(&d);
                 }
                 for (asset_id, path) in self.harness.installed_plugins.clone() {
-                    let _ = self
-                        .plugins
-                        .load(super::PluginSource::Cloud { asset_id, path });
+                    let _ = self.plugins.load(super::PluginSource::Cloud { asset_id, path });
                 }
                 for f in self.harness.plugin_files.clone() {
                     let _ = self.plugins.load(super::PluginSource::File(f));
@@ -925,21 +903,19 @@ impl Editor {
         // Plugin.GridSize / GetJoinMode read the editor's toolbar settings
         // (Play keeps them current while it runs).
         if self.game.play.is_none() {
-            rustudio_engine::runtime::domains::testing::set_editor_state(
-                rustudio_engine::runtime::domains::testing::EditorState {
-                    snap_move: self.game.snap_move,
-                    move_inc: self.game.move_inc,
-                    snap_rotate: self.game.snap_rotate,
-                    rotate_inc: self.game.rotate_inc,
-                    local_space: self.game.local_space,
-                    collisions: self.collisions,
-                    join_surfaces: self.join_surfaces,
-                    physical_drag: self.physical_drag,
-                    part_snap: self.part_snap,
-                    use_bounding_boxes: self.use_bounding_boxes,
-                    align_dragged: self.align_dragged,
-                },
-            );
+            rustudio_engine::runtime::domains::testing::set_editor_state(rustudio_engine::runtime::domains::testing::EditorState {
+                snap_move: self.game.snap_move,
+                move_inc: self.game.move_inc,
+                snap_rotate: self.game.snap_rotate,
+                rotate_inc: self.game.rotate_inc,
+                local_space: self.game.local_space,
+                collisions: self.collisions,
+                join_surfaces: self.join_surfaces,
+                physical_drag: self.physical_drag,
+                part_snap: self.part_snap,
+                use_bounding_boxes: self.use_bounding_boxes,
+                align_dragged: self.align_dragged,
+            });
         }
         // GetSelectedRibbonTool reads the editor's tool; while a plugin is
         // the active tool it keeps the last ribbon tool.
@@ -969,12 +945,9 @@ impl Editor {
                 let doc: *mut rustudio_core::doc::Document = doc;
                 // SAFETY: `doc` lives in self.game.play, which plugin_tick
                 // doesn't touch while the host runs.
-                self.plugins
-                    .tick_with_pre(unsafe { &mut *doc }, dt, rendering, realtime, pre);
+                self.plugins.tick_with_pre(unsafe { &mut *doc }, dt, rendering, realtime, pre);
             }
-            None => self
-                .plugins
-                .tick_with_pre(&mut self.game.doc, dt, rendering, realtime, pre),
+            None => self.plugins.tick_with_pre(&mut self.game.doc, dt, rendering, realtime, pre),
         }
         self.finish_plugin_ui_flush(cam_sent);
         self.plugin_ui_after_tick();
@@ -995,16 +968,10 @@ impl Editor {
             return;
         }
         let (mut cmds, seeks, listener) = self.plugins.take_edit_audio_requests();
-        cmds.extend(
-            sounds
-                .into_iter()
-                .map(|r| (r, rustudio_engine::runtime::ext::SoundCmd::PlayLocal)),
-        );
+        cmds.extend(sounds.into_iter().map(|r| (r, rustudio_engine::runtime::ext::SoundCmd::PlayLocal)));
         let events = self.game.edit_audio_tick(cmds, seeks, listener);
-        self.plugins
-            .sync_edit_audio_to_vm(&self.game.edit_audio.lengths);
-        self.plugins
-            .deliver_edit_audio_events(&mut self.game.doc, &events);
+        self.plugins.sync_edit_audio_to_vm(&self.game.edit_audio.lengths);
+        self.plugins.deliver_edit_audio_events(&mut self.game.doc, &events);
     }
 
     /// Mirrors loaded audio lengths into the Edit VM (used before running Edit
@@ -1013,19 +980,14 @@ impl Editor {
         if self.game.play.is_some() {
             return;
         }
-        self.plugins
-            .sync_edit_audio_to_vm(&self.game.edit_audio.lengths);
+        self.plugins.sync_edit_audio_to_vm(&self.game.edit_audio.lengths);
     }
 
     /// Live runtime Sound / AudioPlayer property value in Edit mode (Properties
     /// panel and MCP `get_properties`), without mutating or dirtying the saved
     /// document. Matches Studio 0.748: Preview playback is invisible to `Sound`
     /// properties (`Playing`, `IsPlaying`, `IsPaused`, `TimePosition`).
-    pub fn live_sound_prop(
-        &self,
-        r: rbx_dom_weak::types::Ref,
-        name: &str,
-    ) -> Option<rbx_dom_weak::types::Variant> {
+    pub fn live_sound_prop(&self, r: rbx_dom_weak::types::Ref, name: &str) -> Option<rbx_dom_weak::types::Variant> {
         use rbx_dom_weak::types::Variant;
         if self.game.play.is_some() {
             return None;
@@ -1045,12 +1007,8 @@ impl Editor {
             Some("AudioPlayer") => match name {
                 "IsReady" => Some(Variant::Bool(ea.is_loaded(r))),
                 "TimeLength" => Some(Variant::Float64(ea.time_length(r))),
-                "IsPlaying" if ea.preview_ref() == Some(r) => {
-                    Some(Variant::Bool(ea.preview_state(r).0))
-                }
-                "TimePosition" if ea.preview_ref() == Some(r) => {
-                    Some(Variant::Float64(ea.preview_state(r).1))
-                }
+                "IsPlaying" if ea.preview_ref() == Some(r) => Some(Variant::Bool(ea.preview_state(r).0)),
+                "TimePosition" if ea.preview_ref() == Some(r) => Some(Variant::Float64(ea.preview_state(r).1)),
                 _ => None,
             },
             _ => None,
@@ -1059,26 +1017,14 @@ impl Editor {
 
     /// The profiler's Scripts tab asked to open a script at a line.
     fn profiler_open_requests(&mut self) {
-        let Some(req) = rustudio_profiler_ui::scripts::take_open_request() else {
-            return;
-        };
+        let Some(req) = rustudio_profiler_ui::scripts::take_open_request() else { return };
         let doc = &self.game.doc;
         let Some(script) = profiler_script_ref(doc, &req.script) else {
-            self.push_log(
-                Level::Warn,
-                format!(
-                    "Profiler: can't find {} in this place to open it",
-                    req.script
-                ),
-            );
+            self.push_log(Level::Warn, format!("Profiler: can't find {} in this place to open it", req.script));
             return;
         };
         self.open_script.push(script);
-        super::script_docs::set_selection(
-            script,
-            (req.line.max(1) as i64, 1, req.line.max(1) as i64, 1),
-            false,
-        );
+        super::script_docs::set_selection(script, (req.line.max(1) as i64, 1, req.line.max(1) as i64, 1), false);
     }
 
     /// Host and plugin Output lines into the Output panel (and --log).
@@ -1096,11 +1042,7 @@ impl Editor {
                     if self.game.play.is_none() {
                         self.open_script.push(script);
                         if let Some(l) = line {
-                            super::script_docs::set_selection(
-                                script,
-                                (l.max(1), 1, l.max(1), 1),
-                                false,
-                            );
+                            super::script_docs::set_selection(script, (l.max(1), 1, l.max(1), 1), false);
                         }
                     }
                 }
@@ -1110,11 +1052,7 @@ impl Editor {
         }
         for req in self.plugins.take_requests() {
             match req {
-                super::EditorRequest::StartPlaytest {
-                    mode,
-                    args,
-                    completion,
-                } => {
+                super::EditorRequest::StartPlaytest { mode, args, completion } => {
                     self.start_plugin_playtest(mode, args, completion);
                 }
                 super::EditorRequest::OpenScript { script, line } => {
@@ -1131,8 +1069,7 @@ impl Editor {
                 // rustudio tool and only report back).
                 super::EditorRequest::SelectRibbonTool { tool } => {
                     use crate::app::Tool;
-                    let native_draggers =
-                        self.native_tool_loaded(super::builtin_suite::DRAGGERS_ID);
+                    let native_draggers = self.native_tool_loaded(super::builtin_suite::DRAGGERS_ID);
                     match tool.as_str() {
                         "Select" | "Move" | "Scale" | "Rotate" if !native_draggers => {
                             self.tool = Tool::None;
@@ -1230,15 +1167,6 @@ fn bundled_suite_description(id: &str, path: &std::path::Path) -> String {
         "rustudio_ObjectBrowser" => {
             "Browse live Studio Enums and insertable classes (reactive Luau / Vide)".to_string()
         }
-        "rustudio_TerrainPaletteEditor" => {
-            "Customize Terrain material colors (MaterialColors) with RGB/Hex and per-material reset (reactive Luau / Vide)".to_string()
-
-        }
-        "rustudio_LightGuides" => {
-            "Show 3D range and cone guides for selected PointLight, SpotLight, and SurfaceLight instances".to_string()
-        }
-
-
         _ => format!(
             "Bundled Luau / Vide plugin ({})",
             path.file_name().unwrap_or_default().to_string_lossy()
@@ -1254,11 +1182,9 @@ fn roblox_capability_target(
 ) -> Option<(&'static str, Option<&'static str>, Option<&'static str>)> {
     use rustudio_core::rustudio_settings::BuiltinTool;
     match cap {
-        "clip_editor" if choices.use_roblox(BuiltinTool::AnimationEditor) => Some((
-            "AnimationClipEditor",
-            Some("Animations"),
-            Some("Animation Editor"),
-        )),
+        "clip_editor" if choices.use_roblox(BuiltinTool::AnimationEditor) => {
+            Some(("AnimationClipEditor", Some("Animations"), Some("Animation Editor")))
+        }
         "tag_editor" if choices.plugins_enabled => {
             Some(("TagEditor", Some("tagEditorToolbar"), Some("TagEditor")))
         }
@@ -1268,11 +1194,9 @@ fn roblox_capability_target(
         "wind_direction" if choices.plugins_enabled => {
             Some(("WindControl", Some("windControl"), Some("WindControl")))
         }
-        "audio_discovery" if choices.plugins_enabled => Some((
-            "AudioDiscovery",
-            Some("Audio Discovery"),
-            Some("View Sounds"),
-        )),
+        "audio_discovery" if choices.plugins_enabled => {
+            Some(("AudioDiscovery", Some("Audio Discovery"), Some("View Sounds")))
+        }
         "material_manager" if choices.plugins_enabled => {
             Some(("MaterialManager", Some("Edit"), Some("MaterialManager")))
         }
@@ -1282,11 +1206,9 @@ fn roblox_capability_target(
         "pivot_reset" if choices.plugins_enabled => {
             Some(("PivotEditor", Some("Pivot"), Some("ClearPivot")))
         }
-        "style_editor" if choices.plugins_enabled => Some((
-            "StyleEditor",
-            Some("StyleEditor"),
-            Some("StyleEditorToolbarButton"),
-        )),
+        "style_editor" if choices.plugins_enabled => {
+            Some(("StyleEditor", Some("StyleEditor"), Some("StyleEditorToolbarButton")))
+        }
         "localization_tools" if choices.plugins_enabled => {
             Some(("LocalizationTools", Some("Localization"), Some("Tools")))
         }
@@ -1297,24 +1219,14 @@ fn roblox_capability_target(
 /// A profiled script's full name in `doc`: the path itself, else where Play
 /// copied it from (PlayerScripts, PlayerGui, Backpack and character scripts
 /// come from the Starter containers).
-fn profiler_script_ref(
-    doc: &rustudio_core::doc::Document,
-    full: &str,
-) -> Option<rbx_dom_weak::types::Ref> {
+fn profiler_script_ref(doc: &rustudio_core::doc::Document, full: &str) -> Option<rbx_dom_weak::types::Ref> {
     let walk = |path: &[&str]| -> Option<rbx_dom_weak::types::Ref> {
         let mut cur = doc.dom.root_ref();
         for name in path {
             let inst = doc.dom.get_by_ref(cur)?;
-            cur = inst
-                .children()
-                .iter()
-                .copied()
-                .find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == *name))?;
+            cur = inst.children().iter().copied().find(|c| doc.dom.get_by_ref(*c).is_some_and(|i| i.name == *name))?;
         }
-        doc.dom
-            .get_by_ref(cur)
-            .filter(|i| i.class.ends_with("Script"))
-            .map(|_| cur)
+        doc.dom.get_by_ref(cur).filter(|i| i.class.ends_with("Script")).map(|_| cur)
     };
     let parts: Vec<&str> = full.split('.').collect();
     if let Some(r) = walk(&parts) {
@@ -1323,14 +1235,10 @@ fn profiler_script_ref(
     let rest = |n: usize| parts.get(n..).unwrap_or(&[]).to_vec();
     let mut tries: Vec<Vec<&str>> = Vec::new();
     match parts.as_slice() {
-        ["Players", _, "PlayerScripts", ..] => {
-            tries.push([vec!["StarterPlayer", "StarterPlayerScripts"], rest(3)].concat())
-        }
+        ["Players", _, "PlayerScripts", ..] => tries.push([vec!["StarterPlayer", "StarterPlayerScripts"], rest(3)].concat()),
         ["Players", _, "PlayerGui", ..] => tries.push([vec!["StarterGui"], rest(3)].concat()),
         ["Players", _, "Backpack", ..] => tries.push([vec!["StarterPack"], rest(3)].concat()),
-        ["Workspace", _, ..] => {
-            tries.push([vec!["StarterPlayer", "StarterCharacterScripts"], rest(2)].concat())
-        }
+        ["Workspace", _, ..] => tries.push([vec!["StarterPlayer", "StarterCharacterScripts"], rest(2)].concat()),
         _ => {}
     }
     tries.iter().find_map(|p| walk(p))
@@ -1345,38 +1253,17 @@ mod profiler_open_tests {
         let mut d = rustudio_core::doc::Document::new_place();
         let root = d.dom.root_ref();
         let sss = d.find_child(root, "ServerScriptService").unwrap();
-        let npc = d
-            .dom
-            .insert(sss, InstanceBuilder::new("Script").with_name("NPC"));
+        let npc = d.dom.insert(sss, InstanceBuilder::new("Script").with_name("NPC"));
         let sp = d.find_child(root, "StarterPlayer").unwrap();
         let sps = d.find_child(sp, "StarterPlayerScripts").unwrap();
-        let hud = d
-            .dom
-            .insert(sps, InstanceBuilder::new("LocalScript").with_name("HUD"));
+        let hud = d.dom.insert(sps, InstanceBuilder::new("LocalScript").with_name("HUD"));
         let gui = d.find_child(root, "StarterGui").unwrap();
-        let screen = d
-            .dom
-            .insert(gui, InstanceBuilder::new("ScreenGui").with_name("Main"));
-        let inv = d.dom.insert(
-            screen,
-            InstanceBuilder::new("LocalScript").with_name("Inventory"),
-        );
-        assert_eq!(
-            super::profiler_script_ref(&d, "ServerScriptService.NPC"),
-            Some(npc)
-        );
-        assert_eq!(
-            super::profiler_script_ref(&d, "Players.Player1.PlayerScripts.HUD"),
-            Some(hud)
-        );
-        assert_eq!(
-            super::profiler_script_ref(&d, "Players.Player1.PlayerGui.Main.Inventory"),
-            Some(inv)
-        );
-        assert_eq!(
-            super::profiler_script_ref(&d, "ServerScriptService.Missing"),
-            None
-        );
+        let screen = d.dom.insert(gui, InstanceBuilder::new("ScreenGui").with_name("Main"));
+        let inv = d.dom.insert(screen, InstanceBuilder::new("LocalScript").with_name("Inventory"));
+        assert_eq!(super::profiler_script_ref(&d, "ServerScriptService.NPC"), Some(npc));
+        assert_eq!(super::profiler_script_ref(&d, "Players.Player1.PlayerScripts.HUD"), Some(hud));
+        assert_eq!(super::profiler_script_ref(&d, "Players.Player1.PlayerGui.Main.Inventory"), Some(inv));
+        assert_eq!(super::profiler_script_ref(&d, "ServerScriptService.Missing"), None);
         // A folder isn't a script.
         assert_eq!(super::profiler_script_ref(&d, "StarterGui.Main"), None);
     }

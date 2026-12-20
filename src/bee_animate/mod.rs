@@ -13,9 +13,9 @@ mod tests;
 pub use host::{BeeAnimatePlugin, CAPABILITY, PLUGIN_ID};
 pub use ui::CollapseMode;
 
-pub(crate) mod live;
 mod preview;
 pub mod project;
+mod timeline;
+pub(crate) mod live;
 #[cfg(not(target_arch = "wasm32"))]
 mod recovery;
-mod timeline;

@@ -253,10 +253,7 @@ impl Editor {
                 // (AbsolutePosition, AbsoluteSize, TextBounds…) from its
                 // ancestors and the view, which no journal mark on the
                 // selection covers: draw it fresh.
-                if doc
-                    .class_of(first)
-                    .is_some_and(|class| rustudio_core::doc::is_a(&class, "GuiBase2d"))
-                {
+                if doc.class_of(first).is_some_and(|class| rustudio_core::doc::is_a(&class, "GuiBase2d")) {
                     return false;
                 }
                 let now = doc.journal_end();

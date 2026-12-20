@@ -37,21 +37,12 @@ fn load(rt: &Runtime, src: &str) -> Table {
     let env = harness_env(&rt.lua).unwrap();
     let script: Value = rt.lua.load("local s = Instance.new('Folder') s.Name = 'BenchScript' s.Parent = game:GetService('ServerScriptService') return s").eval().unwrap();
     env.raw_set("script", script).unwrap();
-    rt.lua
-        .load(src)
-        .set_name("=bench")
-        .set_environment(env)
-        .call::<Table>(())
-        .unwrap()
+    rt.lua.load(src).set_name("=bench").set_environment(env).call::<Table>(()).unwrap()
 }
 
 /// (ns, instructions) per op of `run(n)` doing `n * per` operations.
 fn measure(mut run: impl FnMut(u64), per: u64) -> (f64, f64) {
-    let secs = std::env::var("RUSTUDIO_LUAU_BENCH_MS")
-        .ok()
-        .and_then(|v| v.parse::<f64>().ok())
-        .unwrap_or(20.0)
-        / 1000.0;
+    let secs = std::env::var("RUSTUDIO_LUAU_BENCH_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(20.0) / 1000.0;
     let mut n = 64u64;
     loop {
         let t0 = Instant::now();
@@ -145,6 +136,27 @@ local fade = TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 local fade_goal = {Transparency = 1}
 local T = workspace.Terrain
 local R16 = Region3.new(Vector3.new(0, -16, 0), Vector3.new(16, 0, 16))
+local bmt_10_parts = m:GetChildren()
+local bmt_10_a, bmt_10_b = table.create(#bmt_10_parts), table.create(#bmt_10_parts)
+for i = 1, #bmt_10_parts do
+    bmt_10_a[i] = CFrame.new(i * 3, 5, 0)
+    bmt_10_b[i] = CFrame.new(i * 3, 6, 1) * CFrame.Angles(0, 0.2, 0)
+end
+local bmt_folder = Instance.new("Folder")
+bmt_folder.Name = "Bmt1000"
+local bmt_1000_parts = table.create(1000)
+local bmt_1000_a, bmt_1000_b = table.create(1000), table.create(1000)
+for i = 1, 1000 do
+    local bp = Instance.new("Part")
+    bp.Anchored = true
+    bp.Size = Vector3.new(2, 1, 4)
+    bp.CFrame = CFrame.new(i * 2, 10, 0)
+    bp.Parent = bmt_folder
+    bmt_1000_parts[i] = bp
+    bmt_1000_a[i] = CFrame.new(i * 2, 10, 0)
+    bmt_1000_b[i] = CFrame.new(i * 2, 12, 2) * CFrame.Angles(0.1, 0.2, 0.3)
+end
+bmt_folder.Parent = workspace
 
 c.empty_loop = function(n) for i = 1, n do end end
 c.arith = function(n) local s = 0 for i = 1, n do s = s + i * 0.5 - (i % 7) end sink = s end
@@ -207,6 +219,10 @@ c.get_attribute = function(n) local x for i = 1, n do x = p:GetAttribute("A") en
 c.set_attribute = function(n) for i = 1, n do p:SetAttribute("B", i) end end
 c.get_pivot = function(n) local x for i = 1, n do x = m:GetPivot() end sink = x end
 c.pivot_to_10 = function(n) for i = 1, n do m:PivotTo(cf) end end
+c.bulk_move_to_10 = function(n) for i = 1, n do workspace:BulkMoveTo(bmt_10_parts, i % 2 == 0 and bmt_10_a or bmt_10_b) end end
+c.bulk_move_to_1000 = function(n) for i = 1, n do workspace:BulkMoveTo(bmt_1000_parts, i % 2 == 0 and bmt_1000_a or bmt_1000_b) end end
+c.bulk_move_to_1000_cf_only = function(n) for i = 1, n do workspace:BulkMoveTo(bmt_1000_parts, i % 2 == 0 and bmt_1000_a or bmt_1000_b, Enum.BulkMoveMode.FireCFrameChanged) end end
+c.bulk_move_to_1000_loop = function(n) for i = 1, n do local cfs = i % 2 == 0 and bmt_1000_a or bmt_1000_b for j = 1, 1000 do bmt_1000_parts[j].CFrame = cfs[j] end end end
 c.get_service = function(n) local x for i = 1, n do x = game:GetService("RunService") end sink = x end
 c.instance_new_destroy = function(n) for i = 1, n do Instance.new("Folder"):Destroy() end end
 c.bindable_fire_10 = function(n) for i = 1, n do be:Fire(i) end end
@@ -378,10 +394,7 @@ return c
 /// The REACT cases at CoreScript identity in a Runtime holding Studio's
 /// data model patch; None (skipped) without a Studio install.
 fn react_cases(filter: &str, report: &mut dyn FnMut(&str, (f64, f64))) {
-    if !["react_update_50", "react_mount_unmount_50"]
-        .iter()
-        .any(|n| n.contains(filter))
-    {
+    if !["react_update_50", "react_mount_unmount_50"].iter().any(|n| n.contains(filter)) {
         return;
     }
     let Some(path) = rustudio_core::core_scripts::patch_path() else {
@@ -389,9 +402,7 @@ fn react_cases(filter: &str, report: &mut dyn FnMut(&str, (f64, f64))) {
         return;
     };
     let mut doc = Document::new_place();
-    let installed = rustudio_core::core_scripts::install_cached(&mut doc, &path)
-        .unwrap()
-        .0;
+    let installed = rustudio_core::core_scripts::install_cached(&mut doc, &path).unwrap().0;
     let rt = Runtime::new().unwrap();
     rt.enter(World::new(doc, RunMode::Run));
     rt.bind_globals().unwrap();
@@ -416,11 +427,7 @@ fn react_cases(filter: &str, report: &mut dyn FnMut(&str, (f64, f64))) {
         report(name, r);
     }
     let out = rt.leave().output;
-    assert!(
-        out.iter()
-            .all(|(l, _)| *l != rustudio_core::log::Level::Error),
-        "react: {out:?}"
-    );
+    assert!(out.iter().all(|(l, _)| *l != rustudio_core::log::Level::Error), "react: {out:?}");
 }
 
 #[test]
@@ -439,10 +446,7 @@ fn luau_bench() {
     rt.step(1.0 / 60.0);
     for src in [CASES, NATIVE] {
         let cases = load(&rt, src);
-        let mut list: Vec<(String, Function)> = cases
-            .pairs::<String, Function>()
-            .map(Result::unwrap)
-            .collect();
+        let mut list: Vec<(String, Function)> = cases.pairs::<String, Function>().map(Result::unwrap).collect();
         list.sort_by(|a, b| a.0.cmp(&b.0));
         for (name, f) in list {
             if !name.contains(&filter) {
@@ -453,11 +457,7 @@ fn luau_bench() {
         }
     }
     let out = rt.leave().output;
-    assert!(
-        out.iter()
-            .all(|(l, _)| *l != rustudio_core::log::Level::Error),
-        "{out:?}"
-    );
+    assert!(out.iter().all(|(l, _)| *l != rustudio_core::log::Level::Error), "{out:?}");
 
     for (name, setup, per) in SCHED {
         if !name.contains(&filter) {
@@ -467,11 +467,7 @@ fn luau_bench() {
         load(&rt, &format!("{SETUP} return {{}}"));
         let t = load(&rt, setup);
         let frame: Option<Function> = t.get("frame").ok();
-        let rs = rt
-            .lua
-            .load("return game:GetService('RunService')")
-            .call::<Value>(())
-            .unwrap();
+        let rs = rt.lua.load("return game:GetService('RunService')").call::<Value>(()).unwrap();
         let rs = crate::runtime::opt_inst(&rs).unwrap();
         let event = name.split('_').next().map(|e| match e {
             "heartbeat" => "Heartbeat",
@@ -500,23 +496,14 @@ fn luau_bench() {
             ),
         );
         let out = rt.leave().output;
-        assert!(
-            out.iter()
-                .all(|(l, _)| *l != rustudio_core::log::Level::Error),
-            "{name}: {out:?}"
-        );
+        assert!(out.iter().all(|(l, _)| *l != rustudio_core::log::Level::Error), "{name}: {out:?}");
     }
     react_cases(&filter, &mut report);
 
     if let Ok(path) = std::env::var("RUSTUDIO_LUAU_BENCH_OUT") {
         let json: serde_json::Map<String, serde_json::Value> = rows
             .iter()
-            .map(|(n, ns, i)| {
-                (
-                    n.clone(),
-                    serde_json::json!({"ns": (ns * 10.0).round() / 10.0, "instr": i.round()}),
-                )
-            })
+            .map(|(n, ns, i)| (n.clone(), serde_json::json!({"ns": (ns * 10.0).round() / 10.0, "instr": i.round()})))
             .collect();
         std::fs::write(path, serde_json::to_string_pretty(&json).unwrap()).unwrap();
     }

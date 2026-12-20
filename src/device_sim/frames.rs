@@ -1,6 +1,6 @@
 //! The device frame round the simulated screen, drawn by Rustudio from the
 //! measurements in `devices::frame_art` (Studio's own frame images are
-//! Roblox's art and aren't used), and the letterbox round it.
+//! Roblox's art and aren't ), and the letterbox round it.
 
 use egui::{epaint::Mesh, pos2, vec2, Color32, CornerRadius, Painter, Pos2, Rect, Shape};
 use rustudio_core::devices::{FrameArt, FrameFamily, Orientation};
@@ -17,10 +17,7 @@ struct Place<'a> {
 
 impl Place<'_> {
     fn new(view: &DeviceView) -> Place<'_> {
-        Place {
-            view,
-            portrait: view.orientation == Orientation::Portrait && view.device.rotates(),
-        }
+        Place { view, portrait: view.orientation == Orientation::Portrait && view.device.rotates() }
     }
 
     /// A landscape rect (x, y, w, h) in window points.
@@ -36,11 +33,7 @@ impl Place<'_> {
 
     /// The body round the screen (landscape bezel insets, turned).
     fn grow(&self, top: f32, bottom: f32, left: f32, right: f32) -> Rect {
-        let (t, b, l, r) = if self.portrait {
-            (left, right, bottom, top)
-        } else {
-            (top, bottom, left, right)
-        };
+        let (t, b, l, r) = if self.portrait { (left, right, bottom, top) } else { (top, bottom, left, right) };
         let k = self.view.k;
         let s = self.view.screen_win;
         Rect::from_min_max(s.min - vec2(l, t) * k, s.max + vec2(r, b) * k)
@@ -59,11 +52,7 @@ pub fn paint_letterbox(p: &Painter, panel: Rect, scroll: f32, over: f32) {
         let visible = track.height() / (track.height() + over);
         let h = (track.height() * visible).max(16.0);
         let y = track.min.y + (track.height() - h) * (scroll / over).clamp(0.0, 1.0);
-        p.rect_filled(
-            Rect::from_min_size(pos2(track.min.x + 1.0, y), vec2(track.width() - 2.0, h)),
-            3.0,
-            theme::text_dim(),
-        );
+        p.rect_filled(Rect::from_min_size(pos2(track.min.x + 1.0, y), vec2(track.width() - 2.0, h)), 3.0, theme::text_dim());
     }
 }
 
@@ -79,50 +68,24 @@ pub fn paint_body(p: &Painter, view: &DeviceView, art: &FrameArt) {
     let b = art.bezel;
     for &btn in art.side_buttons {
         let r = at.rect(btn);
-        p.rect_filled(
-            r,
-            CornerRadius::same(r.width().min(r.height()).min(255.0) as u8 / 2),
-            theme::device_side_button(),
-        );
+        p.rect_filled(r, CornerRadius::same(r.width().min(r.height()).min(255.0) as u8 / 2), theme::device_side_button());
     }
     if art.rim > 0.0 {
-        let outer = at.grow(
-            b.top + art.rim,
-            b.bottom + art.rim,
-            b.left + art.rim,
-            b.right + art.rim,
-        );
-        p.rect_filled(
-            outer,
-            radius((art.outer_radius + art.rim) * k),
-            theme::device_side_button(),
-        );
+        let outer = at.grow(b.top + art.rim, b.bottom + art.rim, b.left + art.rim, b.right + art.rim);
+        p.rect_filled(outer, radius((art.outer_radius + art.rim) * k), theme::device_side_button());
     }
     let body = at.grow(b.top, b.bottom, b.left, b.right);
-    let fill = if art.grey_body {
-        theme::device_frame_body_grey()
-    } else {
-        theme::device_frame_body()
-    };
+    let fill = if art.grey_body { theme::device_frame_body_grey() } else { theme::device_frame_body() };
     p.rect_filled(body, radius(art.outer_radius * k), fill);
     for &f in art.features {
         let r = at.rect(f);
         let round = r.width().min(r.height()) / 2.0;
         p.rect_filled(r, radius(round), theme::device_bezel_feature());
-        if matches!(
-            art.family,
-            FrameFamily::HomeButtonIphone
-                | FrameFamily::Tablet {
-                    camera_and_home: true
-                }
-        ) && r.width() > 30.0 * k
+        if matches!(art.family, FrameFamily::HomeButtonIphone | FrameFamily::Tablet { camera_and_home: true })
+            && r.width() > 30.0 * k
         {
             // the home button's ring
-            p.circle_stroke(
-                r.center(),
-                round - 1.0,
-                egui::Stroke::new((2.0 * k).max(1.0), Color32::from_rgb(52, 52, 52)),
-            );
+            p.circle_stroke(r.center(), round - 1.0, egui::Stroke::new((2.0 * k).max(1.0), Color32::from_rgb(52, 52, 52)));
         }
     }
 }
@@ -132,62 +95,31 @@ pub fn paint_body(p: &Painter, view: &DeviceView, art: &FrameArt) {
 pub fn paint_over(p: &Painter, view: &DeviceView, art: &FrameArt) {
     let at = Place::new(view);
     let k = view.k;
-    let fill = if art.grey_body {
-        theme::device_frame_body_grey()
-    } else {
-        theme::device_frame_body()
-    };
+    let fill = if art.grey_body { theme::device_frame_body_grey() } else { theme::device_frame_body() };
     let s = view.screen_win;
     if art.screen_radius > 0.0 {
         // between the screen's rounded corner and the body's: the body's
         // colour over the picture's square corner, never past the body
         // (the picture's square corner can reach past a round body: the
         // letterbox covers it there, then the side frame and the body)
-        let r = (art.screen_radius * k)
-            .min(s.width() / 2.0)
-            .min(s.height() / 2.0);
+        let r = (art.screen_radius * k).min(s.width() / 2.0).min(s.height() / 2.0);
         let b = art.bezel;
         let body = at.grow(b.top, b.bottom, b.left, b.right);
-        let ro = (art.outer_radius * k)
-            .min(body.width() / 2.0)
-            .min(body.height() / 2.0);
+        let ro = (art.outer_radius * k).min(body.width() / 2.0).min(body.height() / 2.0);
         let rim = art.rim * k;
         let far = ro + rim + 2.0 * r;
         let corners = |rect: Rect, rad: f32| {
             [
                 (rect.left_top() + vec2(rad, rad), std::f32::consts::PI),
-                (
-                    rect.right_top() + vec2(-rad, rad),
-                    -std::f32::consts::FRAC_PI_2,
-                ),
+                (rect.right_top() + vec2(-rad, rad), -std::f32::consts::FRAC_PI_2),
                 (rect.right_bottom() + vec2(-rad, -rad), 0.0),
-                (
-                    rect.left_bottom() + vec2(rad, -rad),
-                    std::f32::consts::FRAC_PI_2,
-                ),
+                (rect.left_bottom() + vec2(rad, -rad), std::f32::consts::FRAC_PI_2),
             ]
         };
-        for ((inner, start), ((outer, _), (screen, _))) in corners(body, ro)
-            .into_iter()
-            .zip(corners(body, ro).into_iter().zip(corners(s, r)))
-        {
-            p.add(corner_ring(
-                outer,
-                ro + rim,
-                outer,
-                far,
-                start,
-                theme::panel_dark(),
-            ));
+        for ((inner, start), ((outer, _), (screen, _))) in corners(body, ro).into_iter().zip(corners(body, ro).into_iter().zip(corners(s, r))) {
+            p.add(corner_ring(outer, ro + rim, outer, far, start, theme::panel_dark()));
             if rim > 0.0 {
-                p.add(corner_ring(
-                    outer,
-                    ro,
-                    outer,
-                    ro + rim,
-                    start,
-                    theme::device_side_button(),
-                ));
+                p.add(corner_ring(outer, ro, outer, ro + rim, start, theme::device_side_button()));
             }
             p.add(corner_ring(screen, r, inner, ro, start, fill));
         }
@@ -216,19 +148,9 @@ fn radius(r: f32) -> CornerRadius {
 fn edge_rounded(r: Rect, rad: f32, portrait: bool, fill: Color32) -> Shape {
     let q = rad.clamp(0.0, 255.0).round() as u8;
     let cr = if portrait {
-        CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: q,
-            se: q,
-        }
+        CornerRadius { nw: 0, ne: 0, sw: q, se: q }
     } else {
-        CornerRadius {
-            nw: 0,
-            ne: q,
-            sw: 0,
-            se: q,
-        }
+        CornerRadius { nw: 0, ne: q, sw: 0, se: q }
     };
     Shape::rect_filled(r, cr, fill)
 }
