@@ -1320,7 +1320,14 @@ fn prepare_light(d: &Document, l: Ref, soft: bool) -> Option<CachedLight> {
             let angle = f32_of(d.prop(l, "Angle"))
                 .unwrap_or(90.0)
                 .clamp(0.0, mech::LIGHT_MAX_ANGLE);
-            (1.0, rot * n, cutoff(angle), pos, [0.0, 0.0])
+            let base = cutoff(angle);
+            let cos_cut = if soft {
+                // Studio spreads Soft SpotLight illumination well beyond the nominal cone.
+                (base - 0.55 * (1.0 - base) - 0.18).max(-0.5)
+            } else {
+                base
+            };
+            (1.0, rot * n, cos_cut, pos, [0.0, 0.0])
         }
         "SurfaceLight" => {
             let fid = enum_u32(d.prop(l, "Face")).unwrap_or(5);
