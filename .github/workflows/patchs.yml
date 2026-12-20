@@ -1,0 +1,56 @@
+name: Apply Patch via MCP
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_file:
+        description: 'Caminho do arquivo .patch no repo (ex: .tmp/fix.patch)'
+        required: true
+        default: '.tmp/changes.patch'
+      commit_message:
+        description: 'Mensagem do commit final'
+        required: true
+        default: 'chore: apply patch via Gemini MCP'
+      target_branch:
+        description: 'Branch de destino'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: write
+
+jobs:
+  apply-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.target_branch }}
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+
+      - name: Validate and Apply Patch
+        run: |
+          if [ ! -f "${{ github.event.inputs.patch_file }}" ]; then
+            echo "Erro: Arquivo de patch não encontrado!"
+            exit 1
+          fi
+          git apply --3way --whitespace=nowarn "${{ github.event.inputs.patch_file }}"
+
+      - name: Cleanup Patch File
+        run: |
+          rm -f "${{ github.event.inputs.patch_file }}"
+
+      - name: Commit and Push Changes
+        run: |
+          git add -A
+          if git diff --staged --quiet; then
+            echo "Nenhuma alteração para comitar."
+          else
+            git commit -m "${{ github.event.inputs.commit_message }}"
+            git push origin "${{ github.event.inputs.target_branch }}"
+          fi
