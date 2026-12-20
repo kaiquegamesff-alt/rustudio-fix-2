@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - v0.11.3-port
+
     paths:
       - '.tmp/*.patch'
   workflow_dispatch:
