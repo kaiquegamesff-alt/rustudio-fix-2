@@ -1,0 +1,120 @@
+--- a/src/command_bar.rs
++++ b/src/command_bar.rs
+@@ -315,13 +315,18 @@
+     }
+ 
+     fn desired_bar_height(&self) -> f32 {
++        let min_h = if rustudio_core::rustudio_settings::touch_device() {
++            44.0
++        } else {
++            MIN_HEIGHT
++        };
+         let lines = self.input.lines().count().max(1);
+         let auto_h = if lines <= 1 {
+-            DEFAULT_HEIGHT
++            min_h
+         } else {
+-            (18.0 * lines as f32 + 16.0).clamp(DEFAULT_HEIGHT, MAX_HEIGHT)
++            (18.0 * lines as f32 + 16.0).clamp(min_h, MAX_HEIGHT)
+         };
+-        self.bar_height.max(auto_h).clamp(MIN_HEIGHT, MAX_HEIGHT)
++        self.bar_height.max(auto_h).clamp(min_h, MAX_HEIGHT)
+     }
+ 
+     fn paint_grip(painter: &egui::Painter, rect: Rect) {
+@@ -403,10 +408,12 @@
+                                         continue;
+                                     }
+                                     let preview = one_line_preview(cmd, 80);
++                                    let touch = rustudio_core::rustudio_settings::touch_device();
++                                    let row_h = if touch { 34.0 } else { 22.0 };
+                                     ui.horizontal(|ui| {
+-                                        let row_w = (ui.available_width() - 28.0).max(120.0);
++                                        let row_w = (ui.available_width() - (row_h + 6.0)).max(120.0);
+                                         let (r, resp) = ui.allocate_exact_size(
+-                                            Vec2::new(row_w, 22.0),
++                                            Vec2::new(row_w, row_h),
+                                             Sense::click(),
+                                         );
+                                         if resp.hovered() {
+@@ -426,7 +433,7 @@
+                                             pick = Some((cmd.clone(), true));
+                                         }
+                                         let (pr, presp) = ui
+-                                            .allocate_exact_size(Vec2::splat(22.0), Sense::click());
++                                            .allocate_exact_size(Vec2::splat(row_h), Sense::click());
+                                         if presp.hovered() {
+                                             ui.painter().rect_filled(pr, 3.0, icon_btn_hover());
+                                         }
+@@ -526,9 +533,11 @@
+                             .show(ui, |ui| {
+                                 for (idx, cmd) in self.bookmarks.iter().enumerate() {
+                                     let preview = one_line_preview(cmd, 74);
++                                    let touch = rustudio_core::rustudio_settings::touch_device();
++                                    let row_h = if touch { 34.0 } else { 22.0 };
+                                     ui.horizontal(|ui| {
+-                                        let row_w = (ui.available_width() - 54.0).max(120.0);
+-                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, 22.0), Sense::click());
++                                        let row_w = (ui.available_width() - (row_h * 2.0 + 10.0)).max(120.0);
++                                        let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, row_h), Sense::click());
+                                         if resp.hovered() {
+                                             ui.painter().rect_filled(r, 3.0, icon_btn_hover());
+                                         }
+@@ -545,7 +554,7 @@
+                                         if resp.double_clicked() {
+                                             pick = Some((cmd.clone(), true));
+                                         }
+-                                        let (pr, presp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
++                                        let (pr, presp) = ui.allocate_exact_size(Vec2::splat(row_h), Sense::click());
+                                         if presp.hovered() {
+                                             ui.painter().rect_filled(pr, 3.0, icon_btn_hover());
+                                         }
+@@ -558,7 +567,7 @@
+                                         if presp.on_hover_text("Run command").clicked() {
+                                             pick = Some((cmd.clone(), true));
+                                         }
+-                                        let (dr, dresp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
++                                        let (dr, dresp) = ui.allocate_exact_size(Vec2::splat(row_h), Sense::click());
+                                         if dresp.hovered() {
+                                             ui.painter().rect_filled(dr, 3.0, icon_btn_hover());
+                                         }
+@@ -717,7 +726,9 @@
+                     Stroke::new(1.0, bar_top_border()),
+                 );
+                 // Top-edge drag handle for expanding into multi-line mode (double-click resets).
+-                let resize_rect = Rect::from_min_size(full.min, Vec2::new(full.width(), 4.0));
++                let touch = rustudio_core::rustudio_settings::touch_device();
++                let resize_h = if touch { 12.0 } else { 4.0 };
++                let resize_rect = Rect::from_min_size(full.min, Vec2::new(full.width(), resize_h));
+                 let resize_resp = ui
+                     .interact(resize_rect, egui::Id::new("command_bar_resize"), Sense::click_and_drag())
+                     .on_hover_cursor(egui::CursorIcon::ResizeVertical);
+@@ -732,7 +743,7 @@
+                 Self::paint_grip(ui.painter(), full);
+ 
+                 let play_pill_w = if host_ctx.play_side.is_some() { 54.0 } else { 0.0 };
+-                let cluster_w = 132.0 + play_pill_w;
++                let cluster_w = (if touch { 152.0 } else { 132.0 }) + play_pill_w;
+                 let left_pad = 11.0;
+                 let gap = 4.0;
+                 let input_w = (full.width() - left_pad - cluster_w - gap - 4.0).max(120.0);
+@@ -836,8 +847,8 @@
+                     edit_resp.surrender_focus();
+                 }
+ 
+-                // Right action pill cluster, vertically centered in the 36px strip.
+-                let cluster_h = 30.0;
++                // Right action pill cluster, vertically centered in the strip.
++                let cluster_h = if touch { 38.0 } else { 30.0 };
+                 let cluster_rect = Rect::from_min_size(
+                     egui::pos2(input_rect.right() + gap, full.top() + (full.height() - cluster_h) * 0.5 + 0.5),
+                     Vec2::new(cluster_w, cluster_h),
+@@ -854,7 +865,7 @@
+ 
+                 let mut x = cluster_rect.left() + 4.0;
+                 let btn_y = cluster_rect.top() + 2.0;
+-                let btn_h = 26.0;
++                let btn_h = if touch { 34.0 } else { 26.0 };
+ 
+                 // Optional Play-mode DataModel badge (`Server` / `Client`).
+                 if let Some(side) = host_ctx.play_side {
