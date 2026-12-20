@@ -1,0 +1,115 @@
+--- a/src/explorer.rs
++++ b/src/explorer.rs
+@@ -1848,7 +1848,6 @@
+             || mob_drag
+                 .as_ref()
+                 .is_some_and(|b| b.is_pointer_button_down_on());
+-        let mut long_press_opened = false;
+         let mut long_press_drag = false;
+         if touch
+             && !renaming
+@@ -1875,11 +1874,11 @@
+                             self.explorer.long_press = None;
+                         } else {
+                             let elapsed = started.elapsed().as_secs_f32();
++                            let can_range_select =
++                                !selected && self.explorer.anchor.is_some_and(|a| a != r);
+                             if !fired {
+-                                if elapsed >= 0.42 {
+-                                    let can_range_select = !selected
+-                                        && self.explorer.anchor.is_some_and(|a| a != r);
+-                                    if can_range_select {
++                                if can_range_select {
++                                    if elapsed >= 0.42 {
+                                         // Tap row 1, then hold row 2: Shift-style range select.
+                                         self.explorer.long_press = None;
+                                         self.explorer.suppress_click = Some(r);
+@@ -1889,50 +1888,45 @@
+                                         );
+                                         ui.ctx().request_repaint();
+                                     } else {
+-                                        self.explorer.long_press = Some((r, started, origin, true));
+-                                        self.explorer.suppress_click = Some(r);
+-                                        long_press_opened = true;
+-                                        crate::android_bridge::haptic(
+-                                            crate::android_bridge::HapticKind::Click,
++                                        let t = ((elapsed - 0.12) / 0.30).clamp(0.0, 1.0);
++                                        if t > 0.0 {
++                                            let prog = Rect::from_min_size(
++                                                rect.min,
++                                                Vec2::new(rect.width() * t, rect.height()),
++                                            );
++                                            painter.rect_filled(
++                                                prog,
++                                                0.0,
++                                                theme::accent().gamma_multiply(0.18),
++                                            );
++                                        }
++                                        ui.ctx().request_repaint_after(
++                                            std::time::Duration::from_millis(32),
+                                         );
+-                                        ui.ctx().request_repaint();
+                                     }
++                                } else if elapsed >= 1.0 {
++                                    // Hold on a selected row (or without anchor) to pick up and reparent.
++                                    // Context menu opens strictly from the 3-dot button on touch.
++                                    self.explorer.long_press = None;
++                                    self.explorer.suppress_click = Some(r);
++                                    long_press_drag = true;
++                                    crate::android_bridge::haptic(
++                                        crate::android_bridge::HapticKind::Click,
++                                    );
++                                    ui.ctx().request_repaint();
+                                 } else {
+-                                    let t = ((elapsed - 0.12) / 0.30).clamp(0.0, 1.0);
++                                    let t = ((elapsed - 0.15) / 0.85).clamp(0.0, 1.0);
+                                     if t > 0.0 {
+-                                        let prog = Rect::from_min_size(
+-                                            rect.min,
+-                                            Vec2::new(rect.width() * t, rect.height()),
+-                                        );
+-                                        painter.rect_filled(
+-                                            prog,
+-                                            0.0,
+-                                            theme::accent().gamma_multiply(0.18),
++                                        let bar = Rect::from_min_size(
++                                            Pos2::new(rect.min.x, rect.max.y - 3.0),
++                                            Vec2::new(rect.width() * t, 3.0),
+                                         );
++                                        painter.rect_filled(bar, 0.0, theme::accent());
+                                     }
+                                     ui.ctx().request_repaint_after(
+                                         std::time::Duration::from_millis(32),
+                                     );
+                                 }
+-                            } else if elapsed >= 2.0 {
+-                                // Keep holding past the context menu to pick up and reparent.
+-                                self.explorer.long_press = None;
+-                                self.explorer.suppress_click = Some(r);
+-                                long_press_drag = true;
+-                                crate::android_bridge::haptic(
+-                                    crate::android_bridge::HapticKind::Click,
+-                                );
+-                                ui.ctx().request_repaint();
+-                            } else {
+-                                let t = ((elapsed - 0.42) / 1.58).clamp(0.0, 1.0);
+-                                let bar = Rect::from_min_size(
+-                                    Pos2::new(rect.min.x, rect.max.y - 3.0),
+-                                    Vec2::new(rect.width() * t, 3.0),
+-                                );
+-                                painter.rect_filled(bar, 0.0, theme::accent());
+-                                ui.ctx().request_repaint_after(
+-                                    std::time::Duration::from_millis(32),
+-                                );
+                             }
+                         }
+                     }
+@@ -2057,7 +2051,7 @@
+         let can_paste = self.has_paste_data();
+         let open_cmd = if long_press_drag {
+             Some(egui::SetOpenCommand::Bool(false))
+-        } else if resp.secondary_clicked() || long_press_opened || mob_more_clicked {
++        } else if resp.secondary_clicked() || mob_more_clicked {
+             Some(egui::SetOpenCommand::Bool(true))
+         } else if resp.clicked() && !suppress_this_click {
+             Some(egui::SetOpenCommand::Bool(false))
