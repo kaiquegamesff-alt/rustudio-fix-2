@@ -279,7 +279,8 @@ pub fn max_auto_level_for(
     if is_wasm {
         if mobile_ui { 3 } else { 15 }
     } else if is_mobile_native {
-        if mobile_low_ram { 10 } else { 15 }
+        let _ = mobile_low_ram;
+        10
     } else {
         MAX_LEVEL
     }
@@ -596,9 +597,9 @@ mod tests {
         // without MSAA, SSAO, DoF, or SunRays.
         let mobile_cap = max_auto_level_for(false, true, true, false);
         let desktop_web_cap = max_auto_level_for(true, false, false, false);
-        assert_eq!(mobile_cap, 15);
+        assert_eq!(mobile_cap, 10);
         assert_eq!(desktop_web_cap, 15);
-        let p15 = cap_profile(Some(Profile::at(21)), mobile_cap).unwrap();
+        let p15 = cap_profile(Some(Profile::at(21)), desktop_web_cap).unwrap();
         assert_eq!(p15.level(), 15);
         assert_eq!(p15.detail(), 2.0);
         assert_eq!(p15.samples(), 1);

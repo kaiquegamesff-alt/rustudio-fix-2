@@ -12907,16 +12907,20 @@ impl Renderer {
             } else {
             // Loaded meshes are two-sided unless mesh_cull_slot culls them
             // (file meshes, unless a MeshPart is DoubleSided: as Studio).
-            let low_opaque = frame.quality.filter(|profile| profile.detail() < 2.0 && viewport.has_opaque_low());
+            let manual_low = frame.quality.is_none() && globals.perf[3] > 0.5 && globals.perf[0] < 0.5;
+            let low_opaque = frame
+                .quality
+                .filter(|profile| profile.detail() < 2.0 && viewport.has_opaque_low())
+                .map(|profile| usize::from(profile.shadow_tile_divisor() != 0))
+                .or_else(|| (manual_low && viewport.has_opaque_low()).then_some(0));
             static NO_PLAIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             let no_debug_view = (viewport.plain_spec_enabled || viewport.opaque_plain.is_some()) && frame.globals.sky_rot[2] <= 0.5 && !*NO_PLAIN.get_or_init(|| std::env::var_os("RUSTUDIO_NO_PLAIN_PIPELINE").is_some());
             let plain_spec = if no_debug_view { viewport.plain_for(device, spec_mask(&globals)) } else { None };
             let opaque_pipe = |key: (usize, usize), instances: &[InstanceRaw]| {
                 let culls_back = self.culls_back(key.0);
-                if let Some(profile) = low_opaque.filter(|_| {
+                if let Some(shadowed) = low_opaque.filter(|_| {
                     instances.iter().all(|part| (part.extra[0] as u32 & 7) < 3)
                 }) {
-                    let shadowed = usize::from(profile.shadow_tile_divisor() != 0);
                     if let Some(p) = viewport.opaque_low(device, shadowed, usize::from(!culls_back)) {
                         return p;
                     }
