@@ -1877,13 +1877,26 @@ impl Editor {
                             let elapsed = started.elapsed().as_secs_f32();
                             if !fired {
                                 if elapsed >= 0.42 {
-                                    self.explorer.long_press = Some((r, started, origin, true));
-                                    self.explorer.suppress_click = Some(r);
-                                    long_press_opened = true;
-                                    crate::android_bridge::haptic(
-                                        crate::android_bridge::HapticKind::Click,
-                                    );
-                                    ui.ctx().request_repaint();
+                                    let can_range_select = !selected
+                                        && self.explorer.anchor.is_some_and(|a| a != r);
+                                    if can_range_select {
+                                        // Tap row 1, then hold row 2: Shift-style range select.
+                                        self.explorer.long_press = None;
+                                        self.explorer.suppress_click = Some(r);
+                                        actions.push(RowAction::Click(r, false, true));
+                                        crate::android_bridge::haptic(
+                                            crate::android_bridge::HapticKind::Click,
+                                        );
+                                        ui.ctx().request_repaint();
+                                    } else {
+                                        self.explorer.long_press = Some((r, started, origin, true));
+                                        self.explorer.suppress_click = Some(r);
+                                        long_press_opened = true;
+                                        crate::android_bridge::haptic(
+                                            crate::android_bridge::HapticKind::Click,
+                                        );
+                                        ui.ctx().request_repaint();
+                                    }
                                 } else {
                                     let t = ((elapsed - 0.12) / 0.30).clamp(0.0, 1.0);
                                     if t > 0.0 {
