@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   apply-patch:
@@ -60,6 +61,7 @@ jobs:
             for PATCH in "${PATCHES[@]}"; do
               echo "Aplicando $PATCH..."
               git apply --3way --whitespace=nowarn "$PATCH"
+              case "$PATCH" in *.build.patch) echo "RUN_BUILD=true" >> "$GITHUB_ENV" ;; esac
               rm -f "$PATCH"
             done
           fi
@@ -77,3 +79,8 @@ jobs:
             git commit -m "$MSG"
             git push origin "HEAD:${{ github.event.inputs.target_branch || github.ref_name }}"
           fi
+      - name: Trigger build if requested
+        if: env.RUN_BUILD == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android.yml --ref ma
