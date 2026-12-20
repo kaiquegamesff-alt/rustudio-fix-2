@@ -47,7 +47,7 @@ fn folder_icon_tint(inst: &rbx_dom_weak::Instance, dark: bool) -> Option<Color32
 /// Optional per-folder icon override URI from `Folder.ExplorerIconContent`.
 /// Supports `EditableImage` URIs (`rbxtemp://...`) directly via `editable::image_pixels`,
 /// falling back to the standard class icon for unresolved asset URIs.
-fn folder_icon_content_uri(inst: &rbx_dom_weak::Instance) -> Option<String>; {
+fn folder_icon_content_uri(inst: &rbx_dom_weak::Instance) -> Option<String> {
     if inst.class.as_str() != "Folder" {
         return None;
     }
