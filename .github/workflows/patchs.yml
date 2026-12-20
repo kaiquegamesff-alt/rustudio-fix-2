@@ -1,6 +1,11 @@
 name: Apply Patch via MCP
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.tmp/*.patch'
   workflow_dispatch:
     inputs:
       patch_file:
@@ -26,24 +31,38 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.target_branch }}
+          ref: ${{ github.event.inputs.target_branch || github.ref_name }}
 
       - name: Configure Git
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Validate and Apply Patch
+      - name: Validate, Apply and Cleanup Patch(es)
         run: |
-          if [ ! -f "${{ github.event.inputs.patch_file }}" ]; then
-            echo "Erro: Arquivo de patch não encontrado!"
-            exit 1
+          set -e
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PATCH="${{ github.event.inputs.patch_file }}"
+            if [ ! -f "$PATCH" ]; then
+              echo "Erro: Arquivo de patch não encontrado: $PATCH"
+              exit 1
+            fi
+            echo "Aplicando $PATCH..."
+            git apply --3way --whitespace=nowarn "$PATCH"
+            rm -f "$PATCH"
+          else
+            shopt -s nullglob
+            PATCHES=(.tmp/*.patch)
+            if [ ${#PATCHES[@]} -eq 0 ]; then
+              echo "Nenhum arquivo .patch encontrado em .tmp/."
+              exit 0
+            fi
+            for PATCH in "${PATCHES[@]}"; do
+              echo "Aplicando $PATCH..."
+              git apply --3way --whitespace=nowarn "$PATCH"
+              rm -f "$PATCH"
+            done
           fi
-          git apply --3way --whitespace=nowarn "${{ github.event.inputs.patch_file }}"
-
-      - name: Cleanup Patch File
-        run: |
-          rm -f "${{ github.event.inputs.patch_file }}"
 
       - name: Commit and Push Changes
         run: |
@@ -51,6 +70,10 @@ jobs:
           if git diff --staged --quiet; then
             echo "Nenhuma alteração para comitar."
           else
-            git commit -m "${{ github.event.inputs.commit_message }}"
-            git push origin "${{ github.event.inputs.target_branch }}"
+            MSG="${{ github.event.inputs.commit_message }}"
+            if [ -z "$MSG" ]; then
+              MSG="chore: apply patch(es) from .tmp/ automatically"
+            fi
+            git commit -m "$MSG"
+            git push origin "HEAD:${{ github.event.inputs.target_branch || github.ref_name }}"
           fi
