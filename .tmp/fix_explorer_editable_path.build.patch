@@ -1,0 +1,11 @@
+--- a/src/explorer.rs
++++ b/src/explorer.rs
+@@ -69,7 +69,7 @@ fn paint_folder_icon_content(
+     rect: Rect,
+     uri: &str,
+ ) -> bool {
+-    let Some((img_gen, rgba)) = rustudio_engine::editable::image_pixels(uri) else {
++    let Some((img_gen, rgba)) = rustudio_engine::runtime::editable::image_pixels(uri) else {
+         return false;
+     };
+     let key = egui::Id::new(("explorer_folder_icon_content", uri));
