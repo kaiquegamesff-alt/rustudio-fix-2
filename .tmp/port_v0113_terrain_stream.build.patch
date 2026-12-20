@@ -1,0 +1,61 @@
+diff --git a/crates/rustudio-render/src/terrain_stream.rs b/crates/rustudio-render/src/terrain_stream.rs
+--- a/crates/rustudio-render/src/terrain_stream.rs
++++ b/crates/rustudio-render/src/terrain_stream.rs
+@@ -56,12 +56,22 @@
+                 eager_small_limit: 32,
+             }
+         } else if cfg!(any(target_os = "ios", target_os = "android")) {
+-            Self {
+-                max_chunks: 384,
+-                max_bytes: 80 * 1024 * 1024,
+-                first_frame_batch: 32,
+-                per_frame_batch: 16,
+-                eager_small_limit: 48,
++            if cfg!(target_os = "android") && crate::gpu_caps::android_is_low_ram() {
++                Self {
++                    max_chunks: 224,
++                    max_bytes: 48 * 1024 * 1024,
++                    first_frame_batch: 16,
++                    per_frame_batch: 6,
++                    eager_small_limit: 24,
++                }
++            } else {
++                Self {
++                    max_chunks: 384,
++                    max_bytes: 80 * 1024 * 1024,
++                    first_frame_batch: 24,
++                    per_frame_batch: 12,
++                    eager_small_limit: 40,
++                }
+             }
+         } else {
+             Self {
+@@ -85,12 +95,22 @@
+                 eager_small_limit: 16,
+             }
+         } else if cfg!(any(target_os = "ios", target_os = "android")) {
+-            Self {
+-                max_chunks: 192,
+-                max_bytes: 40 * 1024 * 1024,
+-                first_frame_batch: 16,
+-                per_frame_batch: 8,
+-                eager_small_limit: 24,
++            if cfg!(target_os = "android") && crate::gpu_caps::android_is_low_ram() {
++                Self {
++                    max_chunks: 112,
++                    max_bytes: 24 * 1024 * 1024,
++                    first_frame_batch: 8,
++                    per_frame_batch: 4,
++                    eager_small_limit: 12,
++                }
++            } else {
++                Self {
++                    max_chunks: 192,
++                    max_bytes: 40 * 1024 * 1024,
++                    first_frame_batch: 12,
++                    per_frame_batch: 6,
++                    eager_small_limit: 20,
++                }
+             }
+         } else {
+             Self {
