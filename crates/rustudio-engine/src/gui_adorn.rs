@@ -497,7 +497,7 @@ impl Gui {
         &mut self,
         d: &Document,
     ) -> Vec<rustudio_render::adorn::AdornDraw> {
-        use rustudio_render::adorn::{AdornDraw, AdornShape};
+        use rustudio_render::adorn::{AdornDraw, AdornShading, AdornShape};
         self.depth_tested_adorn_gpu = true;
         let mut out = Vec::new();
         let mut list: Vec<Ref> = self
@@ -560,6 +560,7 @@ impl Gui {
                             shape: AdornShape::Box,
                             color: [srgb[0], srgb[1], srgb[2], (1.0 - surf_t) * alpha],
                             always_on_top: false,
+                            shading: AdornShading::Unlit,
                         });
                     }
                     let lt = num(d, a, "LineThickness", 0.15).max(0.02);
@@ -585,6 +586,7 @@ impl Gui {
                                     shape: AdornShape::Box,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Unlit,
                                 });
                             }
                         }
@@ -601,6 +603,7 @@ impl Gui {
                             shape: AdornShape::Sphere,
                             color: [srgb[0], srgb[1], srgb[2], (1.0 - surf_t) * alpha],
                             always_on_top: false,
+                            shading: AdornShading::Unlit,
                         });
                     }
                 }
@@ -638,6 +641,7 @@ impl Gui {
                                     shape: AdornShape::Box,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Gizmo,
                                 });
                             }
                         }
@@ -650,6 +654,7 @@ impl Gui {
                                     shape: AdornShape::Sphere,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Gizmo,
                                 });
                             }
                         }
@@ -668,6 +673,7 @@ impl Gui {
                                     shape: AdornShape::Cylinder,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Gizmo,
                                 });
                             }
                         }
@@ -684,6 +690,7 @@ impl Gui {
                                     shape: AdornShape::Cone,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Gizmo,
                                 });
                             }
                         }
@@ -698,6 +705,7 @@ impl Gui {
                                     shape: AdornShape::Pyramid,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Gizmo,
                                 });
                             }
                         }
@@ -715,6 +723,7 @@ impl Gui {
                                     shape: AdornShape::Cylinder,
                                     color,
                                     always_on_top: false,
+                                    shading: AdornShading::Gizmo,
                                 });
                             }
                         }
