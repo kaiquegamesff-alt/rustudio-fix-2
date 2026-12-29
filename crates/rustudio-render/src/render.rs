@@ -11047,26 +11047,59 @@ impl Renderer {
     }
 
     /// 3D viewport adornments (collaborator camera gizmos, adorn.rs) drawn
+    fn adorn_lighting(&self) -> crate::adorn::AdornLighting {
+        if let Some(g) = self.vf.base {
+            let sun_dir = Vec3::new(g.sun_dir[0], g.sun_dir[1], g.sun_dir[2]).normalize_or(Vec3::Y);
+            let lamp0 = Vec3::new(g.sun_color[0], g.sun_color[1], g.sun_color[2]) * g.sun_dir[3];
+            let (fog_g, fog_c) = self.gui_fog;
+            let use_sky_env = g.fog[2] > 2.5 && g.atmos_glare[3] > 0.5 && g.params[3] > 0.5;
+            let top_lod = self.sky_tex.mip_level_count().saturating_sub(1) as f32;
+            let base_lod = (top_lod - (rustudio_core::mech::ATMOS_ENV_CUBE_LEVELS - 1.0)).max(0.0);
+            crate::adorn::AdornLighting {
+                sun_dir,
+                ambient: Vec3::new(g.low_ambient[0], g.low_ambient[1], g.low_ambient[2]),
+                lamp0,
+                lamp1: Vec3::new(g.lamp1[0], g.lamp1[1], g.lamp1[2]),
+                exposure: g.params[1].max(1e-4),
+                no_tone: g.params[2] >= 0.5,
+                fog: [fog_g[0], fog_g[1], fog_g[2], g.atmos_sky[3]],
+                fog_color: [fog_c[0], fog_c[1], fog_c[2], if use_sky_env { 1.0 } else { 0.0 }],
+                sky_lod: [base_lod, top_lod],
+            }
+        } else {
+            crate::adorn::AdornLighting::default()
+        }
+    }
+
     /// onto the finished image, depth-tested against the scene's depth buffer.
     pub fn draw_adorn(&mut self, rs: &egui_wgpu::RenderState, list: &[crate::adorn::AdornDraw]) {
         if list.is_empty() {
             return;
         }
+        let lighting = self.adorn_lighting();
         let Some(t) = self.target.as_ref() else {
             return;
         };
         let pass = self.adorn[sample_slot(t.samples)].get_or_insert_with(|| {
             crate::with_shader_stack(|| {
-                crate::adorn::AdornPass::new(&rs.device, &rs.queue, DISPLAY_FORMAT, t.samples)
+                crate::adorn::AdornPass::new(
+                    &rs.device,
+                    &rs.queue,
+                    SCENE_FORMAT,
+                    DISPLAY_FORMAT,
+                    t.samples,
+                )
             })
         });
-        pass.draw(
+        pass.draw_overlay(
             &rs.device,
             &rs.queue,
-            &t.depth,
             &t.display_view,
+            &self.sky_view,
+            &self.sky_sampler,
             self.last_view_proj,
             self.last_cam_pos,
+            lighting,
             list,
         );
         if self.pixel_probe.is_recording() {
